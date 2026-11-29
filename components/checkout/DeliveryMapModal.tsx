@@ -49,6 +49,8 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
   const markerRef = useRef<any>(null);
 
   const [loading, setLoading] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
   const [isOutOfZone, setIsOutOfZone] = useState(false);
   const [addressData, setAddressData] = useState<{
     road: string;
@@ -59,7 +61,11 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
 
   // Initialize and clean up Leaflet map
   useEffect(() => {
-    if (!isOpen || !mapContainerRef.current) return;
+    if (!isOpen || !mapContainerRef.current) {
+      setGeoError(null);
+      setLocating(false);
+      return;
+    }
 
     let isMounted = true;
 
@@ -178,11 +184,23 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
   }, [isOpen]);
 
   const handleLocateMe = () => {
-    if (!navigator.geolocation || !mapInstanceRef.current || !markerRef.current) return;
+    setGeoError(null);
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoError("Ваш браузер не підтримує визначення геолокації.");
+      return;
+    }
+    if (!mapInstanceRef.current || !markerRef.current) return;
+
+    setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude } = pos.coords;
+        if (!mapInstanceRef.current || !markerRef.current) {
+          setLocating(false);
+          return;
+        }
         if (!isWithinZaporizhzhia(latitude, longitude)) {
+          setLocating(false);
           setIsOutOfZone(true);
           setAddressData(null);
           return;
@@ -190,11 +208,13 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
         mapInstanceRef.current.setView([latitude, longitude], 16);
         markerRef.current.setLatLng([latitude, longitude]);
         setIsOutOfZone(false);
+        setLocating(false);
         // Trigger reverse geocoding
         setLoading(true);
         fetch(`/api/address/reverse?lat=${latitude}&lon=${longitude}`)
           .then((r) => r.json())
           .then((data) => {
+            if (!mapInstanceRef.current) return;
             if (data.outOfZone) {
               setIsOutOfZone(true);
               setAddressData(null);
@@ -207,13 +227,24 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
               quarter: data.quarter || "",
             });
           })
-          .catch(console.error)
+          .catch((err) => {
+            console.error(err);
+            setGeoError("Не вдалося визначити адресу за вашими координатами.");
+          })
           .finally(() => setLoading(false));
       },
       (err) => {
         console.warn("Geolocation denied or failed:", err);
+        setLocating(false);
+        if (err.code === 1) {
+          setGeoError("Доступ до геолокації заблоковано в налаштуваннях браузера або пристрою.");
+        } else if (err.code === 3) {
+          setGeoError("Час очікування геолокації вийшов. Оберіть будинок на карті вручну.");
+        } else {
+          setGeoError("Не вдалося визначити ваше місцезнаходження. Оберіть адресу на карті.");
+        }
       },
-      { timeout: 7000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
     );
   };
 
@@ -268,13 +299,32 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
           {/* Quick Locate Me Button */}
           <button
             type="button"
+            disabled={locating}
             onClick={handleLocateMe}
-            className="absolute top-3 right-3 z-[400] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 transition flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+            className="absolute top-3 right-3 z-[400] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 disabled:opacity-70 transition flex items-center gap-1.5 text-xs font-bold cursor-pointer"
             title="Знайти мене"
           >
-            <span>🎯</span>
-            <span className="hidden sm:inline">Моє розташування</span>
+            {locating ? (
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+            ) : (
+              <span>🎯</span>
+            )}
+            <span className="hidden sm:inline">{locating ? "Пошук..." : "Моє розташування"}</span>
           </button>
+
+          {geoError && (
+            <div className="absolute bottom-3 left-3 right-3 z-[400] rounded-xl bg-red-600/95 text-white px-3.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md flex items-center justify-between gap-2">
+              <span>⚠️ {geoError}</span>
+              <button
+                type="button"
+                onClick={() => setGeoError(null)}
+                className="shrink-0 text-white/80 hover:text-white px-1 cursor-pointer"
+                aria-label="Закрити сповіщення"
+              >
+                ✕
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Modal Bottom Card */}
