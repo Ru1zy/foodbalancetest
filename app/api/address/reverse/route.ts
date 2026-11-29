@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isWithinZaporizhzhiaZone } from "@/lib/zaporizhzhia-zone";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -12,20 +13,12 @@ export async function GET(request: NextRequest) {
   const numLat = parseFloat(lat);
   const numLon = parseFloat(lon);
 
-  // Restrict strictly to Zaporizhzhia city delivery bounds (excluding Kushuhum, Balabyne, etc.)
-  // South of Komunarskyi (Pisky) ends around ~47.765
-  if (
-    isNaN(numLat) ||
-    isNaN(numLon) ||
-    numLat < 47.765 ||
-    numLat > 47.935 ||
-    numLon < 34.985 ||
-    numLon > 35.315
-  ) {
+  // Restrict strictly to the official Zaporizhzhia city boundary polygon
+  if (isNaN(numLat) || isNaN(numLon) || !isWithinZaporizhzhiaZone(numLat, numLon)) {
     return NextResponse.json({
       outOfZone: true,
       error: "OUT_OF_DELIVERY_ZONE",
-      message: "Доставка здійснюється тільки по м. Запоріжжя (Кушугум, Балабине та передмістя поза зоною)",
+      message: "Доставка здійснюється тільки по м. Запоріжжя (с. Бабурка, Кушугум, Балабине та інші передмістя поза зоною)",
     });
   }
 

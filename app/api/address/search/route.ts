@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchLocalZaporizhzhiaStreets } from "@/lib/zaporizhzhia-streets";
+import { isWithinZaporizhzhiaZone } from "@/lib/zaporizhzhia-zone";
 
 type CacheEntry = {
   timestamp: number;
@@ -79,8 +80,8 @@ export async function GET(request: NextRequest) {
 
           if (isExcluded) continue;
 
-          // Exclude points outside strict lat/lon bounds
-          if (item.lat && (parseFloat(item.lat) < 47.765 || parseFloat(item.lat) > 47.935)) {
+          // Exclude points outside the official Zaporizhzhia city boundary polygon
+          if (item.lat && item.lon && !isWithinZaporizhzhiaZone(parseFloat(item.lat), parseFloat(item.lon))) {
             continue;
           }
 

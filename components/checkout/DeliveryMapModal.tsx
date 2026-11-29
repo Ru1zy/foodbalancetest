@@ -2,46 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
+import {
+  ZAPORIZHZHIA_CENTER,
+  ZAPORIZHZHIA_BOUNDS_SW,
+  ZAPORIZHZHIA_BOUNDS_NE,
+  ZAPORIZHZHIA_DELIVERY_POLYGON,
+  isWithinZaporizhzhiaZone,
+} from "@/lib/zaporizhzhia-zone";
 
 type Props = {
   isOpen: boolean;
   onClose: () => void;
   onSelectAddress: (result: { road: string; houseNumber: string; fullStreet: string }) => void;
 };
-
-// Zaporizhzhia default center
-const ZAPORIZHZHIA_COORDS: [number, number] = [47.8388, 35.1396];
-
-// Strict delivery bounds for Zaporizhzhia city limits (strictly excluding Kushuhum lat ~47.71 and Balabyne lat ~47.74)
-const ZAPORIZHZHIA_BOUNDS_SW: [number, number] = [47.765, 34.980];
-const ZAPORIZHZHIA_BOUNDS_NE: [number, number] = [47.935, 35.315];
-
-// Visual delivery zone polygon covering the 7 districts of Zaporizhzhia
-const ZAPORIZHZHIA_DELIVERY_POLYGON: [number, number][] = [
-  [47.932, 35.065], // Borodynskyi north
-  [47.936, 35.120], // Osypenkivskyi north
-  [47.915, 35.185], // Pavlo-Kichkas north
-  [47.885, 35.240], // Zavodskyi / Motor Sich
-  [47.845, 35.285], // Shevchenkivskyi east
-  [47.800, 35.265], // Kosmichnyi east
-  [47.768, 35.215], // Pivdennyi / Pisky south-east
-  [47.765, 35.175], // Pivdennyi south edge (strict boundary above Balabyne)
-  [47.768, 35.140], // Lower Khortytsia / river boundary
-  [47.785, 35.035], // Khortytskyi district south (Baburka)
-  [47.820, 35.005], // Khortytskyi district west
-  [47.865, 35.015], // Verkhnya Khortytsia west
-  [47.900, 35.035], // Dniprovskyi north-west
-  [47.932, 35.065], // Close loop
-];
-
-function isWithinZaporizhzhia(lat: number, lng: number): boolean {
-  return (
-    lat >= ZAPORIZHZHIA_BOUNDS_SW[0] &&
-    lat <= ZAPORIZHZHIA_BOUNDS_NE[0] &&
-    lng >= ZAPORIZHZHIA_BOUNDS_SW[1] &&
-    lng <= ZAPORIZHZHIA_BOUNDS_NE[1]
-  );
-}
 
 export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: Props) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -85,9 +58,9 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
       if (!mapInstanceRef.current) {
         const bounds = L.latLngBounds(ZAPORIZHZHIA_BOUNDS_SW, ZAPORIZHZHIA_BOUNDS_NE);
         const map = L.map(mapContainerRef.current, {
-          center: ZAPORIZHZHIA_COORDS,
+          center: ZAPORIZHZHIA_CENTER,
           zoom: 14,
-          minZoom: 12,
+          minZoom: 11,
           maxZoom: 19,
           maxBounds: bounds,
           maxBoundsViscosity: 1.0,
@@ -97,7 +70,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         }).addTo(map);
 
-        // Visual delivery boundary frame
+        // Visual delivery boundary frame matching official Zaporizhzhia city border
         L.polygon(ZAPORIZHZHIA_DELIVERY_POLYGON, {
           color: "#10b981",
           weight: 2.5,
@@ -107,13 +80,13 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
           interactive: false,
         }).addTo(map);
 
-        const marker = L.marker(ZAPORIZHZHIA_COORDS, {
+        const marker = L.marker(ZAPORIZHZHIA_CENTER, {
           draggable: true,
         }).addTo(map);
 
         // Fetch address for coordinates
         const updateAddressForCoords = async (lat: number, lon: number) => {
-          if (!isWithinZaporizhzhia(lat, lon)) {
+          if (!isWithinZaporizhzhiaZone(lat, lon)) {
             setIsOutOfZone(true);
             setAddressData(null);
             return;
@@ -162,7 +135,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
         markerRef.current = marker;
 
         // Trigger initial address lookup
-        updateAddressForCoords(ZAPORIZHZHIA_COORDS[0], ZAPORIZHZHIA_COORDS[1]);
+        updateAddressForCoords(ZAPORIZHZHIA_CENTER[0], ZAPORIZHZHIA_CENTER[1]);
 
         // Fix map tile rendering after modal transition
         setTimeout(() => {
@@ -199,7 +172,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
           setLocating(false);
           return;
         }
-        if (!isWithinZaporizhzhia(latitude, longitude)) {
+        if (!isWithinZaporizhzhiaZone(latitude, longitude)) {
           setLocating(false);
           setIsOutOfZone(true);
           setAddressData(null);
@@ -357,7 +330,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
             )}
             {isOutOfZone && (
               <div className="text-xs font-medium text-red-500 dark:text-red-400 mt-0.5">
-                Кушугум, Балабине та передмістя поза зоною доставки. Оберіть точку в межах зеленої рамки м. Запоріжжя.
+                с. Бабурка, Кушугум, Балабине та інші передмістя поза зоною доставки. Оберіть точку в межах зеленої рамки м. Запоріжжя.
               </div>
             )}
           </div>
