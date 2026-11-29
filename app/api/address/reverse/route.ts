@@ -63,6 +63,10 @@ export async function GET(request: NextRequest) {
       "михайлівка",
       "степне",
       "новоолександрівка",
+      "матвіївка",
+      "matviivka",
+      "долинське",
+      "dolynske",
     ].some((name) => villageOrTown.includes(name));
 
     if (isExcludedSuburbs) {

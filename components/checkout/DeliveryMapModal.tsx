@@ -6,7 +6,7 @@ import {
   ZAPORIZHZHIA_CENTER,
   ZAPORIZHZHIA_BOUNDS_SW,
   ZAPORIZHZHIA_BOUNDS_NE,
-  ZAPORIZHZHIA_DELIVERY_SECTORS,
+  ZAPORIZHZHIA_ZONE_OUTLINES,
   isWithinZaporizhzhiaZone,
 } from "@/lib/zaporizhzhia-zone";
 
@@ -71,14 +71,14 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         }).addTo(map);
 
-        // Draw all verified Zaporizhzhia (+ Soniachne) delivery sectors
-        for (const sector of ZAPORIZHZHIA_DELIVERY_SECTORS) {
-          L.polygon(sector.polygon, {
+        // Draw clean dissolved Zaporizhzhia (+ Soniachne) delivery zone outlines
+        for (const outline of ZAPORIZHZHIA_ZONE_OUTLINES) {
+          L.polygon(outline, {
             color: "#10b981",
-            weight: 1.5,
-            opacity: 0.7,
+            weight: 2,
+            opacity: 0.85,
             fillColor: "#10b981",
-            fillOpacity: 0.09,
+            fillOpacity: 0.08,
             interactive: false,
           }).addTo(map);
         }
