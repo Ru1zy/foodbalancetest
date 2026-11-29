@@ -1,5 +1,36 @@
 import { google } from "googleapis";
 
+export const EMAIL_SENDER_NAME = "Food Balance 🍏 Доставка здорового харчування";
+
+/**
+ * Encodes arbitrary UTF-8 header text (including Cyrillic and emoji) into RFC 2047
+ * base64 encoded-words bounded to <=75 chars per token on valid codepoint boundaries.
+ */
+export function encodeMimeHeaderUtf8(text: string): string {
+  const maxChunkBytes = 42;
+  const words: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+
+  for (const char of text) {
+    const charBytes = Buffer.byteLength(char, "utf8");
+    if (currentBytes + charBytes > maxChunkBytes && current) {
+      words.push(`=?utf-8?B?${Buffer.from(current, "utf8").toString("base64")}?=`);
+      current = char;
+      currentBytes = charBytes;
+    } else {
+      current += char;
+      currentBytes += charBytes;
+    }
+  }
+
+  if (current) {
+    words.push(`=?utf-8?B?${Buffer.from(current, "utf8").toString("base64")}?=`);
+  }
+
+  return words.join(" ");
+}
+
 export async function sendEmail(to: string, subject: string, html: string) {
   const user = process.env.SMTP_EMAIL;
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -26,14 +57,11 @@ export async function sendEmail(to: string, subject: string, html: string) {
 
     const gmail = google.gmail({ version: "v1", auth: oauth2Client });
 
-    // Base64 encode the subject for UTF-8 support
-    const subjectEncoded = Buffer.from(subject).toString("base64");
-    
-    // Construct the MIME message
+    // Construct the MIME message with RFC 2047 UTF-8 encoded From display name and Subject
     const messageParts = [
-      `From: "FoodBalance" <${user}>`,
+      `From: ${encodeMimeHeaderUtf8(EMAIL_SENDER_NAME)} <${user}>`,
       `To: ${to}`,
-      `Subject: =?utf-8?B?${subjectEncoded}?=`,
+      `Subject: ${encodeMimeHeaderUtf8(subject)}`,
       "Content-Type: text/html; charset=utf-8",
       "MIME-Version: 1.0",
       "",
