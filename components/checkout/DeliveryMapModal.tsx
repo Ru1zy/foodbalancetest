@@ -6,7 +6,7 @@ import {
   ZAPORIZHZHIA_CENTER,
   ZAPORIZHZHIA_BOUNDS_SW,
   ZAPORIZHZHIA_BOUNDS_NE,
-  ZAPORIZHZHIA_DELIVERY_POLYGON,
+  ZAPORIZHZHIA_DELIVERY_SECTORS,
   isWithinZaporizhzhiaZone,
 } from "@/lib/zaporizhzhia-zone";
 
@@ -30,6 +30,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
     houseNumber: string;
     fullStreet: string;
     quarter?: string;
+    settlement?: string;
   } | null>(null);
 
   // Initialize and clean up Leaflet map
@@ -70,15 +71,17 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         }).addTo(map);
 
-        // Visual delivery boundary frame matching official Zaporizhzhia city border
-        L.polygon(ZAPORIZHZHIA_DELIVERY_POLYGON, {
-          color: "#10b981",
-          weight: 2.5,
-          dashArray: "6, 6",
-          fillColor: "#10b981",
-          fillOpacity: 0.08,
-          interactive: false,
-        }).addTo(map);
+        // Draw all verified Zaporizhzhia (+ Soniachne) delivery sectors
+        for (const sector of ZAPORIZHZHIA_DELIVERY_SECTORS) {
+          L.polygon(sector.polygon, {
+            color: "#10b981",
+            weight: 1.5,
+            opacity: 0.7,
+            fillColor: "#10b981",
+            fillOpacity: 0.09,
+            interactive: false,
+          }).addTo(map);
+        }
 
         const marker = L.marker(ZAPORIZHZHIA_CENTER, {
           draggable: true,
@@ -108,6 +111,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
                   houseNumber: data.houseNumber || "",
                   fullStreet: data.fullStreet || "Вулиця без назви",
                   quarter: data.quarter || "",
+                  settlement: data.settlement || "",
                 });
               }
             }
@@ -198,6 +202,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
               houseNumber: data.houseNumber || "",
               fullStreet: data.fullStreet || "Точка на карті",
               quarter: data.quarter || "",
+              settlement: data.settlement || "",
             });
           })
           .catch((err) => {
@@ -266,7 +271,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
           {/* Delivery Zone Badge / Frame Indicator */}
           <div className="absolute top-3 left-14 z-[400] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-lg border border-emerald-500/40 flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 pointer-events-none">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20" />
-            <span>Зона доставки: м. Запоріжжя</span>
+            <span>Зона доставки: м. Запоріжжя + Сонячне</span>
           </div>
 
           {/* Quick Locate Me Button */}
@@ -323,14 +328,20 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
                 "Виберіть точку на карті"
               )}
             </div>
-            {!isOutOfZone && addressData?.quarter && (
+            {!isOutOfZone && (addressData?.quarter || addressData?.settlement) && (
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {addressData.quarter}, Запоріжжя
+                {addressData.settlement && addressData.settlement !== "Запоріжжя"
+                  ? addressData.quarter && addressData.quarter !== addressData.settlement
+                    ? `${addressData.quarter}, ${addressData.settlement}`
+                    : addressData.settlement
+                  : addressData.quarter
+                  ? `${addressData.quarter}, Запоріжжя`
+                  : "Запоріжжя"}
               </div>
             )}
             {isOutOfZone && (
               <div className="text-xs font-medium text-red-500 dark:text-red-400 mt-0.5">
-                с. Бабурка, Кушугум, Балабине та інші передмістя поза зоною доставки. Оберіть точку в межах зеленої рамки м. Запоріжжя.
+                с. Бабурка, Кушугум, Балабине та інші передмістя поза зоною доставки. Оберіть точку в межах зелених зон.
               </div>
             )}
           </div>

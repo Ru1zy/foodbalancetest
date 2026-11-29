@@ -80,18 +80,16 @@ export async function GET(request: NextRequest) {
 
           if (isExcluded) continue;
 
-          // Exclude points outside the official Zaporizhzhia city boundary polygon
-          if (item.lat && item.lon && !isWithinZaporizhzhiaZone(parseFloat(item.lat), parseFloat(item.lon))) {
-            continue;
-          }
-
-          // Only accept results inside Zaporizhzhia city
-          const isZp =
+          // Only accept results inside Zaporizhzhia delivery zone (including Soniachne)
+          const hasCoords = Boolean(item.lat && item.lon);
+          const inZoneByCoords =
+            hasCoords && isWithinZaporizhzhiaZone(parseFloat(item.lat), parseFloat(item.lon));
+          const isZpName =
             addr.city === "Запоріжжя" ||
             addr.town === "Запоріжжя" ||
             item.display_name?.includes("Запоріжжя");
 
-          if (!isZp) continue;
+          if (!inZoneByCoords && !isZpName) continue;
 
           const road = addr.road || addr.pedestrian || addr.street || item.name;
           const house = addr.house_number;

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isWithinZaporizhzhiaZone } from "@/lib/zaporizhzhia-zone";
+import { getZaporizhzhiaDeliverySector } from "@/lib/zaporizhzhia-zone";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -13,12 +13,15 @@ export async function GET(request: NextRequest) {
   const numLat = parseFloat(lat);
   const numLon = parseFloat(lon);
 
-  // Restrict strictly to the official Zaporizhzhia city boundary polygon
-  if (isNaN(numLat) || isNaN(numLon) || !isWithinZaporizhzhiaZone(numLat, numLon)) {
+  const sectorName =
+    !isNaN(numLat) && !isNaN(numLon) ? getZaporizhzhiaDeliverySector(numLat, numLon) : null;
+
+  // Restrict strictly to the verified Zaporizhzhia (+ Soniachne) delivery sectors
+  if (!sectorName) {
     return NextResponse.json({
       outOfZone: true,
       error: "OUT_OF_DELIVERY_ZONE",
-      message: "Доставка здійснюється тільки по м. Запоріжжя (с. Бабурка, Кушугум, Балабине та інші передмістя поза зоною)",
+      message: "Доставка здійснюється тільки по м. Запоріжжя та с-ще Сонячне (с. Бабурка, Кушугум, Балабине поза зоною)",
     });
   }
 
@@ -39,14 +42,7 @@ export async function GET(request: NextRequest) {
     const data = await res.json();
     const addr = data.address || {};
 
-    const settlementText = [
-      addr.village,
-      addr.town,
-      addr.hamlet,
-      addr.suburb,
-      addr.municipality,
-      data.display_name,
-    ]
+    const villageOrTown = [addr.village, addr.town, addr.hamlet]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
@@ -67,24 +63,21 @@ export async function GET(request: NextRequest) {
       "михайлівка",
       "степне",
       "новоолександрівка",
-    ].some((name) => settlementText.includes(name));
+    ].some((name) => villageOrTown.includes(name));
 
-    const city = (addr.city || addr.town || addr.village || addr.municipality || "").toLowerCase();
-
-    if (
-      isExcludedSuburbs ||
-      (city && !city.includes("запоріжжя") && !city.includes("zaporizhzhia"))
-    ) {
+    if (isExcludedSuburbs) {
       return NextResponse.json({
         outOfZone: true,
         error: "OUT_OF_DELIVERY_ZONE",
-        message: "Доставка здійснюється тільки по м. Запоріжжя",
+        message: "Доставка здійснюється тільки по м. Запоріжжя та с-ще Сонячне",
       });
     }
 
+    const isSoniachne = villageOrTown.includes("сонячне") || sectorName.includes("Сонячне");
     const road = addr.road || addr.pedestrian || addr.street || "";
     const houseNumber = addr.house_number || "";
-    const quarter = addr.quarter || addr.suburb || addr.city_district || "";
+    const quarter = addr.quarter || addr.suburb || addr.city_district || sectorName;
+    const settlement = isSoniachne ? "с-ще Сонячне" : "Запоріжжя";
 
     const fullStreet = houseNumber && road ? `${road}, ${houseNumber}` : road || data.name || "";
 
@@ -92,6 +85,8 @@ export async function GET(request: NextRequest) {
       road,
       houseNumber,
       quarter,
+      settlement,
+      sector: sectorName,
       fullStreet,
       displayName: data.display_name,
     });
