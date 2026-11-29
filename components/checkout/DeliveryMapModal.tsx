@@ -14,9 +14,10 @@ type Props = {
   isOpen: boolean;
   onClose: () => void;
   onSelectAddress: (result: { road: string; houseNumber: string; fullStreet: string }) => void;
+  onSwitchToManual?: () => void;
 };
 
-export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: Props) {
+export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onSwitchToManual }: Props) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
@@ -343,6 +344,19 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress }: P
               <div className="text-xs font-medium text-red-500 dark:text-red-400 mt-0.5">
                 с. Бабурка, Кушугум, Балабине та інші передмістя поза зоною доставки. Оберіть точку в межах зелених зон.
               </div>
+            )}
+            {onSwitchToManual && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSwitchToManual();
+                }}
+                className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400 hover:text-amber-500 underline underline-offset-2 cursor-pointer"
+              >
+                <span>✏️</span>
+                <span>Не можете знайти на карті? Ввести вручну</span>
+              </button>
             )}
           </div>
 

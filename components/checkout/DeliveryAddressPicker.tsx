@@ -120,9 +120,11 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
   const [manualAddress, setManualAddress] = useState(initialState.manualAddress || value);
 
   const houseInputRef = useRef<HTMLInputElement | null>(null);
+  const manualInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<AddressSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
 
   const lastSyncedRef = useRef(value);
@@ -228,6 +230,22 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
     onChange(result);
   };
 
+  const switchToManualMode = (prefillText?: string) => {
+    const draft =
+      prefillText !== undefined
+        ? prefillText
+        : buildConcatenated(street, house, apartment, entrance, floor, intercom, isPrivateHouse, false, "");
+    const nextManualText = draft.trim() || manualAddress;
+    setShowDropdown(false);
+    setHasSearched(false);
+    setIsManualMode(true);
+    setManualAddress(nextManualText);
+    triggerChange({ isManualMode: true, manualAddress: nextManualText });
+    setTimeout(() => {
+      manualInputRef.current?.focus();
+    }, 50);
+  };
+
   // Search autocomplete on street typing
   const handleStreetChange = (text: string) => {
     setStreet(text);
@@ -239,6 +257,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
 
     if (text.trim().length < 2) {
       setSuggestions([]);
+      setHasSearched(false);
       setShowDropdown(false);
       return;
     }
@@ -250,6 +269,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
         if (res.ok) {
           const data = await res.json();
           setSuggestions(data.results || []);
+          setHasSearched(true);
           setShowDropdown(Boolean(data.results && data.results.length > 0));
         }
       } catch (err) {
@@ -263,6 +283,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
   const handleSelectSuggestion = (s: AddressSearchResult) => {
     setStreet(s.name);
     setShowDropdown(false);
+    setHasSearched(false);
     const chosenHouse = s.houseNumber || house || "";
     if (s.houseNumber) {
       setHouse(s.houseNumber);
@@ -281,6 +302,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
     setStreet(chosenRoad);
     setHouse(chosenHouse);
     setShowDropdown(false);
+    setHasSearched(false);
     triggerChange({ street: chosenRoad, house: chosenHouse });
     if (!chosenHouse) {
       setTimeout(() => {
@@ -291,43 +313,47 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
 
   return (
     <div ref={containerRef} className="space-y-4">
-      {/* Header with Map Button and Manual Switch */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center whitespace-nowrap shrink-0 pt-0.5">
+      {/* Header with Map Button and Clear Manual Fallback Switch */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center whitespace-nowrap shrink-0">
           <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Адреса доставки <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">(м. Запоріжжя)</span><span className="text-emerald-500 font-bold ml-1">*</span>
           </span>
         </div>
 
-        <div className="flex flex-col items-end gap-1 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
           {!isManualMode && (
             <button
               type="button"
               onClick={() => setIsMapOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 font-bold text-xs transition active:scale-95 shadow-2xs whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 font-bold text-xs transition active:scale-95 shadow-2xs whitespace-nowrap cursor-pointer"
             >
               <span>📍</span>
               <span>На карті</span>
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              const nextManual = !isManualMode;
-              setIsManualMode(nextManual);
-              if (nextManual && !manualAddress) {
-                const currentFull = buildConcatenated(street, house, apartment, entrance, floor, intercom, isPrivateHouse, false, "");
-                setManualAddress(currentFull);
-                triggerChange({ isManualMode: true, manualAddress: currentFull });
-              } else {
-                triggerChange({ isManualMode: nextManual });
-              }
-            }}
-            className="text-xs font-medium text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 transition underline underline-offset-2 whitespace-nowrap cursor-pointer py-0.5"
-          >
-            {isManualMode ? "← Структурована адреса" : "Ввести вручну"}
-          </button>
+          {isManualMode ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsManualMode(false);
+                triggerChange({ isManualMode: false });
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 font-semibold text-xs transition active:scale-95 whitespace-nowrap cursor-pointer"
+            >
+              <span>← Пошук і карта</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => switchToManualMode()}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-bold text-xs transition active:scale-95 shadow-2xs whitespace-nowrap cursor-pointer"
+            >
+              <span>✏️</span>
+              <span>Не можете знайти? Ввести вручну</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -335,6 +361,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
         /* Manual Full-text Fallback Mode */
         <div className="space-y-2 animate-in fade-in duration-200">
           <textarea
+            ref={manualInputRef}
             id="address"
             name="address"
             value={manualAddress}
@@ -343,7 +370,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
               setManualAddress(val);
               triggerChange({ isManualMode: true, manualAddress: val });
             }}
-            placeholder="Введіть повну адресу у м. Запоріжжя (наприклад: пр. Соборний 142, під'їзд 1, орієнтир аптека)"
+            placeholder="Введіть адресу у вільному форматі (наприклад: с-ще Сонячне / вул. Європейська 14, кв. 25, під'їзд 2, орієнтир)"
             rows={3}
             className={`w-full rounded-2xl border bg-white dark:bg-slate-900 px-4 py-3 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:ring-4 scroll-mt-32 ${
               error
@@ -352,7 +379,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
             }`}
           />
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            ⚠️ Наразі доставляємо лише по <strong>м. Запоріжжя</strong> (без передмість та інших міст). Використовується довільний формат.
+            ✏️ Режим вільного вводу — кур&apos;єр опрацює будь-яку адресу в межах <strong>м. Запоріжжя та с-ща Сонячне</strong> (орієнтири, корпус, шлагбаум тощо).
           </p>
         </div>
       ) : (
@@ -392,13 +419,13 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
 
               {/* Suggestions Dropdown */}
               {showDropdown && suggestions.length > 0 && (
-                <ul className="absolute top-full left-0 right-0 z-40 mt-1.5 max-h-56 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-1.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-150">
+                <ul className="absolute top-full left-0 right-0 z-40 mt-1.5 max-h-60 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-1.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-150">
                   {suggestions.map((s) => (
                     <li key={s.id}>
                       <button
                         type="button"
                         onClick={() => handleSelectSuggestion(s)}
-                        className="w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300 transition flex items-center justify-between gap-2"
+                        className="w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300 transition flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <div className="truncate">
                           <span className="font-bold text-slate-900 dark:text-slate-100">{s.name}</span>
@@ -408,6 +435,16 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
                       </button>
                     </li>
                   ))}
+                  <li className="border-t border-slate-200/80 dark:border-slate-700/80 mt-1 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => switchToManualMode()}
+                      className="w-full text-left px-3.5 py-2 rounded-xl text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span>✏️ Не можете знайти потрібну вулицю?</span>
+                      <span className="underline underline-offset-2 shrink-0">Ввести вручну</span>
+                    </button>
+                  </li>
                 </ul>
               )}
             </div>
@@ -438,6 +475,20 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
               </label>
             </div>
           </div>
+
+          {/* No search matches helper */}
+          {!isSearching && hasSearched && suggestions.length === 0 && street.trim().length >= 2 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+              <span>Не знайшли вулицю у підказках чи на карті?</span>
+              <button
+                type="button"
+                onClick={() => switchToManualMode()}
+                className="font-bold underline underline-offset-2 text-amber-800 dark:text-amber-300 hover:text-amber-600 cursor-pointer"
+              >
+                Ввести вручну →
+              </button>
+            </div>
+          )}
 
           {/* Validation tip if street is chosen but house is empty */}
           {street.trim() && !house?.trim() && (
@@ -590,6 +641,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
         isOpen={isMapOpen}
         onClose={() => setIsMapOpen(false)}
         onSelectAddress={handleMapSelect}
+        onSwitchToManual={() => switchToManualMode()}
       />
     </div>
   );
