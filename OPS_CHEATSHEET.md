@@ -1,8 +1,7 @@
 # 🛠️ Шпаргалка адміністратора FoodBalance (Ops, Variables & Troubleshooting Guide)
 
 > **Головний домен:** `https://foodbalance.com.ua`  
-> **Резервний домен Railway:** `foodbalancetest-production-5092.up.railway.app`  
-> **Версія системи:** 2.2.1 (Вересень 2026)  
+> **Повний чеклист передачі власності та ротації ключів:** [docs/HANDOVER_GUIDE.md](docs/HANDOVER_GUIDE.md)  
 > **Призначення:** Довідник для швидкої навігації: де що зберігається, повний реєстр усіх змінних оточення (Railway та GitHub Secrets), що відкривати при збоях та як миттєво відновити роботу сервісів.
 
 ---
@@ -16,11 +15,11 @@
 | **Домен і DNS** | **Cloudflare / Реєстратор** | DNS-записи (`A`, `CNAME`, `ALIAS`), SSL/TLS, захист від DDoS. | [dash.cloudflare.com](https://dash.cloudflare.com) → `foodbalance.com.ua` → **DNS** та **SSL/TLS** |
 | **Telegram-бот** | **Telegram Bot API** | Авторизація без пароля через Deep-link (`/start <token>`), 6-значний OTP, адмін-сповіщення, Webhook. | [@BotFather](https://t.me/BotFather) та перевірка в браузері: `https://api.telegram.org/bot<TOKEN>/getWebhookInfo` |
 | **Google Авторизація** | **Google Cloud Console** | Вхід клієнтів в 1 клік через Google акаунт (OAuth 2.0). | [console.cloud.google.com](https://console.cloud.google.com/) → **APIs & Services** → **Credentials** |
-| **Google Таблиці (CRM)** | **Google Sheets API** | Щоденний експорт замовлень для кухні та кур'єрів, архів, імпорт клієнтів. | Сервісний акаунт `foodbalance@foodbalance-506313.iam.gserviceaccount.com` |
+| **Google Таблиці (CRM)** | **Google Sheets API** | Щоденний експорт замовлень для кухні та кур'єрів, архів, імпорт клієнтів. | Сервісний акаунт із `GOOGLE_CLIENT_EMAIL` |
 | **Google Drive Автоматика** | **Google Drive OAuth 2.0** | Щомісячне створення нової таблиці на 20-те число місяця за шаблоном. | Адмінка сайту → `/admin/settings/sheets` |
 | **Оплата (Еквайринг)** | **Monobank (Plata by Mono)** | Прийом карткових оплат (Apple Pay, Google Pay, картки), генерація адмін-посилань. | [web.monobank.ua](https://web.monobank.ua/) (Кабінет мерчанта) |
 | **Медіа-сховище (S3/R2)** | **Cloudflare R2** | Фотографії страв меню, аватарки та чеки оплат. | [dash.cloudflare.com](https://dash.cloudflare.com) → **R2 Object Storage** |
-| **Фонові задачі (Крони)** | **GitHub Actions** | Резервне копіювання БД, архівування замовлень, створення таблиць, черга Outbox. | GitHub репозиторій → вкладка [Actions](https://github.com/Ru1zy/foodbalancetest/actions) |
+| **Фонові задачі (Крони)** | **GitHub Actions** | Резервне копіювання БД, архівування замовлень, створення таблиць, черга Outbox. | Вкладка **Actions** у GitHub репозиторії |
 
 ---
 
@@ -34,21 +33,28 @@
 
 | Назва змінної | Призначення | Приклад значення | Що станеться, якщо відсутня або пошкоджена |
 |---|---|---|---|
-| `DATABASE_URL` | Підключення до PostgreSQL | `postgresql://postgres:pass@altaria.proxy.rlwy.net:44358/railway` | Додаток впаде з помилкою `502 Bad Gateway` (`Can't reach database`). |
+| `DATABASE_URL` | Підключення до PostgreSQL | `postgresql://USER:PASSWORD@HOST:PORT/DATABASE` | Додаток впаде з помилкою `502 Bad Gateway` (`Can't reach database`). |
+| `AUTH_SECRET` | Секрет підпису JWT-сесій (`HS256`) | Довгий випадковий рядок (`openssl rand -hex 32`) | Усі клієнтські та адмін-сесії перестануть працювати. |
 | `APP_BASE_URL` | Головний публічний URL сайту **(БЕЗ слеша в кінці!)** | `https://foodbalance.com.ua` | Зламаються посилання на оплату Monobank, редиректи Google Auth та вебхуки. |
-| `TELEGRAM_BOT_TOKEN` | Токен бота від @BotFather | `7712345678:AAH...` | Бот перестане відповідати, клієнти не зможуть увійти, адміни не отримають сповіщень. |
-| `TELEGRAM_ADMIN_CHAT_ID` | Chat ID адміністраторів (через кому!) | `300333050,366707827,729923101` | Адміни втратять доступ до `/admin`, а їхні акаунти випадково можна видалити в Danger Zone. |
-| `TELEGRAM_WEBHOOK_SECRET` | Захист вебхука Telegram від підробки | Випадковий безпечний рядок | Бот буде відхиляти запити з помилкою 401 (`wrong secret token`). |
+| `NEXT_PUBLIC_APP_URL` | Публічний origin для метаданих, `sitemap`, `robots` | `https://foodbalance.com.ua` (потрібен перебілд при зміні) | SEO/канонічні URL повернуться на дефолтний домен. |
+| `TELEGRAM_BOT_TOKEN` | Токен бота від @BotFather | `1234567890:AAH...` | Бот перестане відповідати, клієнти не зможуть увійти, адміни не отримають сповіщень. |
+| `NEXT_PUBLIC_BOT_USERNAME` | Юзернейм бота **без `@`** | `your_bot_username` (потрібен перебілд при зміні!) | Посилання входу підуть на тестового fallback-бота. |
+| `TELEGRAM_ADMIN_CHAT_ID` | Chat ID адміністраторів (через кому!) | `<ADMIN_CHAT_ID_1>,<ADMIN_CHAT_ID_2>` | Адміни втратять доступ до `/admin`, а їхні акаунти випадково можна видалити в Danger Zone. |
+| `TELEGRAM_WEBHOOK_SECRET` | Захист вебхука Telegram від підробки | Випадковий безпечний рядок | Бот буде відхиляти запити з помилкою `503` або `401`. |
 | `MONOBANK_API_TOKEN` | Токен мерчанта Monobank Plata | Токен з кабінету [web.monobank.ua](https://web.monobank.ua/) | Клієнти не зможуть оплатити замовлення карткою, генератор посилань в адмінці видасть помилку. |
 | `MONOBANK_TEST_MODE` | Тестовий режим оплат (`true` або `false`) | `false` | Якщо `true`, будуть створюватися несправжні тестові інвойси. |
-| `PLATA_FEE_PERCENT` | Комісія еквайрингу Plata у відсотках | `1.3` | Використовується для коректного обліку сум. |
+| `PLATA_FEE_PERCENT` | Комісія еквайрингу Plata **у десятковому вигляді** | `0.013` *(1.3%, НЕ `1.3`!)* | Неправильний формат зламає розрахунок суми `Net / (1 - PLATA_FEE_PERCENT)`. |
 | `CRON_SECRET` | Токен авторизації кронів | Секретний рядок (ідентичний до GitHub Secrets) | Крони GitHub Actions отримають помилку `401 Unauthorized`. |
-| `GOOGLE_CLIENT_ID` | Клієнтський ID для входу через Google | `...apps.googleusercontent.com` | Кнопка «Увійти через Google» видаватиме помилку. |
-| `GOOGLE_CLIENT_SECRET` | Секретний ключ для Google Auth | Текстовий секрет з Google Cloud | Вхід через Google завершиться збоєм авторизації. |
-| `GOOGLE_CLIENT_EMAIL` | Email сервісного акаунту для Google Sheets | `foodbalance@foodbalance-506313.iam.gserviceaccount.com` | Замовлення не синхронізуються з робочими таблицями кухні. |
+| `GOOGLE_CLIENT_ID` | Клієнтський ID для входу через Google та Gmail API | `...apps.googleusercontent.com` | Кнопка «Увійти через Google» та email-квитанції видаватимуть помилку. |
+| `GOOGLE_CLIENT_SECRET` | Секретний ключ для Google Auth та Gmail API | Текстовий секрет з Google Cloud | Вхід через Google та відправка пошти завершаться збоєм. |
+| `GOOGLE_REDIRECT_URI` | Callback OAuth входу клієнтів (опційно) | `https://foodbalance.com.ua/api/auth/google/callback` | За замовчуванням формується з `APP_BASE_URL`. |
+| `SMTP_EMAIL` | Gmail-скринька відправника квитанцій | `<sender-gmail@example.com>` | Відправка email-квитанцій буде вимкнена. |
+| `GOOGLE_OAUTH_REFRESH_TOKEN` | OAuth2 Refresh Token для Gmail API (`gmail.send`) | Токен з OAuth Playground *(Consent Screen = In production!)* | Квитанції не надсилатимуться на пошту (або протухатимуть кожні 7 днів у Testing). |
+| `GOOGLE_CLIENT_EMAIL` | Email сервісного акаунту для Google Sheets | `<service-account>@<project>.iam.gserviceaccount.com` | Замовлення не синхронізуються з робочими таблицями кухні. |
 | `GOOGLE_PRIVATE_KEY` | Приватний ключ сервісного акаунту | `-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n` | Синхронізація Google Sheets видасть `Invalid RSA Key / 403`. |
-| `GOOGLE_SHEET_ID` | ID основної таблиці CRM для імпорту клієнтів | `1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms` | Не працюватиме імпорт клієнтів зі старої бази. |
-| `GOOGLE_DRIVE_CLIENT_ID` | OAuth Client ID для створення щомісячних таблиць | `...apps.googleusercontent.com` | Автоматичне створення таблиць на новий місяць не працюватиме. |
+| `GOOGLE_SHEET_ID` | ID основної таблиці CRM для імпорту клієнтів | `<CRM_SPREADSHEET_ID>` | Не працюватиме імпорт клієнтів зі старої бази. |
+| `EXTERNAL_SHEET_ID` | Опційно: ID окремої таблиці ручного експорту кухні | `<KITCHEN_SPREADSHEET_ID>` | Не працюватиме ручний експорт у зовнішню таблицю. |
+| `GOOGLE_DRIVE_CLIENT_ID` | Окремий OAuth Client ID для щомісячних таблиць | `...apps.googleusercontent.com` | Автоматичне створення таблиць на новий місяць не працюватиме. |
 | `GOOGLE_DRIVE_CLIENT_SECRET` | OAuth Client Secret для Google Drive | Текстовий секрет | Помилка створення таблиць Google Drive. |
 | `GOOGLE_DRIVE_REDIRECT_URI` | URL колбеку авторизації Drive | `https://foodbalance.com.ua/api/admin/google-drive/callback` | Помилка `redirect_uri_mismatch` при підключенні Google Drive. |
 | `GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY` | 32-байтний Base64 ключ шифрування токенів | Згенерований Base64 рядок (AES-256) | Неможливо розшифрувати токен доступу до Drive. |
@@ -57,6 +63,7 @@
 | `S3_ACCESS_KEY_ID` | Access Key ID для Cloudflare R2 | Ключ R2 API Token | Помилка 403 при завантаженні картинок. |
 | `S3_SECRET_ACCESS_KEY` | Secret Access Key для Cloudflare R2 | Секрет R2 API Token | Помилка 403 при завантаженні картинок. |
 | `S3_PUBLIC_BASE_URL` | Публічний домен для роздачі картинок | `https://media.foodbalance.com.ua` | Фотографії страв не відображатимуться у клієнтів. |
+| `S3_REGION` / `S3_FORCE_PATH_STYLE` | Налаштування S3-клієнта | `auto` / `true` | Дефолт під R2/Supabase. |
 
 ---
 
@@ -64,7 +71,7 @@
 
 | Назва секрету | Призначення | Важливі вимоги | Що станеться при помилці |
 |---|---|---|---|
-| `DATABASE_PUBLIC_URL` | Публічний URL PostgreSQL від Railway для бекапу | Формат: `postgresql://postgres:pass@altaria.proxy.rlwy.net:44358/railway` **(БЕЗ пробілів і \n у кінці!)** | Щоденний бекап впаде: `FATAL: database "railway\n" does not exist`. |
+| `DATABASE_PUBLIC_URL` | Публічний URL PostgreSQL від Railway для бекапу | Формат: `postgresql://USER:PASSWORD@HOST:PORT/DATABASE` **(БЕЗ пробілів і `\n` у кінці!)** | Щоденний бекап впаде: `FATAL: database "railway\n" does not exist`. |
 | `CRON_SECRET` | Спільний токен для виклику кронів | **Повинен точно збігатися** зі значенням `CRON_SECRET` у Railway. | Крони завершаться з кодом `401 Unauthorized`. |
 | `APP_BASE_URL` | Публічна адреса сайту для виклику кронів | `https://foodbalance.com.ua` **(БЕЗ слеша в кінці!)** | Запити підуть за неправильною адресою (`404 Not Found`). |
 | `BACKUP_S3_ENDPOINT` | Endpoint S3-сховища для бекапів | Наприклад: `https://<account_id>.r2.cloudflarestorage.com` | Бекап не зможе завантажити зашифрований файл дампа. |
@@ -88,7 +95,7 @@
 | **Крон у GitHub Actions впав («Process completed with exit code 1»)** | Логи конкретної джоби у вкладці Actions | GitHub → [Actions](https://github.com/Ru1zy/foodbalancetest/actions) → обрати останній червоний запуск | Якщо `database "railway\n" does not exist` — перевірте, чи запущено останній коміт з гілки `main`, а не старий перезапуск через «Re-run». Якщо 401 — синхронізуйте `CRON_SECRET` у GitHub та Railway. |
 | **Посилання в Telegram відправляється без превью (без логотипу та опису)** | Кэш датацентрів Telegram та локальний кеш Desktop | 1. Бот [@WebpageBot](https://t.me/WebpageBot)<br>2. Чат Saved Messages | 1. Надішліть чисте посилання боту `@WebpageBot`, щоб очистити глобальний кеш.<br>2. Для негайної перевірки вставте в чат `https://foodbalance.com.ua/?1` (хвостик `?1` обходить локальний кеш клієнта). |
 | **Клієнт оплатив через Monobank, але статус замовлення не став «Оплачено»** | 1. Логи запитів у Railway по ендпоінту `/api/plata/callback`<br>2. Кабінет Monobank | 1. [web.monobank.ua](https://web.monobank.ua/) → Платежі<br>2. Адмінка сайту → `/admin/orders` | 1. Перевірте в Monobank статус транзакції (успішна чи відхилена банком).<br>2. Якщо оплата пройшла, зайдіть в `/admin/orders` і натисніть кнопку **`✓ Підтвердити`** на замовленні клієнта — статус оновиться миттєво. |
-| **Замовлення не потрапляють у щомісячну Google Таблицю кухні** | 1. Таблиця `OutboxJob` у базі даних<br>2. Налаштування таблиць в адмінці | Адмінка сайту → `/admin/settings/sheets` | 1. Перевірте, чи підключена таблиця для поточного місяця (наприклад, `09.2026`). Якщо ні — додайте її ID вручну або натисніть «Створити таблицю».<br>2. Перевірте, чи має сервісний акаунт `foodbalance@foodbalance-506313.iam.gserviceaccount.com` права **Редактора** на цю таблицю. |
+| **Замовлення не потрапляють у щомісячну Google Таблицю кухні** | 1. Таблиця `OutboxJob` у базі даних<br>2. Налаштування таблиць в адмінці | Адмінка сайту → `/admin/settings/sheets` | 1. Перевірте, чи підключена таблиця для поточного місяця (наприклад, `09.2026`). Якщо ні — додайте її ID вручну або натисніть «Створити таблицю».<br>2. Перевірте, чи має сервісний акаунт із `GOOGLE_CLIENT_EMAIL` права **Редактора** на цю таблицю. |
 | **Клієнт пише: «Не можу увійти, пише "Забагато спроб" або заблоковано»** | Лімітер безпеки OTP у `lib/rate-limit.ts` | База даних → таблиця `VerificationCode` | Система блокує введення коду на 15 хвилин після 5 невірних спроб (захист від підбору). Попросіть клієнта зачекати 15 хвилин або скористатися входом в 1 клік через Google / Telegram Deep-link. |
 | **Помилка «redirect_uri_mismatch» при вході через Google** | Білий список адрес у Google Cloud | [console.cloud.google.com](https://console.cloud.google.com/) → APIs & Services → Credentials → OAuth Client | Додайте в **Authorized redirect URIs**: `https://foodbalance.com.ua/api/auth/google/callback`. Збережіть і зачекайте 3 хвилини. |
 | **Бот у Telegram мовчить при переході за посиланням авторизації** | Статус вебхука у Telegram | Браузер: `https://api.telegram.org/bot<TOKEN>/getWebhookInfo` | Якщо в полі `last_error_message` є помилка або URL старий — зайдіть у `/admin/settings` і натисніть кнопку **«Оновити Webhook Telegram»**. |
