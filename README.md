@@ -22,7 +22,7 @@
 
 ## 📚 Documentation / Документація
 
-- **[docs/HANDOVER_GUIDE.md](docs/HANDOVER_GUIDE.md)** — sanitized step-by-step handover & token rotation cheat-sheet (changing owner, domain, Railway/Cloudflare/R2, 4 Google Cloud flows, Telegram bot/webhook, Monobank Plata, `age` backup keys).
+- **[HANDOVER_GUIDE.md](HANDOVER_GUIDE.md)** — sanitized step-by-step handover & token rotation cheat-sheet (changing owner, domain, Railway/Cloudflare/R2, 4 Google Cloud flows, Telegram bot/webhook, Monobank Plata, `age` backup keys).
 - **[OPS_CHEATSHEET.md](OPS_CHEATSHEET.md)** — production ops reference, full environment registry, troubleshooting matrix, and cron schedule.
 - **[ADMIN_MANUAL.md](ADMIN_MANUAL.md)** — detailed operations guide for kitchen & customer support managers.
 
@@ -123,7 +123,7 @@ npm run dev            # http://localhost:3000
 
 ### Environment Variables Summary
 
-See [`.env.example`](.env.example), [`OPS_CHEATSHEET.md`](OPS_CHEATSHEET.md), and [`docs/HANDOVER_GUIDE.md`](docs/HANDOVER_GUIDE.md) for the complete annotated list:
+See [`.env.example`](.env.example), [`OPS_CHEATSHEET.md`](OPS_CHEATSHEET.md), and [`HANDOVER_GUIDE.md`](HANDOVER_GUIDE.md) for the complete annotated list:
 
 - **Core:** `DATABASE_URL`, `AUTH_SECRET`, `APP_BASE_URL`, `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`
 - **Telegram:** `TELEGRAM_BOT_TOKEN`, `NEXT_PUBLIC_BOT_USERNAME` *(build-time!)*, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ADMIN_CHAT_ID`
@@ -173,7 +173,7 @@ tests/            Manual smoke-test scripts (`test-db.js`, `test-gmail-api.js`, 
 
 ### Документація та перенос проєкту
 
-- **[docs/HANDOVER_GUIDE.md](docs/HANDOVER_GUIDE.md)** — чит-шит для повної передачі проєкту новому власнику за 1–2 години (домен, Cloudflare, R2, 4 контури Google Cloud, Telegram-бот, Monobank, ключі бекапів та змінні Railway/GitHub — без чутливих даних).
+- **[HANDOVER_GUIDE.md](HANDOVER_GUIDE.md)** — чит-шит для повної передачі проєкту новому власнику за 1–2 години (домен, Cloudflare, R2, 4 контури Google Cloud, Telegram-бот, Monobank, ключі бекапів та змінні Railway/GitHub — без чутливих даних).
 - **[OPS_CHEATSHEET.md](OPS_CHEATSHEET.md)** — повний реєстр змінних оточення, розклад кронів і матриця швидкої діагностики збоїв.
 - **[ADMIN_MANUAL.md](ADMIN_MANUAL.md)** — детальний посібник користувача для адміністратора та кухні.
 

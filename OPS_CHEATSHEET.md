@@ -1,7 +1,7 @@
 # 🛠️ Шпаргалка адміністратора FoodBalance (Ops, Variables & Troubleshooting Guide)
 
 > **Головний домен:** `https://foodbalance.com.ua`  
-> **Повний чеклист передачі власності та ротації ключів:** [docs/HANDOVER_GUIDE.md](docs/HANDOVER_GUIDE.md)  
+> **Повний чеклист передачі власності та ротації ключів:** [HANDOVER_GUIDE.md](HANDOVER_GUIDE.md)  
 > **Призначення:** Довідник для швидкої навігації: де що зберігається, повний реєстр усіх змінних оточення (Railway та GitHub Secrets), що відкривати при збоях та як миттєво відновити роботу сервісів.
 
 ---
