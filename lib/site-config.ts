@@ -57,7 +57,7 @@ export function createPublicRedirectUrl(path: string, request?: Request): URL {
 
 export const SITE_CONFIG = {
   name: "Food Balance",
-  tagline: "Здорове харчування з доставкою",
+  tagline: "Здорове харчування з доставкою по м. Запоріжжя",
   url: getPublicAppUrl(),
   phone: process.env.NEXT_PUBLIC_CONTACT_PHONE?.trim() || "+380 93 015 05 07",
   phoneRaw: "+380930150507",

@@ -287,7 +287,7 @@ export default function OrderWizard({
                 {/* Brand Badge */}
                 <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 dark:border-emerald-400/20 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-bold mb-4 backdrop-blur-sm shadow-xs">
                   <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
-                  <span>Свіже ресторанне харчування щоранку</span>
+                  <span>Свіже харчування щоранку • 📍 Доставка лише по м. Запоріжжя</span>
                 </div>
 
                 <div className="mb-3 flex justify-center">
@@ -300,11 +300,11 @@ export default function OrderWizard({
 
                 <h1 className="mb-4 text-4xl sm:text-5xl md:text-6xl font-black leading-tight tracking-tighter drop-shadow-md">
                   <span className="bg-gradient-to-b from-emerald-400 to-emerald-600 bg-clip-text text-transparent">Food</span> <span className="bg-gradient-to-b from-orange-400 to-orange-600 bg-clip-text text-transparent">Balance</span>
-                  <span className="sr-only"> — Доставка здорового харчування та готових раціонів</span>
+                  <span className="sr-only"> — Доставка здорового харчування та готових раціонів у Запоріжжі</span>
                 </h1>
 
                 <p className="text-lg sm:text-xl font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Здорове харчування з доставкою до дверей
+                  Здорове харчування з доставкою до дверей <span className="text-emerald-600 dark:text-emerald-400">у Запоріжжі</span>
                 </p>
 
                 <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 max-w-2xl mx-auto mb-8">

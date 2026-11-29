@@ -71,6 +71,13 @@ export default function IbanPaymentDetails({
         </span>
       </div>
 
+      <div className="mb-3 rounded-xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 px-3.5 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center gap-2">
+        <span className="shrink-0">📍</span>
+        <span>
+          Зверніть увагу: наразі доставка працює лише по <strong>м. Запоріжжя</strong>.
+        </span>
+      </div>
+
       {typeof amount === "number" && amount > 0 && (
         <div className="mb-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/80 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">

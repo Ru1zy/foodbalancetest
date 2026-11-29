@@ -624,13 +624,16 @@ export default function ProfilePageClient({
                     </div>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Адреса за замовчуванням</label>
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
+                      Адреса за замовчуванням <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">(лише м. Запоріжжя)</span>
+                    </label>
                     <div className="relative">
                       <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                       <input
                         name="address"
                         defaultValue={user.address || ""}
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-500 transition focus:bg-white dark:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        placeholder="Вулиця, будинок, квартира у м. Запоріжжя..."
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 transition focus:bg-white dark:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                       />
                     </div>
                   </div>

@@ -5,7 +5,11 @@ import { revalidatePath } from "next/cache";
 import { verifyAuthToken } from "@/lib/auth-token";
 import prisma from "@/lib/prisma";
 import { normalizePhone, isValidUkrainianPhone } from "@/lib/phone-utils";
-import { isValidFullName } from "@/lib/validations";
+import {
+  isUnsupportedDeliveryCity,
+  isValidFullName,
+  UNSUPPORTED_CITY_ERROR,
+} from "@/lib/validations";
 
 export type UpdateUserProfileResult =
   | { ok: true }
@@ -55,6 +59,14 @@ export async function updateUserProfile(
     return {
       ok: false,
       message: "Вкажіть дійсний український номер з коректним кодом оператора (наприклад: 050, 066, 067, 068, 073, 075, 077, 093, 095-099 тощо).",
+    };
+  }
+
+  const cleanAddress = (address || "").trim();
+  if (cleanAddress && isUnsupportedDeliveryCity(cleanAddress)) {
+    return {
+      ok: false,
+      message: UNSUPPORTED_CITY_ERROR,
     };
   }
 

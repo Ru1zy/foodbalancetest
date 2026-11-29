@@ -49,6 +49,22 @@ export function isValidFullName(name: string): boolean {
   return true;
 }
 
+export const UNSUPPORTED_CITY_ERROR =
+  "Наразі доставка здійснюється виключно в межах м. Запоріжжя. Замовлення в інші міста та передмістя тимчасово недоступні.";
+
+const UNSUPPORTED_CITY_REGEX =
+  /(?<![а-яА-ЯіїєґІЇЄҐa-zA-Z-])(?:(?:м|місто|г|город)\.?\s*)?(київ|києві|києва|киев|киеве|киева|kyiv|kiev|львів|львові|львов|lviv|одеса|одесі|одесса|odesa|odessa|харків|харкові|харьков|kharkiv|дніпро|дніпрі|днепр|днепре|dnipro|полтава|полтаві|вінниця|вінниці|винница|житомир|суми|сумах|черкаси|чернігів|херсон|миколаїв|николаев|кропивницький|тернопіль|рівне|луцьк|ужгород|івано-франківськ|чернівці|хмельницький|кривий\s+ріг|кривой\s+рог|маріуполь|кременчук|біла\s+церква|бровари|ірпінь|буча|бориспіль|кушугум|балабине|балабино|малокатеринівка|вільнянськ|вольнянск)(?![а-яА-ЯіїєґІЇЄҐa-zA-Z-])/i;
+
+/**
+ * Returns true if the address explicitly references a city or suburb outside Zaporizhzhia delivery bounds.
+ * Hyphen and Cyrillic boundaries prevent false positives on local streets (e.g. "вул. Київська", "пр. Дніпровський", "вул. Харків-Сімферополь").
+ */
+export function isUnsupportedDeliveryCity(address: string): boolean {
+  const trimmed = (address || "").trim();
+  if (!trimmed) return false;
+  return UNSUPPORTED_CITY_REGEX.test(trimmed);
+}
+
 export const checkoutSchema = z.object({
   name: z
     .string()
@@ -62,7 +78,12 @@ export const checkoutSchema = z.object({
     .refine(isValidUkrainianPhone, {
       message: "Неправильний або неіснуючий номер телефону (перевірте код оператора: 050, 066, 067, 068, 073, 075, 077, 093, 095-099 тощо)",
     }),
-  address: z.string().min(5, "Введіть повну адресу доставки"),
+  address: z
+    .string()
+    .min(5, "Введіть повну адресу доставки")
+    .refine((val) => !isUnsupportedDeliveryCity(val), {
+      message: UNSUPPORTED_CITY_ERROR,
+    }),
   comment: z.string(),
   cutlery: z.number().int().min(0).max(10),
   paymentMethod: z.enum(["balance", "card", "cash", "fiat", "plata", "bank_transfer"]),

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import DeliveryMapModal from "./DeliveryMapModal";
 import type { AddressSearchResult } from "@/app/api/address/search/route";
+import { isUnsupportedDeliveryCity, UNSUPPORTED_CITY_ERROR } from "@/lib/validations";
 
 type Props = {
   value: string;
@@ -294,7 +295,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center whitespace-nowrap shrink-0 pt-0.5">
           <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Адреса доставки<span className="text-emerald-500 font-bold ml-1">*</span>
+            Адреса доставки <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">(м. Запоріжжя)</span><span className="text-emerald-500 font-bold ml-1">*</span>
           </span>
         </div>
 
@@ -342,7 +343,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
               setManualAddress(val);
               triggerChange({ isManualMode: true, manualAddress: val });
             }}
-            placeholder="Введіть повну адресу в довільній формі (наприклад: вул. Перемоги 24, під'їзд 1, орієнтир аптека)"
+            placeholder="Введіть повну адресу у м. Запоріжжя (наприклад: пр. Соборний 142, під'їзд 1, орієнтир аптека)"
             rows={3}
             className={`w-full rounded-2xl border bg-white dark:bg-slate-900 px-4 py-3 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:ring-4 scroll-mt-32 ${
               error
@@ -351,7 +352,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
             }`}
           />
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Використовується довільний формат. Ви можете перемкнутися назад за потреби.
+            ⚠️ Наразі доставляємо лише по <strong>м. Запоріжжя</strong> (без передмість та інших міст). Використовується довільний формат.
           </p>
         </div>
       ) : (
@@ -374,7 +375,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
                     onFocus={() => {
                       if (suggestions.length > 0) setShowDropdown(true);
                     }}
-                    placeholder="Почніть вводити вулицю..."
+                    placeholder="Почніть вводити вулицю у м. Запоріжжя..."
                     className={`w-full rounded-2xl border bg-white dark:bg-slate-900 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:ring-4 pr-10 ${
                       error && !street.trim()
                         ? "border-red-300 focus:border-red-500 focus:ring-red-100"
@@ -572,7 +573,12 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
         </div>
       )}
 
-      {/* Error Message if any */}
+      {/* Immediate warning if unsupported city typed or Error Message */}
+      {!error && isUnsupportedDeliveryCity(value) && (
+        <div className="rounded-xl border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs font-semibold text-red-700 dark:text-red-300 animate-in fade-in duration-150">
+          🚫 {UNSUPPORTED_CITY_ERROR}
+        </div>
+      )}
       {error && (
         <span className="block text-xs font-semibold text-red-600 dark:text-red-400 animate-in fade-in duration-150">
           {error}

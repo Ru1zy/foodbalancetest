@@ -133,7 +133,13 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
 
   return (
     <div className="mt-8">
-      <h3 className="mb-6 text-xl font-bold text-gray-900 dark:text-slate-100">Оберіть кількість днів ({pkg.name})</h3>
+      <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h3 className="text-xl font-bold text-gray-900 dark:text-slate-100">Оберіть кількість днів ({pkg.name})</h3>
+        <span className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-full border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 px-3 py-1 text-xs font-semibold text-amber-900 dark:text-amber-200">
+          <span>📍</span>
+          <span>Доставка лише по м. Запоріжжя</span>
+        </span>
+      </div>
       
       {/* Discount rules display */}
       <div className={`mb-6 rounded-xl border p-4 text-sm ${

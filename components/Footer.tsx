@@ -17,6 +17,9 @@ export default async function Footer() {
           <p className="text-sm text-slate-300 dark:text-slate-400 leading-relaxed">
             Ми готуємо зі свіжих продуктів спеціально для вас. Тому замовлення приймаються мінімум за 2 дні до бажаної дати доставки.
           </p>
+          <p className="text-xs font-semibold text-emerald-400 mt-3">
+            📍 Наразі доставка здійснюється лише в межах м. Запоріжжя.
+          </p>
         </div>
 
         {/* Column 2: Delivery Schedule */}
@@ -27,7 +30,7 @@ export default async function Footer() {
             У п&apos;ятницю доставляємо раціони одразу на вихідні (суботу та неділю).
           </p>
           <p className="text-xs text-slate-400 mt-2">
-            Вранці перед доставкою ми повідомимо вам точніший час.
+            Зона покриття: <span className="text-slate-200 font-semibold">м. Запоріжжя</span>. Вранці перед доставкою ми повідомимо вам точніший час.
           </p>
         </div>
 

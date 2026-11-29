@@ -139,3 +139,41 @@ test("checkoutSchema validation enforces min and max for cutlery", () => {
   const res5 = checkoutSchema.safeParse({ ...data, cutlery: 11 });
   assert.equal(res5.success, false);
 });
+
+test("checkoutSchema rejects out-of-city addresses while accepting Zaporizhzhia streets", () => {
+  const baseData = {
+    name: "Іван Петренко",
+    phone: "0501234567",
+    comment: "",
+    cutlery: 1,
+    paymentMethod: "cash",
+  };
+
+  const validAddresses = [
+    "вул. Київська, буд. 10, кв. 5",
+    "пр. Дніпровський, буд. 12",
+    "вул. Одеська, буд. 3",
+    "вул. Харків-Сімферополь, 1",
+    "м. Запоріжжя, пр. Соборний 142",
+  ];
+
+  for (const address of validAddresses) {
+    const res = checkoutSchema.safeParse({ ...baseData, address });
+    assert.equal(res.success, true, `Local Zaporizhzhia address "${address}" should be accepted`);
+  }
+
+  const invalidAddresses = [
+    "м. Київ, вул. Хрещатик 10",
+    "Київ, Оболонський проспект 15",
+    "Киев, ул. Крещатик 1",
+    "Львів, пл. Ринок 2",
+    "Одеса, Дерибасівська 5",
+    "с. Балабине, Центральна 12",
+    "Кушугум, вул. Соборна 4",
+  ];
+
+  for (const address of invalidAddresses) {
+    const res = checkoutSchema.safeParse({ ...baseData, address });
+    assert.equal(res.success, false, `Out-of-city address "${address}" should be rejected`);
+  }
+});
