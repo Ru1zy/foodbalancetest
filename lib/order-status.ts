@@ -43,3 +43,37 @@ export function getOrderStatusClasses(status: string) {
   }
 }
 
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  cash: "💵 Готівка",
+  bank_transfer: "🏦 Переказ (IBAN)",
+  plata: "💳 Plata Mono",
+  monobank: "💳 Plata Mono",
+  balance: "🎫 Абонемент",
+  card: "💳 Картка",
+  fiat: "💳 Оплата онлайн",
+};
+
+/**
+ * Formats the payment-method badge shown on admin order cards and rows.
+ */
+export function getOrderPaymentBadgeLabel(order: {
+  paymentMethod: string;
+  balanceDaysUsed?: number | null;
+  price?: number | null;
+}): string {
+  const method = (order.paymentMethod || "").trim().toLowerCase();
+  const baseLabel = PAYMENT_METHOD_LABELS[method] || order.paymentMethod?.trim() || "—";
+  const usedBalance = (order.balanceDaysUsed ?? 0) > 0;
+  const fiatAmount = order.price ?? 0;
+
+  if (usedBalance && (method === "balance" || fiatAmount <= 0)) {
+    return "🎫 Абонемент";
+  }
+
+  if (usedBalance && fiatAmount > 0 && baseLabel !== "🎫 Абонемент") {
+    return `🎫 Абонемент + ${baseLabel}`;
+  }
+
+  return baseLabel;
+}
+

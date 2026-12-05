@@ -15,7 +15,7 @@ type AdminOrderWithUser = Prisma.OrderGetPayload<{
   include: { user: { select: { address: true; chatId: true; name: true; phone: true } } };
 }>;
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
-import { getOrderStatusClasses, getOrderStatusLabel } from "@/lib/order-status";
+import { getOrderPaymentBadgeLabel, getOrderStatusClasses, getOrderStatusLabel } from "@/lib/order-status";
 
 export const dynamic = "force-dynamic";
 
@@ -555,9 +555,7 @@ export default async function AdminOrdersPage(props: {
                             💰 {order.price !== null && order.price > 0 ? `${order.price} ₴` : order.packageType.toLowerCase().includes("ind") ? "Індивідуально" : "0 ₴"}
                           </span>
                           <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                            {order.paymentMethod === 'cash' && "💵 Готівка"}
-                            {order.paymentMethod === 'bank_transfer' && "🏦 Переказ (IBAN)"}
-                            {order.paymentMethod === 'plata' && "💳 Plata Mono"}
+                            {getOrderPaymentBadgeLabel(order)}
                           </span>
 
                           {order.receiptUrl ? (
@@ -703,9 +701,7 @@ export default async function AdminOrdersPage(props: {
                                       </span>
                                     </div>
                                     <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
-                                      {order.paymentMethod === 'cash' && "💵 Готівка"}
-                                      {order.paymentMethod === 'bank_transfer' && "🏦 Переказ (IBAN)"}
-                                      {order.paymentMethod === 'plata' && "💳 Plata by mono"}
+                                      {getOrderPaymentBadgeLabel(order)}
                                     </div>
                                     {order.receiptUrl ? (
                                       <a
