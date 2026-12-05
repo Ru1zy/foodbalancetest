@@ -23,6 +23,8 @@ import {
   updateOrderDeliveryTimeInMonthlySheets,
   updateOrderPaymentInMonthlySheets,
 } from "@/lib/monthlySheets";
+import { getDeliveryMessageTemplate } from "@/app/actions/settings";
+import { renderDeliveryNotificationMessage } from "@/lib/delivery-notification-template";
 import type { Prisma } from "@prisma/client";
 
 // Explicit shapes so callbacks over Prisma results never collapse to implicit
@@ -183,9 +185,11 @@ export async function confirmOrderPayment(orderId: string): Promise<ConfirmPayme
     syncOrderStatusInSheet(nextOrderId, "Оплачено", true).catch((err) =>
       console.error("syncOrderStatusInSheet failed in confirmOrderPayment:", err)
     );
-    updateOrderPaymentInMonthlySheets(order).catch((err) =>
-      console.error("updateOrderPaymentInMonthlySheets failed in confirmOrderPayment:", err)
-    );
+    syncOrderToMonthlySheets(order, order.user)
+      .then(() => updateOrderPaymentInMonthlySheets(order))
+      .catch((err) =>
+        console.error("monthly sheet sync failed in confirmOrderPayment:", err)
+      );
 
     return {
       ok: true,
@@ -242,7 +246,13 @@ export async function notifyDeliveryTime(orderId: string, timeWindow: string): P
     }
 
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
-    const message = `🚚 <b>Доставка!</b>\n\nВаш раціон <b>${order.packageType}</b> буде доставлено сьогодні в проміжку <b>${timeWindow}</b>.\nОчікуйте кур'єра.`;
+    const messageTemplate = await getDeliveryMessageTemplate();
+    const message = renderDeliveryNotificationMessage({
+      template: messageTemplate,
+      clientName: order.user.name,
+      deliveryTime: timeWindow,
+      deliveryDateLabel: formatKyivDayMonth(order.deliveryDate),
+    });
 
     await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
@@ -905,10 +915,14 @@ export async function updateOrderDeliveryInfo(
       });
       const botToken = process.env.TELEGRAM_BOT_TOKEN;
       if (order && order.user.chatId && botToken) {
-        let message = `Сьогодні у вас доставка:\nПІБ: <b>${escapeTelegramHtml(order.user.name)}</b>\nЧас доставки: ${escapeTelegramHtml(data.deliveryTime)} ⏰`;
-        if (data.deliveryNote) {
-          message += `\n\nНотатка для Вас: ${escapeTelegramHtml(data.deliveryNote)}`;
-        }
+        const messageTemplate = await getDeliveryMessageTemplate();
+        const message = renderDeliveryNotificationMessage({
+          template: messageTemplate,
+          clientName: order.user.name,
+          deliveryTime: data.deliveryTime,
+          deliveryNote: data.deliveryNote,
+          deliveryDateLabel: formatKyivDayMonth(order.deliveryDate),
+        });
         try {
           const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: "POST",
@@ -973,6 +987,8 @@ export async function notifyTodayOrders(dateStr: string) {
       };
     }
 
+    const messageTemplate = await getDeliveryMessageTemplate();
+
     for (const order of orders) {
       // Skip if no chatId
       if (!order.user.chatId) {
@@ -988,16 +1004,13 @@ export async function notifyTodayOrders(dateStr: string) {
         continue;
       }
 
-      // Build message
-      let message = `🚚 <b>Доставка FoodBalance</b>\nКлієнт: <b>${escapeTelegramHtml(order.user.name)}</b>`;
-
-      if (order.deliveryTime) {
-        message += `\nЧас доставки: <b>${escapeTelegramHtml(order.deliveryTime)}</b> ⏰`;
-      }
-
-      if (order.deliveryNote) {
-        message += `\n\n💬 <b>Нотатка від адміністратора:</b>\n${escapeTelegramHtml(order.deliveryNote)}`;
-      }
+      const message = renderDeliveryNotificationMessage({
+        template: messageTemplate,
+        clientName: order.user.name,
+        deliveryTime: order.deliveryTime,
+        deliveryNote: order.deliveryNote,
+        deliveryDateLabel: dateStr,
+      });
 
       // Send Telegram message
       try {
@@ -1359,15 +1372,15 @@ export async function notifySingleTodayOrder(
       return { ok: false, message: "Вкажіть час доставки або напишіть нотатку перед відправкою" };
     }
 
-    let message = `🚚 <b>Доставка FoodBalance</b>\nКлієнт: <b>${escapeTelegramHtml(order.user.name)}</b>`;
-
-    if (effectiveDeliveryTime) {
-      message += `\nЧас доставки: <b>${escapeTelegramHtml(effectiveDeliveryTime)}</b> ⏰`;
-    }
-
-    if (effectiveDeliveryNote) {
-      message += `\n\n💬 <b>Нотатка від адміністратора:</b>\n${escapeTelegramHtml(effectiveDeliveryNote)}`;
-    }
+    const messageTemplate = await getDeliveryMessageTemplate();
+    const deliveryDateValue = targetDay?.deliveryDate ?? order.deliveryDate;
+    const message = renderDeliveryNotificationMessage({
+      template: messageTemplate,
+      clientName: order.user.name,
+      deliveryTime: effectiveDeliveryTime,
+      deliveryNote: effectiveDeliveryNote,
+      deliveryDateLabel: formatKyivDayMonth(deliveryDateValue),
+    });
 
     const response = await fetch(
       `https://api.telegram.org/bot${botToken}/sendMessage`,
@@ -1425,11 +1438,15 @@ function parseTargetDate(targetDateStr: string): { start: Date; end: Date } | nu
   return { start, end };
 }
 
-function escapeTelegramHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+function formatKyivDayMonth(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Kiev",
+    day: "2-digit",
+    month: "2-digit",
+  }).formatToParts(new Date(date));
+  const dd = parts.find((p) => p.type === "day")?.value ?? "01";
+  const mm = parts.find((p) => p.type === "month")?.value ?? "01";
+  return `${dd}.${mm}`;
 }
 
 interface Dish {

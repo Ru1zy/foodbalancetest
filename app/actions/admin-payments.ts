@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { syncOrderStatusInSheet } from "@/lib/googleSheets";
-import { updateOrderPaymentInMonthlySheets } from "@/lib/monthlySheets";
+import { syncOrderToMonthlySheets, updateOrderPaymentInMonthlySheets } from "@/lib/monthlySheets";
 
 export async function confirmPaymentAction(purchaseId: string) {
   const admin = await getAuthenticatedAdminUser();
@@ -157,9 +157,11 @@ export async function confirmOrderPaymentAction(orderId: string) {
     syncOrderStatusInSheet(orderId, "Оплачено", true).catch((err) =>
       console.error("syncOrderStatusInSheet failed in confirmOrderPaymentAction:", err),
     );
-    updateOrderPaymentInMonthlySheets(order).catch((err) =>
-      console.error("updateOrderPaymentInMonthlySheets failed in confirmOrderPaymentAction:", err),
-    );
+    syncOrderToMonthlySheets(order, order.user)
+      .then(() => updateOrderPaymentInMonthlySheets(order))
+      .catch((err) =>
+        console.error("monthly sheet sync failed in confirmOrderPaymentAction:", err),
+      );
 
     return { ok: true };
   } catch (error: unknown) {

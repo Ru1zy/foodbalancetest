@@ -7,6 +7,7 @@ import {
   accumulateDishesFromCell,
   formatMonthlyPaymentCell,
   formatMonthlyPriceCell,
+  isUnpaidPlataOrder,
   joinDishesCompact,
   sortDishSummaryRows,
   type MonthlyPaymentOutcome,
@@ -765,6 +766,11 @@ export async function syncDailyDishSummary(
  */
 export async function syncOrderToMonthlySheets(order: Order, user: User): Promise<void> {
   try {
+    if (isUnpaidPlataOrder(order)) {
+      console.log(`syncOrderToMonthlySheets: skipped unpaid Monobank order ${order.id}.`);
+      return;
+    }
+
     const sheets = getSheetsClient();
     if (!sheets) return;
 

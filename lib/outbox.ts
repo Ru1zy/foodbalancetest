@@ -2,6 +2,7 @@ import prisma from "./prisma";
 import type { Prisma } from "@prisma/client";
 import { syncClientToSheet, appendOrderToSheet } from "./googleSheets";
 import { syncOrderToMonthlySheets } from "./monthlySheets";
+import { isUnpaidPlataOrder } from "./monthly-sheets-format";
 import { sendSubscriptionPendingAlert } from "./telegram";
 
 /**
@@ -62,22 +63,26 @@ export async function processOutboxJob(jobId: string) {
         throw new Error(`Order ${orderId} not found`);
       }
 
-      // Sync Client Profile
-      await syncClientToSheet({
-        name: order.user.name,
-        phone: order.user.phone,
-        address: order.deliveryAddress || order.user.address || "",
-        chatId: order.user.chatId || "",
-        packageType: order.packageType,
-        cutlery: order.cutlery,
-        notes: order.notes || "",
-      });
+      if (isUnpaidPlataOrder(order)) {
+        console.log(`SYNC_CRM_ORDER skipped for unpaid Monobank order ${orderId}`);
+      } else {
+        // Sync Client Profile
+        await syncClientToSheet({
+          name: order.user.name,
+          phone: order.user.phone,
+          address: order.deliveryAddress || order.user.address || "",
+          chatId: order.user.chatId || "",
+          packageType: order.packageType,
+          cutlery: order.cutlery,
+          notes: order.notes || "",
+        });
 
-      // Append to Orders CRM tab
-      await appendOrderToSheet(order, order.user);
+        // Append to Orders CRM tab
+        await appendOrderToSheet(order, order.user);
 
-      // Export to Monthly tabs
-      await syncOrderToMonthlySheets(order, order.user);
+        // Export to Monthly tabs
+        await syncOrderToMonthlySheets(order, order.user);
+      }
     } else if (job.type === "TELEGRAM_NOTIFICATION_SUBSCRIPTION") {
       const payload = job.payload as { purchaseId?: string };
       if (!payload.purchaseId) throw new Error("Missing purchaseId");

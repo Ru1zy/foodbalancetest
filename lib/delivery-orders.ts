@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { isUnpaidPlataOrder } from "@/lib/monthly-sheets-format";
 
 type OrderWithUser = Prisma.OrderGetPayload<{ include: { user: true } }>;
 
@@ -15,6 +16,7 @@ export type DeliveryOrderWithUser = OrderWithUser & {
 
 type DeliveryOrderQueryOptions = {
   paidOnly?: boolean;
+  includeUnpaidPlata?: boolean;
   excludedOrderStatuses?: string[];
 };
 
@@ -158,9 +160,9 @@ export async function findDeliveryOrdersForRange(
     originalDeliveryDate: order.deliveryDate,
   }));
 
-  const combined = [...normalizedDays, ...normalizedLegacy].sort(
-    (left, right) => right.createdAt.getTime() - left.createdAt.getTime(),
-  );
+  const combined = [...normalizedDays, ...normalizedLegacy]
+    .filter((row) => options.includeUnpaidPlata || !isUnpaidPlataOrder(row))
+    .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
 
   const userIdsNeedingTime = combined
     .filter((row) => !row.deliveryTime?.trim())

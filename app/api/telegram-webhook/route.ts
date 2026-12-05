@@ -3,15 +3,17 @@ import crypto from "crypto";
 import { recordTelegramAuthConfirmation } from "@/lib/telegram-deeplink-auth";
 import prisma from "@/lib/prisma";
 import { buildTelegramPlaceholderPhone } from "@/lib/auth-token";
-import { SITE_CONFIG, getPublicAppUrl } from "@/lib/site-config";
+import { getPublicAppUrl } from "@/lib/site-config";
+import { getPublicSettings } from "@/app/actions/settings";
+import { buildTelegramAutoReplyPayload } from "@/lib/telegram-auto-reply";
 
 export const runtime = "nodejs";
 
 type TelegramUpdate = {
   message?: {
-    chat: { id: number };
+    chat: { id: number; type?: string };
     text?: string;
-    from?: { id: number; first_name?: string; last_name?: string; username?: string };
+    from?: { id: number; is_bot?: boolean; first_name?: string; last_name?: string; username?: string };
   };
   callback_query?: {
     id: string;
@@ -157,6 +159,29 @@ export async function POST(request: Request) {
         });
       } catch (err) {
         console.error("Ошибка пересылки в GAS:", err);
+      }
+    }
+
+    // Auto-reply to regular messages or plain /start in private chats so clients never get ignored
+    if (
+      update.message?.chat?.id &&
+      !update.message.from?.is_bot &&
+      (!update.message.chat.type || update.message.chat.type === "private")
+    ) {
+      try {
+        const publicSettings = await getPublicSettings();
+        const payload = buildTelegramAutoReplyPayload({
+          contactPhone: publicSettings.contactPhone,
+          telegramUrl: publicSettings.telegramUrl,
+          instagramUrl: publicSettings.instagramUrl,
+          publicUrl: getPublicAppUrl(request),
+        });
+        await sendTelegramRequest("sendMessage", {
+          chat_id: update.message.chat.id,
+          ...payload,
+        });
+      } catch (replyErr) {
+        console.error("Failed to send Telegram auto-reply:", replyErr);
       }
     }
 

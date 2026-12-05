@@ -51,6 +51,11 @@ export async function updateTariff(
 }
 
 import { PROMO_MATERIAL_KEYS } from "@/lib/promo-constants";
+import {
+  SHOWCASE_SETTING_KEY,
+  parseDeliveryShowcaseConfig,
+  type DeliveryShowcaseConfig,
+} from "@/lib/showcase-config";
 
 export async function getPromoMaterialsAction() {
   try {
@@ -263,6 +268,77 @@ export async function toggleTariffAddonAction(id: string, isActive: boolean) {
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Помилка при зміні статусу допу",
+    };
+  }
+}
+
+export async function getDeliveryShowcaseAction(): Promise<DeliveryShowcaseConfig> {
+  try {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: SHOWCASE_SETTING_KEY },
+      select: { value: true },
+    });
+    return parseDeliveryShowcaseConfig(setting?.value);
+  } catch (error) {
+    console.error("Failed to load delivery showcase config:", error);
+    return parseDeliveryShowcaseConfig(null);
+  }
+}
+
+export async function saveDeliveryShowcaseAction(
+  config: DeliveryShowcaseConfig,
+): Promise<{ ok: boolean; config?: DeliveryShowcaseConfig; error?: string }> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    return { ok: false, error: "Unauthorized: Admin access required" };
+  }
+
+  try {
+    const normalized = parseDeliveryShowcaseConfig(JSON.stringify(config));
+    await prisma.systemSetting.upsert({
+      where: { key: SHOWCASE_SETTING_KEY },
+      create: { key: SHOWCASE_SETTING_KEY, value: JSON.stringify(normalized) },
+      update: { value: JSON.stringify(normalized) },
+    });
+
+    revalidatePath("/admin/tariffs");
+    revalidatePath("/");
+
+    return { ok: true, config: normalized };
+  } catch (error) {
+    console.error("Failed to save delivery showcase config:", error);
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Помилка збереження блоку доставки",
+    };
+  }
+}
+
+export async function resetDeliveryShowcaseAction(): Promise<{
+  ok: boolean;
+  config?: DeliveryShowcaseConfig;
+  error?: string;
+}> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    return { ok: false, error: "Unauthorized: Admin access required" };
+  }
+
+  try {
+    await prisma.systemSetting.deleteMany({
+      where: { key: SHOWCASE_SETTING_KEY },
+    });
+
+    const defaults = parseDeliveryShowcaseConfig(null);
+    revalidatePath("/admin/tariffs");
+    revalidatePath("/");
+
+    return { ok: true, config: defaults };
+  } catch (error) {
+    console.error("Failed to reset delivery showcase config:", error);
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Помилка скидання блоку доставки",
     };
   }
 }

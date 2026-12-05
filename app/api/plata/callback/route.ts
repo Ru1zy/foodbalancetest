@@ -181,7 +181,12 @@ export async function POST(request: Request) {
             data: { isPaid: true, paymentMethod: "plata" },
           });
 
-          // Queue order IDs for post-commit Google Sheets sync
+          // Queue order IDs for CRM & Google Sheets export (unpaid Plata orders stay out until paid)
+          for (const paidOrder of existingOrders) {
+            await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: paidOrder.id });
+          }
+
+          // Queue order IDs for post-commit Google Sheets status update (if already present)
           ordersToSyncSheets.push(...existingOrders.map((o) => o.id));
           ordersToSyncMonthly.push(
             ...existingOrders.map((o) => ({ orderId: o.id, outcome: "paid" as const })),
@@ -241,6 +246,8 @@ export async function POST(request: Request) {
             where: { id: reference },
             data: { isPaid: true, paymentMethod: "plata" },
           });
+
+          await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: singleOrder.id });
 
           ordersToSyncSheets.push(singleOrder.id);
           ordersToSyncMonthly.push({ orderId: singleOrder.id, outcome: "paid" });

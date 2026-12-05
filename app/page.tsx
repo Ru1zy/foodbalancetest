@@ -1,17 +1,18 @@
 import OrderStoreWrapper from "./OrderStoreWrapper";
 import { getPublicSettings } from "./actions/settings";
 import { getTariffs, getMenuItems } from "./actions/menu-impl";
-import { getPromoMaterialsAction } from "./actions/tariff-impl";
+import { getPromoMaterialsAction, getDeliveryShowcaseAction } from "./actions/tariff-impl";
 import { getPublicReviewsAction } from "./actions/feedback";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [publicSettings, tariffs, promoMaterials, menuItems, reviewsData] =
+  const [publicSettings, tariffs, promoMaterials, showcaseConfig, menuItems, reviewsData] =
     await Promise.all([
       getPublicSettings(),
       getTariffs(),
       getPromoMaterialsAction(),
+      getDeliveryShowcaseAction(),
       getMenuItems(null),
       getPublicReviewsAction(),
     ]);
@@ -22,6 +23,7 @@ export default async function Home() {
       orderingCustomMessage={publicSettings.orderingCustomMessage}
       initialTariffs={tariffs}
       initialPromoMaterials={promoMaterials}
+      initialShowcase={showcaseConfig}
       initialMenuItems={menuItems}
       initialReviews={reviewsData?.reviews || []}
       initialReviewsSummary={

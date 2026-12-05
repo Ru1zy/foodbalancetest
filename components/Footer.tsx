@@ -25,7 +25,7 @@ export default async function Footer() {
         {/* Column 2: Delivery Schedule */}
         <div>
           <h3 className="text-lg font-bold text-white mb-4">Графік доставки</h3>
-          <p className="text-sm font-medium text-slate-200">Неділя - П&apos;ятниця: 17:00 - 21:30</p>
+          <p className="text-sm font-medium text-slate-200">Неділя - П&apos;ятниця: 16:00 - 22:30</p>
           <p className="text-xs text-emerald-400 font-medium mt-1 mb-2">
             У п&apos;ятницю доставляємо раціони одразу на вихідні (суботу та неділю).
           </p>

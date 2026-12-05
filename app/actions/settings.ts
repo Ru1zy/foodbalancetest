@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { SITE_CONFIG } from "@/lib/site-config";
+import {
+  DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
+  DELIVERY_TEMPLATE_SETTING_KEY,
+  normalizeDeliveryMessageTemplate,
+} from "@/lib/delivery-notification-template";
 
 export type OrderingMode = "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
 
@@ -25,6 +30,23 @@ export interface AdminSettingsFormData {
   tiktokUrl: string;
   orderingMode: OrderingMode;
   orderingCustomMessage: string;
+  deliveryMessageTemplate: string;
+}
+
+/**
+ * Returns the saved Telegram delivery notification template (with default fallback).
+ */
+export async function getDeliveryMessageTemplate(): Promise<string> {
+  try {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: DELIVERY_TEMPLATE_SETTING_KEY },
+      select: { value: true },
+    });
+    return normalizeDeliveryMessageTemplate(setting?.value);
+  } catch (error) {
+    console.error("Failed to load delivery message template, using default:", error);
+    return DEFAULT_DELIVERY_MESSAGE_TEMPLATE;
+  }
 }
 
 /**
@@ -124,6 +146,9 @@ export async function getAdminSettingsAction(): Promise<{
         tiktokUrl: map.get("tiktokUrl") ?? SITE_CONFIG.tiktok,
         orderingMode,
         orderingCustomMessage: map.get("orderingCustomMessage") ?? "",
+        deliveryMessageTemplate: normalizeDeliveryMessageTemplate(
+          map.get(DELIVERY_TEMPLATE_SETTING_KEY),
+        ),
       },
     };
   } catch (error: unknown) {
@@ -154,14 +179,24 @@ export async function updateAdminSettingsAction(data: Partial<AdminSettingsFormD
       ["tiktokUrl", data.tiktokUrl],
       ["orderingMode", data.orderingMode],
       ["orderingCustomMessage", data.orderingCustomMessage],
+      [
+        DELIVERY_TEMPLATE_SETTING_KEY,
+        data.deliveryMessageTemplate !== undefined
+          ? normalizeDeliveryMessageTemplate(data.deliveryMessageTemplate)
+          : undefined,
+      ],
     ];
 
+    const filteredEntries = entries.filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    );
+
     await prisma.$transaction(
-      entries.map(([key, val]) =>
+      filteredEntries.map(([key, val]) =>
         prisma.systemSetting.upsert({
           where: { key },
-          create: { key, value: val?.trim() || "" },
-          update: { value: val?.trim() || "" },
+          create: { key, value: val.trim() },
+          update: { value: val.trim() },
         })
       )
     );
@@ -170,6 +205,7 @@ export async function updateAdminSettingsAction(data: Partial<AdminSettingsFormD
     revalidatePath("/checkout");
     revalidatePath("/profile");
     revalidatePath("/admin/settings");
+    revalidatePath("/admin/today");
 
     return { ok: true };
   } catch (error: unknown) {

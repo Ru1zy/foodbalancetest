@@ -128,3 +128,20 @@ export function sortDishSummaryRows(totals: Map<string, number>): DishSummaryRow
       return a.dish.localeCompare(b.dish, "uk");
     });
 }
+
+/**
+ * Unpaid online Monobank ("plata" / "monobank") orders with positive price
+ * stay hidden from kitchen/delivery Google Sheets until Monobank webhook or admin
+ * confirms payment. Cash, IBAN, and zero-price balance orders enter sheets immediately.
+ */
+export function isUnpaidPlataOrder(order: {
+  paymentMethod?: string | null;
+  isPaid?: boolean;
+  price?: number | null;
+}): boolean {
+  const normalized = (order.paymentMethod || "").trim().toLowerCase();
+  if (normalized !== "plata" && normalized !== "monobank") {
+    return false;
+  }
+  return !order.isPaid && (order.price ?? 0) > 0;
+}

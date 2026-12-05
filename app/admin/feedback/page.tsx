@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import prisma from "@/lib/prisma";
+import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 import FeedbackClient from "./FeedbackClient";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +61,42 @@ export default async function AdminFeedbackPage(props: {
           </p>
         </div>
       </div>
+
+      <AdminHelpBanner
+        id="feedback"
+        title="Азбука розділу «Відгуки та підтримка»"
+        description="Сюди падають запитання клієнтів із сайту (вкладка «Звернення») та відгуки про їжу (вкладка «Відгуки»)."
+        items={[
+          {
+            icon: "💬",
+            title: "Вкладка «Звернення» (питання клієнтів)",
+            text: "Кнопки «📞 Дзвінок» або «Telegram» одразу зв'язують із клієнтом. Після відповіді тисніть «Взяти в роботу» або «✓ Вирішено».",
+          },
+          {
+            icon: "📝",
+            title: "«Примітка адміна» у зверненні",
+            text: "Натисніть на текст примітки, щоб записати для себе результат дзвінка (бачить тільки адмін).",
+          },
+          {
+            icon: "🟢",
+            title: "Кнопка «Опублікувати на сайті» (у відгуках)",
+            text: "Нові відгуки клієнтів спочатку сховані. Якщо відгук хороший — тисніть зелену кнопку, і він з'явиться на головній сторінці сайту.",
+          },
+          {
+            icon: "🔴",
+            title: "Кнопка «Відхилити» або 🗑️ у відгуках",
+            text: "«Відхилити» ховає спам/негатив із сайту. Іконка кошика 🗑️ видаляє відгук назовсім.",
+          },
+          {
+            icon: "👨‍🍳",
+            title: "Офіційна відповідь клієнту",
+            text: "Напишіть подяку чи відповідь під відгуком і натисніть кнопку збереження — її побачать усі клієнти під цим відгуком на сайті.",
+          },
+        ]}
+        tips={[
+          "Коли клієнт пише у форму підтримки або залишає відгук — вам одразу прилітає сповіщення в Telegram.",
+        ]}
+      />
 
       <FeedbackClient
         initialTab={activeTab}

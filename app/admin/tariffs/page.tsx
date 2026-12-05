@@ -1,14 +1,16 @@
-import { getAllTariffs, getPromoMaterialsAction, getTariffAddonsAction } from "@/app/actions/tariff-impl";
+import { getAllTariffs, getPromoMaterialsAction, getTariffAddonsAction, getDeliveryShowcaseAction } from "@/app/actions/tariff-impl";
 import TariffRow from "./TariffRow";
 import TariffAddonsManager from "./TariffAddonsManager";
 import PromoMaterialsManager from "./PromoMaterialsManager";
+import DeliveryShowcaseManager from "./DeliveryShowcaseManager";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 
 export default async function TariffsPage() {
-  const [tariffs, promoMaterials, addons] = await Promise.all([
+  const [tariffs, promoMaterials, addons, showcaseConfig] = await Promise.all([
     getAllTariffs(),
     getPromoMaterialsAction(),
     getTariffAddonsAction(),
+    getDeliveryShowcaseAction(),
   ]);
 
   return (
@@ -23,48 +25,38 @@ export default async function TariffsPage() {
 
         <AdminHelpBanner
           id="tariffs"
-          title="Керування лінійкою тарифів та раціонами"
-          description="Каталог програм харчування FoodBalance: налаштування калорійності, ціноутворення та промо-зображень."
+          title="Азбука розділу «Тарифи» — програми, ціни та допи"
+          description="Тут живуть ціни на пакети, картинки карток на головній і додаткові опції (допи). Змінюйте ціни уважно!"
           items={[
             {
-              icon: "🏷️",
-              title: "Назва та ідентифікатор",
-              text: "ID тарифу використовується для зв'язку з абонементами та меню, а назва — для відображення клієнту на сайті.",
-            },
-            {
-              icon: "🔥",
-              title: "Калорійність",
-              text: "Енергетична цінність раціону (наприклад, 1400 ккал або 1800 ккал), що вказується на картці та в деталях.",
+              icon: "💰",
+              title: "«Базова ціна» (НАЙГОЛОВНІША ЦИФРА!)",
+              text: "Саме це число сайт використовує для розрахунку грошей у кошику. Зміните тут «610» на «65» — сайт почне продавати день за 65 грн!",
             },
             {
               icon: "💬",
-              title: "Ціна (текст)",
-              text: "Напис на картці тарифу (наприклад: '610 ₴' або '200 ₴ / страва') для відображення у каталозі.",
+              title: "«Ціна (текст)»",
+              text: "Це просто красивий напис на картці на головній сторінці (наприклад «610 ₴»). Гроші по ньому НЕ рахуються — для розрахунків завжди міняйте й «Базову ціну».",
             },
             {
-              icon: "💰",
-              title: "Базова ціна",
-              text: "Числове значення вартості одного дня (або 1 страви для Індивідуального) в гривнях для калькулятора кошика.",
-            },
-            {
-              icon: "🖼️",
-              title: "Preview / Detail фото",
-              text: "Мініатюра для списку тарифів на головній та велике банерне фото для сторінки детального опису програми.",
-            },
-            {
-              icon: "🛠️",
-              title: "Швидке редагування",
-              text: "Кнопка 'Редагувати' дозволяє оперативно змінювати параметри тарифу без потреби перезапуску сервера.",
+              icon: "✏️",
+              title: "Кнопки «Редагувати», «Preview» та «Detail»",
+              text: "«Редагувати» змінює назву, калорії та ціни рядка (потім тисніть «Зберегти»). «Preview» — маленьке фото в списку, «Detail» — велике фото всередині пакета.",
             },
             {
               icon: "⚡",
-              title: "Модульні допи",
-              text: "Налаштовуйте додаткові опції (додаткові калорії, добавки, порції): загальні для всіх раціонів або окремі для конкретного пакета.",
+              title: "Блок «Модульні допи» (+ Додати доп)",
+              text: "Додаткові опції (наприклад, +100 ккал до Sport Active+, десерт чи смузі). Можна увімкнути/вимкнути тумблером, змінити ціну або видалити 🗑️.",
+            },
+            {
+              icon: "🖼️",
+              title: "Блоки «Промо-матеріали» та «Щоденна доставка» внизу",
+              text: "Банери сушки/калоражу та 4 картки «Як виглядає ваша щоденна доставка» (фото, плашки, заголовки і тексти). Тут можна завантажити нове фото, змінити текст або скинути до стандартного.",
             },
           ]}
           tips={[
-            "Якщо змінюється базова ціна за день, перевірте також налаштування вартості абонементів у системі розрахунку.",
-            "Для Sport Active+ діє модульний доп збільшення калорійності (+35 ₴/100 ккал/день), який можна налаштовувати у секції допів.",
+            "Не міняйте колонку «ID» без потреби — до неї прив'язані вже куплені абонементи клієнтів.",
+            "Для тарифу «Індивідуальний» (Indiv) «Базова ціна» — це ціна за ОДНУ обрану страву.",
           ]}
         />
 
@@ -108,6 +100,8 @@ export default async function TariffsPage() {
         <TariffAddonsManager initialAddons={addons} />
 
         <PromoMaterialsManager initialItems={promoMaterials} />
+
+        <DeliveryShowcaseManager initialConfig={showcaseConfig} />
 
         {tariffs.length === 0 && (
           <div className="mt-8 rounded-2xl border border-solid border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-950 p-8 text-center">

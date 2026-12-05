@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { PackageType } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 import { useAuthModal } from "@/lib/authModalStore";
+import { DEFAULT_DELIVERY_SHOWCASE, type DeliveryShowcaseConfig } from "@/lib/showcase-config";
 
 type Tariff = {
   id: string;
@@ -26,6 +27,7 @@ type Props = {
   tariffs: Tariff[];
   onSushkaViewChange?: (isOpen: boolean) => void;
   promoMaterials?: PromoItem[];
+  showcaseConfig?: DeliveryShowcaseConfig;
 };
 
 // Information slides for the Sushka intermediate presentation
@@ -85,38 +87,6 @@ const DEFAULT_PREVIEWS: Record<string, string> = {
   Indiv: "/images/meals/individual-meals.jpg",
 };
 
-// Showcase items for real delivery photos gallery
-const SHOWCASE_ITEMS = [
-  {
-    id: "sealed-boxes",
-    image: "/images/meals/delivery-sealed-boxes.jpg",
-    tag: "📦 Герметична упаковка",
-    title: "Ланч-бокси з маркуванням",
-    description: "Кожна страва герметично запакована та має фірмовий стикер із назвою, часом прийому та КБЖВ. Зручно брати з собою в офіс чи спортзал.",
-  },
-  {
-    id: "chef-meals",
-    image: "/images/meals/sport-meals.jpg",
-    tag: "👨‍🍳 Шеф-меню щодня",
-    title: "Ресторанна якість страв",
-    description: "Різноманітний раціон без повторень: ніжні запіканки, соковите м'ясо, корисні десерти та домашні соуси без хімії.",
-  },
-  {
-    id: "fresh-balance",
-    image: "/images/meals/balance-topdown.jpg",
-    tag: "🥗 100% свіжість",
-    title: "Збалансовані макронутрієнти",
-    description: "Точний баланс білків, жирів та складних вуглеводів під вашу ціль: безпечне схуднення, рельєф чи підтримка форми.",
-  },
-  {
-    id: "convenient-heating",
-    image: "/images/meals/active-stew.jpg",
-    tag: "♨️ Готово за 2 хвилини",
-    title: "Зручний розігрів у мікрохвильовці",
-    description: "Бокси підходять для швидкого розігріву. Смачна тепла їжа завжди під рукою без зайвого миття посуду.",
-  },
-];
-
 // Official flyers and metadata for standard ration packages
 const RATION_FLYERS: Record<string, { flyer: string; mealsBadge: string; details: string; minPriceDay: string }> = {
   Slim: {
@@ -145,7 +115,8 @@ const RATION_FLYERS: Record<string, { flyer: string; mealsBadge: string; details
   },
 };
 
-export default function PackageSelector({ tariffs, onSushkaViewChange, promoMaterials }: Props) {
+export default function PackageSelector({ tariffs, onSushkaViewChange, promoMaterials, showcaseConfig }: Props) {
+  const showcase = showcaseConfig ?? DEFAULT_DELIVERY_SHOWCASE;
   const selectedPackage = useOrderStore((s) => s.selectedPackage);
   const selectWizardPackage = useOrderStore((s) => s.selectWizardPackage);
   const showSushkaOptions = useOrderStore((s) => s.showSushkaOptions);
@@ -1206,18 +1177,18 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
       <div className="mt-16 sm:mt-20 border-t border-gray-200/80 dark:border-slate-800/80 pt-12">
         <div className="text-center mb-10">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700/50 px-3.5 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-3 shadow-sm">
-            ✨ Реальні фото щоденного раціону
+            {showcase.badge}
           </span>
           <h3 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-slate-100">
-            Як виглядає ваша щоденна доставка
+            {showcase.heading}
           </h3>
           <p className="mt-2 text-sm sm:text-base text-gray-500 dark:text-slate-400 max-w-xl mx-auto">
-            Щоранку готуємо зі свіжих відбірних продуктів та доставляємо у фірмових крафтових пакетах по Запоріжжю.
+            {showcase.subtitle}
           </p>
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {SHOWCASE_ITEMS.map((item) => (
+          {showcase.items.map((item) => (
             <div
               key={item.id}
               onClick={() => openLightbox(item.image, item.title)}

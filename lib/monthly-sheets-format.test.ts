@@ -4,6 +4,7 @@ import {
   accumulateDishesFromCell,
   formatMonthlyPaymentCell,
   formatMonthlyPriceCell,
+  isUnpaidPlataOrder,
   joinDishesCompact,
   sortDishSummaryRows,
 } from "./monthly-sheets-format.ts";
@@ -96,4 +97,14 @@ test("accumulateDishesFromCell tallies compact and legacy dish cells accurately"
     { dish: "кіш", count: 1 },
     { dish: "тортик", count: 1 },
   ]);
+});
+
+test("isUnpaidPlataOrder identifies only unpaid Monobank orders with positive fiat price", () => {
+  assert.equal(isUnpaidPlataOrder({ paymentMethod: "plata", isPaid: false, price: 670 }), true);
+  assert.equal(isUnpaidPlataOrder({ paymentMethod: "Monobank", isPaid: false, price: 670 }), true);
+  assert.equal(isUnpaidPlataOrder({ paymentMethod: "plata", isPaid: true, price: 670 }), false);
+  assert.equal(isUnpaidPlataOrder({ paymentMethod: "plata", isPaid: false, price: 0 }), false);
+  assert.equal(isUnpaidPlataOrder({ paymentMethod: "cash", isPaid: false, price: 670 }), false);
+  assert.equal(isUnpaidPlataOrder({ paymentMethod: "bank_transfer", isPaid: false, price: 670 }), false);
+  assert.equal(isUnpaidPlataOrder({ paymentMethod: "balance", isPaid: true, price: 0 }), false);
 });

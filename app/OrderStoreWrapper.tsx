@@ -7,6 +7,7 @@ import { getPromoMaterialsAction } from "@/app/actions/tariff-impl";
 import OrderWizard from "./OrderWizard";
 import LandingReviewsSection from "@/components/LandingReviewsSection";
 import { MenuItem } from "@/lib/menu-types";
+import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
 
 type Tariff = {
   id: string;
@@ -41,6 +42,7 @@ type Props = {
   orderingCustomMessage?: string;
   initialTariffs?: Tariff[];
   initialPromoMaterials?: PromoItem[];
+  initialShowcase?: DeliveryShowcaseConfig;
   initialMenuItems?: MenuItem[];
   initialReviews?: PublicReview[];
   initialReviewsSummary?: { totalCount: number; avgRating: number };
@@ -51,6 +53,7 @@ export default function OrderStoreWrapper({
   orderingCustomMessage = "",
   initialTariffs = [],
   initialPromoMaterials = [],
+  initialShowcase,
   initialMenuItems = [],
   initialReviews = [],
   initialReviewsSummary = { totalCount: 0, avgRating: 5.0 },
@@ -117,6 +120,7 @@ export default function OrderStoreWrapper({
             menuItems={menuItems}
             tariffs={tariffs}
             promoMaterials={promoMaterials}
+            showcaseConfig={initialShowcase}
             orderingMode={orderingMode}
             orderingCustomMessage={orderingCustomMessage}
           />

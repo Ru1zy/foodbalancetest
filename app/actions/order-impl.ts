@@ -22,6 +22,7 @@ import { normalizePhone } from "@/lib/phone-utils";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { findRememberedDeliveryTimeForUser } from "@/lib/delivery-orders";
+import { isUnpaidPlataOrder } from "@/lib/monthly-sheets-format";
 
 export type StandardSelections = Record<string, number>;
 
@@ -681,7 +682,9 @@ async function persistOrderInTransaction(
         },
       });
 
-      await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: order.id });
+      if (!isUnpaidPlataOrder(order)) {
+        await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: order.id });
+      }
 
       return { order, user };
     }
@@ -767,7 +770,9 @@ async function persistOrderInTransaction(
     },
   });
 
-  await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: order.id });
+  if (!isUnpaidPlataOrder(order)) {
+    await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: order.id });
+  }
 
   return { order, user };
 }

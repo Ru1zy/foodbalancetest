@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 
 import type { MenuItem } from "@/lib/menu-types";
+import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
 import { getSelectableMenuDayNumbers } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 import { parsePackageType } from "@/lib/package-coerce";
@@ -32,6 +33,7 @@ type Props = {
   menuItems: MenuItem[];
   tariffs: Tariff[];
   promoMaterials?: PromoItem[];
+  showcaseConfig?: DeliveryShowcaseConfig;
   orderingMode?: "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
   orderingCustomMessage?: string;
 };
@@ -40,6 +42,7 @@ export default function OrderWizard({
   menuItems,
   tariffs,
   promoMaterials,
+  showcaseConfig,
   orderingMode = "AUTO",
   orderingCustomMessage = "",
 }: Props) {
@@ -402,6 +405,7 @@ export default function OrderWizard({
           <PackageSelector
             tariffs={tariffs}
             promoMaterials={promoMaterials}
+            showcaseConfig={showcaseConfig}
             onSushkaViewChange={setIsSushkaView}
           />
 
@@ -425,6 +429,6 @@ export default function OrderWizard({
         </div>
       );
     default:
-      return <PackageSelector tariffs={tariffs} promoMaterials={promoMaterials} />;
+      return <PackageSelector tariffs={tariffs} promoMaterials={promoMaterials} showcaseConfig={showcaseConfig} />;
   }
 }
