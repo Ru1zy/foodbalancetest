@@ -613,6 +613,7 @@ export default async function AdminOrdersPage(props: {
                           orderId={order.id}
                           isPaid={order.isPaid}
                           hasChatId={!!order.user.chatId}
+                          orderStatus={order.status}
                           orderPrice={order.price}
                           packageType={order.packageType}
                           customerName={order.user.name}
@@ -776,6 +777,7 @@ export default async function AdminOrdersPage(props: {
                                 orderId={order.id}
                                 isPaid={order.isPaid}
                                 hasChatId={!!order.user.chatId}
+                                orderStatus={order.status}
                                 orderPrice={order.price}
                                 packageType={order.packageType}
                                 customerName={order.user.name}

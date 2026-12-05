@@ -17,6 +17,7 @@ import {
 import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
 import {
+  reconcileOrRebuildMonthlyTabFromDb,
   syncDeliveryScheduleFromMonthlySheet,
   syncOrderToMonthlySheets,
   updateOrderDeliveryTimeInMonthlySheets,
@@ -1169,6 +1170,96 @@ export async function syncDeliveryTimesFromSheetAction(
       updatedCount: 0,
       rowsWithTime: 0,
       unmatchedRows: [],
+    };
+  }
+}
+
+export async function reconcileTodaySheetAction(
+  dateStr: string,
+  mode: "check" | "rebuild" = "check",
+): Promise<{
+  ok: boolean;
+  message: string;
+  monthKey?: string;
+  tabName?: string;
+  dbCount: number;
+  sheetActiveCount: number;
+  missingInSheet: number;
+  extraInSheet: number;
+  rebuilt?: boolean;
+}> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    return {
+      ok: false,
+      message: "Недостатньо прав",
+      dbCount: 0,
+      sheetActiveCount: 0,
+      missingInSheet: 0,
+      extraInSheet: 0,
+    };
+  }
+
+  const dateRange = parseTargetDate(dateStr);
+  if (!dateRange) {
+    return {
+      ok: false,
+      message: "Некоректний формат дати. Використовуйте ДД.ММ",
+      dbCount: 0,
+      sheetActiveCount: 0,
+      missingInSheet: 0,
+      extraInSheet: 0,
+    };
+  }
+
+  try {
+    const dbOrders = await findDeliveryOrdersForRange(dateRange.start, dateRange.end, {
+      excludedOrderStatuses: ["cancelled", "archived"],
+    });
+
+    const result = await reconcileOrRebuildMonthlyTabFromDb({
+      targetDate: dateRange.start,
+      orders: dbOrders.map((row) => ({
+        order: row,
+        user: row.user,
+        deliveryTime: row.deliveryTime,
+      })),
+      mode,
+    });
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        message: result.message || "Не вдалося звірити таблицю",
+        dbCount: result.dbCount,
+        sheetActiveCount: result.sheetActiveCount,
+        missingInSheet: result.missingInSheet,
+        extraInSheet: result.extraInSheet,
+      };
+    }
+
+    if (mode === "rebuild") {
+      return {
+        ...result,
+        message: `✓ Таблицю ${result.tabName} (${result.monthKey}) перезібрано за БД: записано ${result.dbCount} активних замовлень та оновлено «ПІДСУМОК ДНЯ». Правий блок S:W збережено.`,
+      };
+    }
+
+    const inSync = result.missingInSheet === 0 && result.extraInSheet === 0;
+    const message = inSync
+      ? `✓ Таблиця ${result.tabName} повністю збігається з БД (${result.dbCount} замовлень).`
+      : `⚠️ Розбіжність на ${result.tabName}: у БД ${result.dbCount}, у таблиці ${result.sheetActiveCount} (не вистачає: ${result.missingInSheet}, зайвих: ${result.extraInSheet}).`;
+
+    return { ...result, message };
+  } catch (error) {
+    console.error("reconcileTodaySheetAction failed:", error);
+    return {
+      ok: false,
+      message: "Помилка звірки таблиці з БД",
+      dbCount: 0,
+      sheetActiveCount: 0,
+      missingInSheet: 0,
+      extraInSheet: 0,
     };
   }
 }

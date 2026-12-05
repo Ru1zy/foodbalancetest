@@ -7,6 +7,8 @@ import { cookies } from "next/headers";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { revalidatePath } from "next/cache";
 import { isDeliveryDayCancellable, shouldRefundBalanceDay, calculateNewUsedDays } from "@/lib/order-logic";
+import { deleteOrderRowsFromCrmSheet, syncOrderStatusInSheet } from "@/lib/googleSheets";
+import { deleteOrderRowsFromMonthlySheets, markOrderCancelledInSheet } from "@/lib/monthlySheets";
 
 async function getUserId(): Promise<string | null> {
   const cookieStore = await cookies();
@@ -141,4 +143,195 @@ async function performCancellation(orderDayId: string, isAdmin: boolean, userId?
   processAllOutboxJobs().catch(err => console.error("Outbox process error after cancellation:", err));
 
   return res;
+}
+
+/**
+ * Cancels an entire order from /admin/orders, refunds used balance days,
+ * marks its rows cancelled in Google Sheets, and updates CRM status.
+ */
+export async function adminCancelWholeOrder(
+  orderId: string,
+): Promise<{ ok: boolean; message: string }> {
+  const admin = await getAuthenticatedAdminUser();
+  if (!admin) {
+    return { ok: false, message: "Недостатньо прав." };
+  }
+
+  const trimmedId = (orderId || "").trim();
+  if (!trimmedId) {
+    return { ok: false, message: "Не визначено ID замовлення." };
+  }
+
+  try {
+    const dayTargets: { monthKey: string; tabName: string }[] = [];
+
+    await prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: trimmedId },
+        include: { days: true },
+      });
+
+      if (!order) {
+        throw new Error("ORDER_NOT_FOUND");
+      }
+
+      if (order.status === "cancelled") {
+        return;
+      }
+
+      const activeDays = order.days.filter((d) => d.status !== "cancelled");
+      let alreadyCancelledCount = order.days.filter((d) => d.status === "cancelled").length;
+      let daysToRefund = 0;
+
+      if (activeDays.length > 0) {
+        await tx.orderDay.updateMany({
+          where: { orderId: trimmedId, status: { not: "cancelled" } },
+          data: {
+            status: "cancelled",
+            cancelledAt: new Date(),
+            cancelReason: "Cancelled by Admin (/admin/orders)",
+          },
+        });
+
+        for (const d of activeDays) {
+          alreadyCancelledCount++;
+          if (shouldRefundBalanceDay(alreadyCancelledCount, order.balanceDaysUsed)) {
+            daysToRefund++;
+          }
+
+          const kyivFormatted = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Europe/Kyiv",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          }).format(d.deliveryDate);
+          const [year, month, day] = kyivFormatted.split("-");
+          dayTargets.push({ monthKey: `${month}.${year}`, tabName: `${day}.${month}` });
+        }
+      } else if (order.balanceDaysUsed > 0) {
+        daysToRefund = order.balanceDaysUsed;
+        const kyivFormatted = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Europe/Kyiv",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(order.deliveryDate);
+        const [year, month, day] = kyivFormatted.split("-");
+        dayTargets.push({ monthKey: `${month}.${year}`, tabName: `${day}.${month}` });
+      }
+
+      if (daysToRefund > 0) {
+        const balance = await tx.userBalance.findFirst({
+          where: { userId: order.userId, packageId: order.packageType },
+        });
+        if (balance) {
+          let nextUsedDays = balance.usedDays;
+          for (let i = 0; i < daysToRefund; i++) {
+            nextUsedDays = calculateNewUsedDays(nextUsedDays);
+          }
+          await tx.userBalance.update({
+            where: { id: balance.id },
+            data: { usedDays: nextUsedDays },
+          });
+        }
+      }
+
+      await tx.order.update({
+        where: { id: trimmedId },
+        data: { status: "cancelled" },
+      });
+    });
+
+    // Update CRM & monthly spreadsheets in background
+    syncOrderStatusInSheet(trimmedId, "Скасовано").catch((err) =>
+      console.error("syncOrderStatusInSheet failed in adminCancelWholeOrder:", err),
+    );
+    Promise.allSettled(
+      dayTargets.map((t) => markOrderCancelledInSheet(trimmedId, t.monthKey, t.tabName)),
+    ).catch((err) => console.error("markOrderCancelledInSheet batch error:", err));
+
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin/today");
+    revalidatePath("/admin/pending-payments");
+
+    return { ok: true, message: "Замовлення скасовано." };
+  } catch (error) {
+    if (error instanceof Error && error.message === "ORDER_NOT_FOUND") {
+      return { ok: false, message: "Замовлення не знайдено." };
+    }
+    console.error("adminCancelWholeOrder failed:", error);
+    return { ok: false, message: "Не вдалося скасувати замовлення." };
+  }
+}
+
+/**
+ * Permanently deletes an order from PostgreSQL (refunding any uncancelled balance days),
+ * deletes its rows from monthly Google Sheets (updating ПІДСУМОК ДНЯ), and removes from CRM Orders.
+ */
+export async function adminDeleteOrder(
+  orderId: string,
+): Promise<{ ok: boolean; message: string }> {
+  const admin = await getAuthenticatedAdminUser();
+  if (!admin) {
+    return { ok: false, message: "Недостатньо прав." };
+  }
+
+  const trimmedId = (orderId || "").trim();
+  if (!trimmedId) {
+    return { ok: false, message: "Не визначено ID замовлення." };
+  }
+
+  try {
+    const snapshot = await prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: trimmedId },
+        include: { days: true },
+      });
+
+      if (!order) {
+        throw new Error("ORDER_NOT_FOUND");
+      }
+
+      if (order.status !== "cancelled" && order.balanceDaysUsed > 0) {
+        const alreadyCancelled = order.days.filter((d) => d.status === "cancelled").length;
+        const unrefundedDays = Math.max(0, order.balanceDaysUsed - alreadyCancelled);
+        if (unrefundedDays > 0) {
+          const balance = await tx.userBalance.findFirst({
+            where: { userId: order.userId, packageId: order.packageType },
+          });
+          if (balance) {
+            let nextUsedDays = balance.usedDays;
+            for (let i = 0; i < unrefundedDays; i++) {
+              nextUsedDays = calculateNewUsedDays(nextUsedDays);
+            }
+            await tx.userBalance.update({
+              where: { id: balance.id },
+              data: { usedDays: nextUsedDays },
+            });
+          }
+        }
+      }
+
+      await tx.order.delete({ where: { id: trimmedId } });
+      return order;
+    });
+
+    await Promise.allSettled([
+      deleteOrderRowsFromMonthlySheets(snapshot),
+      deleteOrderRowsFromCrmSheet(trimmedId),
+    ]);
+
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin/today");
+    revalidatePath("/admin/pending-payments");
+    revalidatePath("/admin/clients");
+
+    return { ok: true, message: "Замовлення видалено з БД та таблиці." };
+  } catch (error) {
+    if (error instanceof Error && error.message === "ORDER_NOT_FOUND") {
+      return { ok: false, message: "Замовлення не знайдено." };
+    }
+    console.error("adminDeleteOrder failed:", error);
+    return { ok: false, message: "Не вдалося видалити замовлення." };
+  }
 }

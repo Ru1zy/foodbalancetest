@@ -604,6 +604,21 @@ async function initializeTemplateSpreadsheet(
         fields: "pixelSize",
       },
     })),
+    {
+      addProtectedRange: {
+        protectedRange: {
+          range: {
+            sheetId,
+            startRowIndex: 3,
+            endRowIndex: 1000,
+            startColumnIndex: 1, // B
+            endColumnIndex: 17, // up to Q
+          },
+          description: "FoodBalance DB sync zone (B:Q) — скасування/видалення робіть в /admin",
+          warningOnly: true,
+        },
+      },
+    },
   ];
 
   await sheets.spreadsheets.batchUpdate({

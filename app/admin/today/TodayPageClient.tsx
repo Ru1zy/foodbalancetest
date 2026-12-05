@@ -7,6 +7,7 @@ import {
   notifySingleTodayOrder,
   exportToKitchenSheet,
   syncDeliveryTimesFromSheetAction,
+  reconcileTodaySheetAction,
 } from "@/app/actions/admin";
 import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
@@ -129,6 +130,36 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
       setNotifyMessage({
         type: result.ok ? "success" : "error",
         text: result.message,
+      });
+    });
+  };
+
+  const handleReconcileWithDb = () => {
+    setNotifyMessage(null);
+    startTransition(async () => {
+      const checkRes = await reconcileTodaySheetAction(selectedDate, "check");
+      if (!checkRes.ok) {
+        setNotifyMessage({ type: "error", text: `✗ ${checkRes.message}` });
+        return;
+      }
+
+      const inSync = checkRes.missingInSheet === 0 && checkRes.extraInSheet === 0;
+      const confirmPrompt = inSync
+        ? `${checkRes.message}\n\nОновити оформлення та перерахувати «ПІДСУМОК ДНЯ» з БД? (Правий блок S:W не чіпатиметься.)`
+        : `${checkRes.message}\n\nПерезібрати ліву таблицю (B:Q) строго за даними БД? Правий блок кур'єра (S:W) не постраждає.`;
+
+      if (!confirm(confirmPrompt)) {
+        setNotifyMessage({
+          type: inSync ? "success" : "error",
+          text: checkRes.message,
+        });
+        return;
+      }
+
+      const rebuildRes = await reconcileTodaySheetAction(selectedDate, "rebuild");
+      setNotifyMessage({
+        type: rebuildRes.ok ? "success" : "error",
+        text: rebuildRes.ok ? rebuildRes.message : `✗ ${rebuildRes.message}`,
       });
     });
   };
@@ -337,6 +368,16 @@ const handleExportToKitchen = () => {
               >
                 <span>{isPending ? "⏳" : "🚀"}</span>
                 <span>{isPending ? "Відправка..." : "З таблиці → в Telegram"}</span>
+              </button>
+
+              <button
+                onClick={handleReconcileWithDb}
+                disabled={isPending}
+                title="Перевірити розбіжності з БД і перезібрати B:Q без втрати S:W"
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-indigo-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>{isPending ? "⏳" : "🔄"}</span>
+                <span>{isPending ? "Звірка..." : "Звірити / перезібрати з БД"}</span>
               </button>
 
               <button

@@ -410,7 +410,58 @@ async function ensureDayTab(
     console.warn("ensureDayTab: background sort failed", sortErr);
   }
 
+  if (newSheetId != null) {
+    await ensureProtectedMainZone(sheets, spreadsheetId, newSheetId).catch((err) =>
+      console.warn("ensureProtectedMainZone failed in ensureDayTab:", err),
+    );
+  }
+
   return newSheetId;
+}
+
+const PROTECTED_ZONE_DESC =
+  "FoodBalance DB sync zone (B:Q) — скасування/видалення робіть в /admin";
+
+async function ensureProtectedMainZone(
+  sheets: sheets_v4.Sheets,
+  spreadsheetId: string,
+  sheetId: number,
+): Promise<void> {
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: "sheets(properties.sheetId,protectedRanges(range,description))",
+  });
+
+  const targetSheet = meta.data.sheets?.find((s) => s.properties?.sheetId === sheetId);
+  const alreadyProtected = targetSheet?.protectedRanges?.some(
+    (pr) =>
+      pr.description === PROTECTED_ZONE_DESC ||
+      (pr.range?.startColumnIndex === 1 && (pr.range?.endColumnIndex ?? 0) >= 17),
+  );
+  if (alreadyProtected) return;
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [
+        {
+          addProtectedRange: {
+            protectedRange: {
+              range: {
+                sheetId,
+                startRowIndex: 3,
+                endRowIndex: 1000,
+                startColumnIndex: 1, // B
+                endColumnIndex: 17, // up to Q (leaves R..W courier zone completely free!)
+              },
+              description: PROTECTED_ZONE_DESC,
+              warningOnly: true,
+            },
+          },
+        },
+      ],
+    },
+  });
 }
 
 function appendedRowNumber(updatedRange: string | null | undefined): number | null {
@@ -1091,6 +1142,291 @@ export async function syncDeliveryScheduleFromMonthlySheet(
     rowsWithTime: parsed.rowsWithTime,
     matches: parsed.matches,
     unmatchedRows: parsed.unmatchedRows,
+  };
+}
+
+/**
+ * Permanently deletes rows for `order` (matched by column L OrderId)
+ * from its monthly day tabs and refreshes "📊 ПІДСУМОК ДНЯ".
+ */
+export async function deleteOrderRowsFromMonthlySheets(order: Order): Promise<void> {
+  try {
+    const sheets = getSheetsClient();
+    if (!sheets) return;
+
+    const days = await resolveOrderDays(order);
+    if (days.length === 0) return;
+
+    const byMonth = new Map<string, Set<string>>();
+    for (const day of days) {
+      let tabs = byMonth.get(day.monthKey);
+      if (!tabs) {
+        tabs = new Set<string>();
+        byMonth.set(day.monthKey, tabs);
+      }
+      tabs.add(day.tabName);
+    }
+
+    for (const [monthKey, tabs] of byMonth) {
+      const spreadsheetId = await getSheetIdForMonth(monthKey);
+      if (!spreadsheetId) continue;
+
+      const meta = await sheets.spreadsheets.get({
+        spreadsheetId,
+        fields: "sheets.properties(sheetId,title)",
+      });
+
+      for (const tabName of tabs) {
+        try {
+          const sheetId = meta.data.sheets?.find(
+            (s) => s.properties?.title === tabName,
+          )?.properties?.sheetId;
+          if (sheetId == null) continue;
+
+          const resp = await sheets.spreadsheets.values.get({
+            spreadsheetId,
+            range: `${tabName}!L:L`,
+          });
+          const values = resp.data.values || [];
+          const rowIndices: number[] = [];
+          for (let i = DATA_START_ROW - 1; i < values.length; i++) {
+            if (values[i]?.[0] === order.id) {
+              rowIndices.push(i);
+            }
+          }
+          if (rowIndices.length === 0) continue;
+
+          rowIndices.sort((a, b) => b - a);
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId,
+            requestBody: {
+              requests: rowIndices.map((rowIndex) => ({
+                deleteDimension: {
+                  range: {
+                    sheetId,
+                    dimension: "ROWS",
+                    startIndex: rowIndex,
+                    endIndex: rowIndex + 1,
+                  },
+                },
+              })),
+            },
+          });
+
+          await syncDailyDishSummary(sheets, spreadsheetId, sheetId, tabName);
+        } catch (tabError) {
+          console.warn(
+            `deleteOrderRowsFromMonthlySheets failed for ${monthKey}/${tabName}:`,
+            tabError,
+          );
+        }
+      }
+    }
+  } catch (error) {
+    console.warn(`deleteOrderRowsFromMonthlySheets failed for ${order.id}:`, error);
+  }
+}
+
+export type ReconcileMonthlyTabResult = {
+  ok: boolean;
+  message?: string;
+  monthKey: string;
+  tabName: string;
+  dbCount: number;
+  sheetActiveCount: number;
+  missingInSheet: number;
+  extraInSheet: number;
+  rebuilt?: boolean;
+};
+
+/**
+ * Compares active DB orders for `targetDate` against columns B:N of the `DD.MM` tab,
+ * and optionally rebuilds B5:N + P:Q from PostgreSQL without touching courier zone S:W.
+ */
+export async function reconcileOrRebuildMonthlyTabFromDb(params: {
+  targetDate: Date;
+  orders: Array<{ order: Order; user: User; deliveryTime: string | null }>;
+  mode: "check" | "rebuild";
+}): Promise<ReconcileMonthlyTabResult> {
+  const { targetDate, orders, mode } = params;
+  const ymd = kyivYmd(targetDate);
+  const monthKey = monthKeyFromYmd(ymd);
+  const tabName = tabNameFromYmd(ymd);
+  const localizedDate = localizedDateFromYmd(ymd);
+
+  const sheets = getSheetsClient();
+  if (!sheets) {
+    return {
+      ok: false,
+      message: "Google Sheets API не налаштовано на сервері.",
+      monthKey,
+      tabName,
+      dbCount: orders.length,
+      sheetActiveCount: 0,
+      missingInSheet: 0,
+      extraInSheet: 0,
+    };
+  }
+
+  const spreadsheetId = await getSheetIdForMonth(monthKey);
+  if (!spreadsheetId) {
+    return {
+      ok: false,
+      message: `Не налаштовано таблицю для місяця ${monthKey} (/admin/settings/sheets).`,
+      monthKey,
+      tabName,
+      dbCount: orders.length,
+      sheetActiveCount: 0,
+      missingInSheet: 0,
+      extraInSheet: 0,
+    };
+  }
+
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: "sheets.properties(sheetId,title)",
+  });
+  let sheetId =
+    meta.data.sheets?.find((s) => s.properties?.title === tabName)?.properties?.sheetId ?? null;
+
+  if (sheetId == null && mode === "rebuild") {
+    sheetId = await ensureDayTab(sheets, spreadsheetId, tabName, localizedDate);
+  }
+
+  if (sheetId == null) {
+    return {
+      ok: true,
+      monthKey,
+      tabName,
+      dbCount: orders.length,
+      sheetActiveCount: 0,
+      missingInSheet: orders.length,
+      extraInSheet: 0,
+    };
+  }
+
+  const grid = await sheets.spreadsheets.get({
+    spreadsheetId,
+    ranges: [`'${tabName}'!B${DATA_START_ROW}:N500`],
+    fields:
+      "sheets.data.rowData.values(formattedValue,effectiveFormat.textFormat.strikethrough)",
+  });
+
+  const leftRows = grid.data.sheets?.[0]?.data?.[0]?.rowData || [];
+  const sheetActiveOrderIds = new Set<string>();
+  let nonEmptySheetRows = 0;
+
+  for (const row of leftRows) {
+    const vals = row.values || [];
+    const hasAnyValue = vals.some((v) => String(v?.formattedValue ?? "").trim().length > 0);
+    if (!hasAnyValue) continue;
+    if (vals[0]?.effectiveFormat?.textFormat?.strikethrough) continue;
+    nonEmptySheetRows++;
+    const orderId = String(vals[10]?.formattedValue ?? "").trim(); // L
+    if (orderId) {
+      sheetActiveOrderIds.add(orderId);
+    }
+  }
+
+  const dbOrderIds = new Set(orders.map((o) => o.order.id));
+  const missingInSheet = orders.filter((o) => !sheetActiveOrderIds.has(o.order.id)).length;
+  const extraFromIds = Array.from(sheetActiveOrderIds).filter((id) => !dbOrderIds.has(id)).length;
+  const extraRowsWithoutId = Math.max(0, nonEmptySheetRows - sheetActiveOrderIds.size);
+  const extraInSheet = extraFromIds + extraRowsWithoutId;
+
+  if (mode === "check") {
+    return {
+      ok: true,
+      monthKey,
+      tabName,
+      dbCount: orders.length,
+      sheetActiveCount: nonEmptySheetRows,
+      missingInSheet,
+      extraInSheet,
+      rebuilt: false,
+    };
+  }
+
+  // Build fresh rows for every active DB order on this date
+  const rebuiltRows: string[][] = [];
+  for (const item of orders) {
+    const days = await resolveOrderDays(item.order);
+    const matchingDay = days.find((d) => d.tabName === tabName) || days[0];
+    if (!matchingDay) continue;
+    rebuiltRows.push(buildRow(item.order, item.user, matchingDay, item.deliveryTime));
+  }
+
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId,
+    range: `'${tabName}'!B${DATA_START_ROW}:N500`,
+  });
+
+  // Reset leftover row formatting in B5:N500 (clears old strikethrough/red fills)
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [
+        {
+          repeatCell: {
+            range: {
+              sheetId,
+              startRowIndex: DATA_START_ROW - 1,
+              endRowIndex: 500,
+              startColumnIndex: 1, // B
+              endColumnIndex: 14, // N + 1
+            },
+            cell: {
+              userEnteredFormat: {
+                verticalAlignment: "MIDDLE",
+                wrapStrategy: "WRAP",
+              },
+            },
+            fields: "userEnteredFormat",
+          },
+        },
+      ],
+    },
+  });
+
+  if (rebuiltRows.length > 0) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: `'${tabName}'!B${DATA_START_ROW}:N${DATA_START_ROW - 1 + rebuiltRows.length}`,
+      valueInputOption: "USER_ENTERED",
+      requestBody: { values: rebuiltRows },
+    });
+
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: [
+          {
+            autoResizeDimensions: {
+              dimensions: {
+                sheetId,
+                dimension: "ROWS",
+                startIndex: DATA_START_ROW - 1,
+                endIndex: DATA_START_ROW - 1 + rebuiltRows.length,
+              },
+            },
+          },
+        ],
+      },
+    });
+  }
+
+  await ensureProtectedMainZone(sheets, spreadsheetId, sheetId);
+  await syncDailyDishSummary(sheets, spreadsheetId, sheetId, tabName);
+
+  return {
+    ok: true,
+    monthKey,
+    tabName,
+    dbCount: orders.length,
+    sheetActiveCount: nonEmptySheetRows,
+    missingInSheet,
+    extraInSheet,
+    rebuilt: true,
   };
 }
 

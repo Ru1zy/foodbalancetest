@@ -466,3 +466,59 @@ export async function syncOrderStatusInSheet(
   }
 }
 
+/**
+ * Removes rows matching `orderId` (column O) from the CRM "Orders" tab
+ * when an admin permanently deletes a test/invalid order.
+ */
+export async function deleteOrderRowsFromCrmSheet(orderId: string): Promise<void> {
+  const spreadsheetId = process.env.GOOGLE_SHEET_ID;
+  const sheets = createGoogleSheetsClient();
+
+  if (!sheets || !spreadsheetId) return;
+
+  try {
+    const meta = await sheets.spreadsheets.get({
+      spreadsheetId,
+      fields: "sheets.properties(sheetId,title)",
+    });
+    const ordersSheetId = meta.data.sheets?.find(
+      (s) => s.properties?.title === "Orders",
+    )?.properties?.sheetId;
+    if (ordersSheetId == null) return;
+
+    const resp = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: "Orders!O:O",
+    });
+
+    const values = resp.data.values || [];
+    const rowIndices: number[] = [];
+    for (let i = 1; i < values.length; i++) {
+      if (values[i]?.[0] === orderId) {
+        rowIndices.push(i);
+      }
+    }
+
+    if (rowIndices.length === 0) return;
+
+    rowIndices.sort((a, b) => b - a);
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: rowIndices.map((rowIndex) => ({
+          deleteDimension: {
+            range: {
+              sheetId: ordersSheetId,
+              dimension: "ROWS",
+              startIndex: rowIndex,
+              endIndex: rowIndex + 1,
+            },
+          },
+        })),
+      },
+    });
+  } catch (error) {
+    console.warn(`deleteOrderRowsFromCrmSheet failed for ${orderId}:`, error);
+  }
+}
+
