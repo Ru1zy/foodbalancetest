@@ -36,7 +36,7 @@ export default function AdminHelpBanner({
   tips = [],
   className = "",
 }: Props) {
-  const storageKey = `admin_help_banner_${id}_v2`;
+  const storageKey = `admin_help_banner_${id}_v1`;
 
   const isOpen = useSyncExternalStore(
     subscribe,
