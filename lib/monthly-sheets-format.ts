@@ -145,3 +145,162 @@ export function isUnpaidPlataOrder(order: {
   }
   return !order.isPaid && (order.price ?? 0) > 0;
 }
+
+export type MenuDishRaw =
+  | string
+  | { short?: string; full?: string; name?: string }
+  | null
+  | undefined;
+
+export type MonthlyOrderDayDishesInput = {
+  items?: Array<{ dishId?: string; quantity?: number }>;
+  selections?: Record<string, number | undefined>;
+};
+
+const TEMPLATE_MEAL_CATEGORIES = ["breakfast", "lunch", "dinner", "snack"] as const;
+const COMPACT_CATEGORY_ORDER = ["breakfast", "lunch", "dinner", "snack", "extra"] as const;
+
+/**
+ * Packages with 1.5x increased portions on lunch and dinner ("Active" and "Sport").
+ */
+export function isExtendedPortionPlan(packageType?: string | null): boolean {
+  const normalized = (packageType || "").trim().toLowerCase();
+  return normalized.includes("active") || normalized.includes("sport");
+}
+
+function parseDishJson(rawMenuDishes: unknown): Record<string, MenuDishRaw[]> | null {
+  if (!rawMenuDishes) return null;
+  if (typeof rawMenuDishes === "string") {
+    try {
+      const parsed = JSON.parse(rawMenuDishes);
+      return parsed && typeof parsed === "object"
+        ? (parsed as Record<string, MenuDishRaw[]>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof rawMenuDishes === "object"
+    ? (rawMenuDishes as Record<string, MenuDishRaw[]>)
+    : null;
+}
+
+function pickDishLabel(dish: MenuDishRaw, preferFull = false): string {
+  if (dish == null) return "";
+  if (typeof dish === "string") return dish.replace(/\s+/g, " ").trim();
+  const raw = preferFull
+    ? dish.full || dish.short || dish.name || ""
+    : dish.short || dish.full || dish.name || "";
+  return String(raw).replace(/\s+/g, " ").trim();
+}
+
+function applyHalfPortionSuffix(cleanName: string, isExtendedLunchOrDinner: boolean): string {
+  if (!cleanName || !isExtendedLunchOrDinner) return cleanName;
+  // Normalize any existing "(1,5)" or "(1.5)" suffix so we never double-tag.
+  const normalized = cleanName.replace(/\s*\(\s*1[.,]5\s*\)$/i, "(1.5)");
+  return normalized.endsWith("(1.5)") ? normalized : `${cleanName}(1.5)`;
+}
+
+/**
+ * Resolve a picked dish and append "(1.5)" when the package has 1.5x lunch/dinner
+ * portions (including Sport's 5th "extra" category built from Template meals).
+ */
+export function resolveMenuDishEntry(
+  rawMenuDishes: unknown,
+  packageType: string | null | undefined,
+  category: string,
+  index: number,
+  options?: { preferFull?: boolean },
+): { name: string; sourceCategory: string } | null {
+  const dishesJson = parseDishJson(rawMenuDishes);
+  if (!dishesJson || !Number.isInteger(index) || index < 0) return null;
+
+  const preferFull = Boolean(options?.preferFull);
+  let dish: MenuDishRaw = undefined;
+  let sourceCategory = category;
+
+  if (category === "extra") {
+    const extraEntries = TEMPLATE_MEAL_CATEGORIES.flatMap((cat) =>
+      (Array.isArray(dishesJson[cat]) ? dishesJson[cat] : []).map((d) => ({
+        dish: d,
+        sourceCategory: cat,
+      })),
+    );
+    if (extraEntries.length > 0) {
+      const matched = extraEntries[index];
+      if (matched) {
+        dish = matched.dish;
+        sourceCategory = matched.sourceCategory;
+      }
+    } else if (Array.isArray(dishesJson.extra)) {
+      dish = dishesJson.extra[index];
+    }
+  } else {
+    const catDishes = dishesJson[category];
+    dish = Array.isArray(catDishes) ? catDishes[index] : undefined;
+  }
+
+  const baseName = pickDishLabel(dish, preferFull);
+  if (!baseName) return null;
+
+  const isHalfPortion =
+    isExtendedPortionPlan(packageType) &&
+    (sourceCategory === "lunch" || sourceCategory === "dinner");
+  return {
+    name: applyHalfPortionSuffix(baseName, isHalfPortion),
+    sourceCategory,
+  };
+}
+
+function parseDishKey(dishId: string): { category: string; index: number } | null {
+  const separatorIndex = dishId.lastIndexOf(":");
+  if (separatorIndex <= 0 || separatorIndex === dishId.length - 1) return null;
+  const category = dishId.slice(0, separatorIndex);
+  const index = Number(dishId.slice(separatorIndex + 1));
+  if (!Number.isInteger(index) || index < 0) return null;
+  return { category, index };
+}
+
+/**
+ * Format one order day's dishes for Google Sheets column H, e.g.
+ * "омлет+суп(1.5)+паста(1.5)+салат+суп(1.5)" for Sport.
+ */
+export function formatMonthlyOrderDayDishes(
+  day: MonthlyOrderDayDishesInput,
+  rawMenuDishes: unknown,
+  packageType?: string | null,
+): string {
+  const picked: Array<{ name: string; quantity: number }> = [];
+
+  if (Array.isArray(day.items) && day.items.length > 0) {
+    for (const item of day.items) {
+      const parsed = parseDishKey(item.dishId || "");
+      if (!parsed) continue;
+      const resolved = resolveMenuDishEntry(
+        rawMenuDishes,
+        packageType,
+        parsed.category,
+        parsed.index,
+      );
+      if (resolved) {
+        picked.push({ name: resolved.name, quantity: item.quantity ?? 1 });
+      }
+    }
+    return joinDishesCompact(picked);
+  }
+
+  if (day.selections) {
+    const isSlim = (packageType || "").trim().toLowerCase() === "slim";
+    for (const category of COMPACT_CATEGORY_ORDER) {
+      if (isSlim && category === "snack") continue;
+      const index = day.selections[category];
+      if (typeof index !== "number") continue;
+      const resolved = resolveMenuDishEntry(rawMenuDishes, packageType, category, index);
+      if (resolved) {
+        picked.push({ name: resolved.name, quantity: 1 });
+      }
+    }
+  }
+
+  return joinDishesCompact(picked);
+}

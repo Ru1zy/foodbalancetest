@@ -8,6 +8,10 @@ import {
   type DeliveryOrderWithUser,
 } from "@/lib/delivery-orders";
 import { isOrderStatus, type OrderStatus } from "@/lib/order-status";
+import {
+  formatMonthlyOrderDayDishes,
+  isExtendedPortionPlan,
+} from "@/lib/monthly-sheets-format";
 import { sendPaymentConfirmation } from "@/lib/telegram";
 import {
   normalizePhoneForLegacy,
@@ -1502,82 +1506,39 @@ async function formatOrderDishes(
 
   if (!day) return "";
 
-  const allDishes: string[] = [];
-  // Handle individual/custom items (Indiv or Custom Mode)
-  if (Array.isArray(day.items) && day.items.length > 0) {
-    const menu = menuById.get(day.dayId);
-    const menuDishes = menu ? (typeof menu.dishes === "string" ? JSON.parse(menu.dishes) : menu.dishes) as Record<string, Dish[]> : null;
+  const menu = day.dayId ? menuById.get(day.dayId) : undefined;
+  if (menu) {
+    const formatted = formatMonthlyOrderDayDishes(day, menu.dishes, packageType);
+    if (formatted) return formatted;
+  }
 
+  const allDishes: string[] = [];
+  // Fallback when menu row no longer exists for custom items
+  if (Array.isArray(day.items) && day.items.length > 0) {
+    const isExtended = isExtendedPortionPlan(packageType);
     for (const item of day.items) {
       const dishId = item.dishId || "";
       const quantity = item.quantity || 1;
-      
       const separatorIndex = dishId.lastIndexOf(":");
       let dishName = dishId;
 
-      if (separatorIndex > 0 && menuDishes) {
+      if (separatorIndex > 0) {
         const cat = dishId.slice(0, separatorIndex);
         const idx = parseInt(dishId.slice(separatorIndex + 1));
-        const categoryDishes = menuDishes[cat];
-        
-        if (Array.isArray(categoryDishes) && categoryDishes[idx]) {
-          const dish = categoryDishes[idx];
-          dishName = (typeof dish === "object" && dish !== null) ? dish.short || dish.full || dish.name || dishName : dishName;
-        } else {
-          const label = CATEGORY_LABELS[cat] || cat;
-          dishName = `${label} №${idx + 1}`;
+        const label = CATEGORY_LABELS[cat] || cat;
+        dishName = `${label} №${idx + 1}`;
+        if (isExtended && (cat === "lunch" || cat === "dinner")) {
+          dishName += "(1.5)";
         }
       }
 
-      if (dishName) {
-        dishName = String(dishName).trim();
-        // Add portion indicator for Active/Sport plans
-        if (['Active', 'Sport'].some(p => packageType.includes(p)) && (dishId.includes('lunch') || dishId.includes('dinner'))) {
-          if (!dishName.includes('(1,5)')) dishName += " (1,5)";
-        }
-        
-        // Task 3: Use (xN) format for custom items
-        allDishes.push(`${dishName} (x${quantity})`);
+      for (let i = 0; i < quantity; i++) {
+        allDishes.push(dishName.trim());
       }
     }
   }
 
-  // Handle standard package selections (if items was empty)
-  if (allDishes.length === 0 && day.selections && typeof day.selections === "object" && day.dayId) {
-    const menu = menuById.get(day.dayId);
-    if (menu) {
-      try {
-        const dishes = (typeof menu.dishes === "string" ? JSON.parse(menu.dishes) : menu.dishes) as Record<string, Dish[]>;
-
-        // Task 1: Strict Category Filtering for 'Slim'
-        const isSlim = packageType.toLowerCase() === 'slim';
-        const allowedCategories = isSlim ? ['breakfast', 'lunch', 'dinner'] : ['breakfast', 'lunch', 'snack', 'dinner'];
-
-        allowedCategories.forEach(category => {
-          const selectionIndex = (day.selections as Record<string, number>)[category];
-          const categoryDishes = dishes[category];
-          
-          if (Array.isArray(categoryDishes) && typeof selectionIndex === "number" && categoryDishes[selectionIndex]) {
-            const dish = categoryDishes[selectionIndex];
-            let dishName = typeof dish === "object" && dish !== null ? dish.short || dish.full || dish.name : dish;
-
-            if (dishName) {
-              dishName = String(dishName).trim();
-              const isExtendedPlan = ['Active', 'Sport'].some(p => packageType.includes(p));
-              if (isExtendedPlan && ['lunch', 'dinner'].includes(category)) {
-                if (!dishName.includes('(1,5)')) dishName += " (1,5)";
-              }
-              allDishes.push(dishName);
-            }
-          }
-        });
-      } catch (e) {
-        console.error("Error formatting standard dishes", e);
-      }
-    }
-  }
-
-  return allDishes.join(" + ");
+  return allDishes.join("+");
 }
 
 /**
@@ -1733,12 +1694,13 @@ export async function exportToKitchenSheet(
                 if (dishName) {
                   dishName = String(dishName).trim();
                   if (isExtendedPlan && ['lunch', 'dinner'].includes(cat)) {
-                    if (!dishName.includes('(1,5)')) dishName += " (1,5)";
+                    dishName = dishName.replace(/\s*\(\s*1[.,]5\s*\)$/i, "(1.5)");
+                    if (!dishName.endsWith("(1.5)")) dishName += "(1.5)";
                   }
                   names.push(dishName);
                 }
               });
-              formattedDishes = names.join(" + ");
+              formattedDishes = names.join("+");
             } catch {
               // Ignore fallback errors
             }

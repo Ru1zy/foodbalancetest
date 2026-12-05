@@ -1,14 +1,14 @@
 import { sheets_v4 } from "googleapis";
 import prisma from "./prisma";
-import { parseIndivDishId, isIndivPackage } from "./order-selection";
+import { isIndivPackage } from "./order-selection";
 import { normalizePhoneForLegacy } from "./googleSheets";
 import { createGoogleSheetsClient } from "./google-sheets-auth";
 import {
   accumulateDishesFromCell,
+  formatMonthlyOrderDayDishes,
   formatMonthlyPaymentCell,
   formatMonthlyPriceCell,
   isUnpaidPlataOrder,
-  joinDishesCompact,
   sortDishSummaryRows,
   type MonthlyPaymentOutcome,
 } from "./monthly-sheets-format";
@@ -81,15 +81,7 @@ const UA_WEEKDAYS = [
   "Субота",
 ];
 
-const CATEGORY_ORDER = ["breakfast", "lunch", "dinner", "snack", "extra"];
-
 type Ymd = { year: number; month: number; day: number };
-
-type Dish = {
-  short?: string;
-  full?: string;
-  name?: string;
-};
 
 /** One delivery day resolved from an order's cart. */
 type OrderDay = {
@@ -146,50 +138,14 @@ function localizedDateFromYmd({ day, month, year }: Ymd): string {
 // Cart / dish resolution
 // ---------------------------------------------------------------------------
 
-function dishLabel(dish: string | Dish | null | undefined): string {
-  if (dish == null) return "";
-  if (typeof dish === "string") return dish;
-  return dish.short || dish.full || dish.name || "";
-}
-
-/** Build compact "тортик+суп+суп+кіш" dishes string (no spaces around '+', repeats repeated items). */
-function formatDayDishes(day: OrderCartDay, menu: Menu | undefined): string {
+/** Build compact "тортик+суп(1.5)+суп(1.5)+кіш" dishes string with 1.5x Active/Sport suffixes. */
+function formatDayDishes(
+  day: OrderCartDay,
+  menu: Menu | undefined,
+  packageType: string,
+): string {
   if (!menu) return "";
-
-  const dishesJson = (typeof menu.dishes === "string"
-    ? JSON.parse(menu.dishes)
-    : menu.dishes) as Record<string, (string | Dish)[]>;
-
-  const picked: Array<{ name: string; quantity: number }> = [];
-
-  // Custom / Individual assembly: explicit portion items with quantities.
-  if (Array.isArray(day.items) && day.items.length > 0) {
-    for (const item of day.items) {
-      const parsed = parseIndivDishId(item.dishId);
-      if (!parsed) continue;
-      const catDishes = dishesJson[parsed.category];
-      const name = dishLabel(Array.isArray(catDishes) ? catDishes[parsed.index] : null);
-      if (name) {
-        picked.push({ name, quantity: item.quantity });
-      }
-    }
-    return joinDishesCompact(picked);
-  }
-
-  // Standard mode: one pick per category (qty 1).
-  if (day.selections) {
-    for (const category of CATEGORY_ORDER) {
-      const index = day.selections[category];
-      if (index === undefined) continue;
-      const catDishes = dishesJson[category];
-      const name = dishLabel(Array.isArray(catDishes) ? catDishes[index] : null);
-      if (name) {
-        picked.push({ name, quantity: 1 });
-      }
-    }
-  }
-
-  return joinDishesCompact(picked);
+  return formatMonthlyOrderDayDishes(day, menu.dishes, packageType);
 }
 
 /**
@@ -232,7 +188,7 @@ async function resolveOrderDays(order: Order): Promise<OrderDay[]> {
       monthKey: monthKeyFromYmd(ymd),
       tabName: tabNameFromYmd(ymd),
       localizedDate: localizedDateFromYmd(ymd),
-      dishes: formatDayDishes(day, menu),
+      dishes: formatDayDishes(day, menu, order.packageType),
       isCustom,
     };
   });

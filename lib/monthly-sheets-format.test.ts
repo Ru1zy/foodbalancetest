@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   accumulateDishesFromCell,
+  formatMonthlyOrderDayDishes,
   formatMonthlyPaymentCell,
   formatMonthlyPriceCell,
+  isExtendedPortionPlan,
   isUnpaidPlataOrder,
   joinDishesCompact,
+  resolveMenuDishEntry,
   sortDishSummaryRows,
 } from "./monthly-sheets-format.ts";
 
@@ -107,4 +110,95 @@ test("isUnpaidPlataOrder identifies only unpaid Monobank orders with positive fi
   assert.equal(isUnpaidPlataOrder({ paymentMethod: "cash", isPaid: false, price: 670 }), false);
   assert.equal(isUnpaidPlataOrder({ paymentMethod: "bank_transfer", isPaid: false, price: 670 }), false);
   assert.equal(isUnpaidPlataOrder({ paymentMethod: "balance", isPaid: true, price: 0 }), false);
+});
+
+const SAMPLE_TEMPLATE_DISHES = {
+  breakfast: [{ short: "омлет", full: "Омлет із зеленню" }],
+  lunch: [{ short: "суп", full: "Крем-суп грибний" }, { short: "борщ", full: "Борщ" }],
+  dinner: [{ short: "паста", full: "Паста з куркою" }],
+  snack: [{ short: "салат", full: "Салат Цезар" }],
+};
+
+test("formatMonthlyOrderDayDishes adds (1.5) for Sport & Active lunch/dinner and resolves Sport extra repeats", () => {
+  assert.equal(isExtendedPortionPlan("Sport"), true);
+  assert.equal(isExtendedPortionPlan("Active"), true);
+  assert.equal(isExtendedPortionPlan("Balance"), false);
+
+  // Sport: 5 picks where extra (idx 1) selects "суп" from lunch -> суп(1.5) twice!
+  const sportDishes = formatMonthlyOrderDayDishes(
+    {
+      selections: { breakfast: 0, lunch: 0, dinner: 0, snack: 0, extra: 1 },
+    },
+    SAMPLE_TEMPLATE_DISHES,
+    "Sport",
+  );
+  assert.equal(sportDishes, "омлет+суп(1.5)+паста(1.5)+салат+суп(1.5)");
+
+  // Sport: extra (idx 0) selects "омлет" from breakfast -> NO (1.5) on breakfast extra
+  const sportExtraBreakfast = formatMonthlyOrderDayDishes(
+    {
+      selections: { breakfast: 0, lunch: 0, dinner: 0, snack: 0, extra: 0 },
+    },
+    SAMPLE_TEMPLATE_DISHES,
+    "Sport",
+  );
+  assert.equal(sportExtraBreakfast, "омлет+суп(1.5)+паста(1.5)+салат+омлет");
+
+  // Active: 4 picks with (1.5) on lunch and dinner
+  const activeDishes = formatMonthlyOrderDayDishes(
+    {
+      selections: { breakfast: 0, lunch: 1, dinner: 0, snack: 0 },
+    },
+    SAMPLE_TEMPLATE_DISHES,
+    "Active",
+  );
+  assert.equal(activeDishes, "омлет+борщ(1.5)+паста(1.5)+салат");
+
+  // Balance & Indiv: standard 1.0 portions (no 1.5 suffix)
+  assert.equal(
+    formatMonthlyOrderDayDishes(
+      { selections: { breakfast: 0, lunch: 0, dinner: 0, snack: 0 } },
+      SAMPLE_TEMPLATE_DISHES,
+      "Balance",
+    ),
+    "омлет+суп+паста+салат",
+  );
+  assert.equal(
+    formatMonthlyOrderDayDishes(
+      { items: [{ dishId: "lunch:0", quantity: 2 }] },
+      SAMPLE_TEMPLATE_DISHES,
+      "Indiv",
+    ),
+    "суп+суп",
+  );
+});
+
+test("formatMonthlyOrderDayDishes expands Sport custom items and tallies 1.5 portions separately in summary", () => {
+  const sportCustom = formatMonthlyOrderDayDishes(
+    {
+      items: [
+        { dishId: "lunch:0", quantity: 2 },
+        { dishId: "breakfast:0", quantity: 1 },
+      ],
+    },
+    SAMPLE_TEMPLATE_DISHES,
+    "Sport",
+  );
+  assert.equal(sportCustom, "суп(1.5)+суп(1.5)+омлет");
+
+  // Avoid doubling suffix when source string already ends in (1,5)
+  const resolved = resolveMenuDishEntry(
+    { lunch: [{ short: "суп (1,5)" }] },
+    "Sport",
+    "lunch",
+    0,
+  );
+  assert.equal(resolved?.name, "суп(1.5)");
+
+  // Summary keeps суп (Balance) and суп(1.5) (Sport) distinct for kitchen prep
+  const totals = new Map<string, number>();
+  accumulateDishesFromCell("омлет+суп(1.5)+паста(1.5)+салат+суп(1.5)", totals);
+  accumulateDishesFromCell("омлет+суп+паста+салат", totals);
+  assert.equal(totals.get("суп(1.5)"), 2);
+  assert.equal(totals.get("суп"), 1);
 });

@@ -16,6 +16,7 @@ type AdminOrderWithUser = Prisma.OrderGetPayload<{
 }>;
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { getOrderPaymentBadgeLabel, getOrderStatusClasses, getOrderStatusLabel } from "@/lib/order-status";
+import { resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
 
 export const dynamic = "force-dynamic";
 
@@ -81,7 +82,12 @@ function getOrderAddressLabel(order: {
   return order.deliveryAddress || order.user.address || "Не вказано";
 }
 
-async function parseOrderMenuDetails(items: unknown, orderId: string, deliveryDate: Date): Promise<string | null> {
+async function parseOrderMenuDetails(
+  items: unknown,
+  orderId: string,
+  deliveryDate: Date,
+  packageType: string,
+): Promise<string | null> {
   if (!items || typeof items !== "object") {
     return null;
   }
@@ -167,12 +173,13 @@ async function parseOrderMenuDetails(items: unknown, orderId: string, deliveryDa
 
       Object.entries(selections).forEach(([category, selectionIndex]) => {
         const label = CATEGORY_LABELS[category] || category;
-        const categoryDishes = dishes[category];
+        const resolved =
+          typeof selectionIndex === "number"
+            ? resolveMenuDishEntry(dishes, packageType, category, selectionIndex, { preferFull: true })
+            : null;
 
-        if (Array.isArray(categoryDishes) && categoryDishes[selectionIndex as number]) {
-          const dish = categoryDishes[selectionIndex as number];
-          const dishName = typeof dish === 'object' && dish !== null ? (dish.full || dish.short || dish.name) : dish;
-          dayDetails += `  • ${label}: ${dishName}\n`;
+        if (resolved) {
+          dayDetails += `  • ${label}: ${resolved.name}\n`;
         } else {
           dayDetails += `  • ${label}: вибір #${(selectionIndex as number) + 1}\n`;
         }
@@ -322,7 +329,7 @@ export default async function AdminOrdersPage(props: {
   const ordersWithMenuDetails = await Promise.all(
     orders.map(async (order: AdminOrderWithUser) => {
       const [menuDetails, sheetConfigMissing] = await Promise.all([
-        parseOrderMenuDetails(order.items, order.id, order.deliveryDate),
+        parseOrderMenuDetails(order.items, order.id, order.deliveryDate, order.packageType),
         orderHasMissingSheetConfig(order),
       ]);
 

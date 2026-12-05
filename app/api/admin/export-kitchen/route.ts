@@ -6,11 +6,12 @@ import {
   type DeliveryOrderWithUser,
 } from "@/lib/delivery-orders";
 import { kyivDayRangeUtc } from "@/lib/order-logic";
+import { formatMonthlyOrderDayDishes } from "@/lib/monthly-sheets-format";
 import type { Prisma } from "@prisma/client";
 
 export const runtime = "nodejs";
 
-async function parseOrderItems(items: unknown): Promise<string[]> {
+async function parseOrderItems(items: unknown, packageType: string): Promise<string[]> {
   if (!items || typeof items !== "object") {
     return [];
   }
@@ -63,6 +64,15 @@ async function parseOrderItems(items: unknown): Promise<string[]> {
     const selections = day.selections || {};
     const items = day.items || [];
     const menu = menuById.get(day.dayId);
+
+    // Prefer shared monthly dish formatter (adds 1.5x suffixes & resolves Sport extra)
+    if (menu && (Object.keys(selections).length > 0 || items.length > 0)) {
+      const compact = formatMonthlyOrderDayDishes(day, menu.dishes, packageType);
+      if (compact) {
+        parsedItems.push(...compact.split("+"));
+        continue;
+      }
+    }
 
     // Handle regular package selections
     if (Object.keys(selections).length > 0 && menu) {
@@ -166,6 +176,7 @@ export async function GET(request: Request) {
       orders.map(async (order: DeliveryOrderWithUser) => {
         const parsedItems = await parseOrderItems(
           order.orderDayItems ? { days: [order.orderDayItems] } : order.items,
+          order.packageType,
         );
         const dishesString = parsedItems.join("+");
 
