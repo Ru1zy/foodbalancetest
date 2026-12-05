@@ -323,7 +323,9 @@ async function initializeTemplateSpreadsheet(
     throw new Error("New Google spreadsheet has no sheet to initialize.");
   }
 
-  const columnWidths = [55, 150, 110, 220, 120, 110, 420, 90, 300, 90, 100, 165, 130, 24, 240, 85];
+  const columnWidths = [
+    55, 150, 110, 220, 120, 110, 420, 90, 300, 90, 80, 165, 130, 24, 240, 85, 24, 50, 150, 115, 240, 130,
+  ];
   const requests: sheets_v4.Schema$Request[] = [
     // Keep initialization safe to retry if the process stopped after Drive
     // created the file but before both Sheets API calls completed.
@@ -334,7 +336,7 @@ async function initializeTemplateSpreadsheet(
           startRowIndex: 1,
           endRowIndex: 2,
           startColumnIndex: 1,
-          endColumnIndex: 17,
+          endColumnIndex: 23,
         },
       },
     },
@@ -374,6 +376,18 @@ async function initializeTemplateSpreadsheet(
           endRowIndex: 2,
           startColumnIndex: 15,
           endColumnIndex: 17,
+        },
+        mergeType: "MERGE_ALL",
+      },
+    },
+    {
+      mergeCells: {
+        range: {
+          sheetId,
+          startRowIndex: 1,
+          endRowIndex: 2,
+          startColumnIndex: 18,
+          endColumnIndex: 23,
         },
         mergeType: "MERGE_ALL",
       },
@@ -426,6 +440,30 @@ async function initializeTemplateSpreadsheet(
       repeatCell: {
         range: {
           sheetId,
+          startRowIndex: 1,
+          endRowIndex: 2,
+          startColumnIndex: 18,
+          endColumnIndex: 23,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 0.94, green: 0.96, blue: 1.0 },
+            horizontalAlignment: "CENTER",
+            verticalAlignment: "MIDDLE",
+            textFormat: {
+              bold: true,
+              fontSize: 12,
+              foregroundColor: { red: 0.12, green: 0.25, blue: 0.69 },
+            },
+          },
+        },
+        fields: "userEnteredFormat",
+      },
+    },
+    {
+      repeatCell: {
+        range: {
+          sheetId,
           startRowIndex: 3,
           endRowIndex: 4,
           startColumnIndex: 1,
@@ -474,10 +512,52 @@ async function initializeTemplateSpreadsheet(
       repeatCell: {
         range: {
           sheetId,
+          startRowIndex: 3,
+          endRowIndex: 4,
+          startColumnIndex: 18,
+          endColumnIndex: 23,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 0.06, green: 0.09, blue: 0.16 },
+            horizontalAlignment: "CENTER",
+            verticalAlignment: "MIDDLE",
+            wrapStrategy: "WRAP",
+            textFormat: {
+              bold: true,
+              foregroundColor: { red: 1, green: 1, blue: 1 },
+            },
+          },
+        },
+        fields: "userEnteredFormat",
+      },
+    },
+    {
+      repeatCell: {
+        range: {
+          sheetId,
           startRowIndex: 4,
           endRowIndex: 1000,
           startColumnIndex: 1,
           endColumnIndex: 14,
+        },
+        cell: {
+          userEnteredFormat: {
+            verticalAlignment: "MIDDLE",
+            wrapStrategy: "WRAP",
+          },
+        },
+        fields: "userEnteredFormat(verticalAlignment,wrapStrategy)",
+      },
+    },
+    {
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 4,
+          endRowIndex: 1000,
+          startColumnIndex: 18,
+          endColumnIndex: 23,
         },
         cell: {
           userEnteredFormat: {
@@ -545,7 +625,11 @@ async function initializeTemplateSpreadsheet(
           values: [["📊 ПІДСУМОК ДНЯ"]],
         },
         {
-          range: `${TEMPLATE_TAB}!B4:Q4`,
+          range: `${TEMPLATE_TAB}!S2`,
+          values: [["🚚 ДОСТАВКА (для кур'єра)"]],
+        },
+        {
+          range: `${TEMPLATE_TAB}!B4:W4`,
           values: [[
             "№",
             "Ім’я",
@@ -557,12 +641,18 @@ async function initializeTemplateSpreadsheet(
             "Прибори",
             "Коментар",
             "Ціна",
-            "",
+            "ID",
             "Оплата",
             "Час доставки",
             "",
             "Страва",
             "К-сть",
+            "",
+            "№",
+            "Ім’я",
+            "Телефон",
+            "Адреса",
+            "Час доставки",
           ]],
         },
       ],

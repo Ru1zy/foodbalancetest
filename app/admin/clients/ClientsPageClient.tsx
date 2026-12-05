@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import ClientEditModal from "@/components/admin/ClientEditModal";
 import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
+import ExpandableComment from "@/components/admin/ExpandableComment";
 
 type Client = {
   id: string;
@@ -220,7 +221,7 @@ export default function ClientsPageClient({ clients }: Props) {
 
                     {client.notes && (
                       <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200">
-                        💬 {client.notes}
+                        <ExpandableComment text={client.notes} prefix="💬 " />
                       </div>
                     )}
                   </div>
@@ -331,7 +332,7 @@ export default function ClientsPageClient({ clients }: Props) {
                             <div className="max-w-xs">
                               {client.notes ? (
                                 <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
-                                  {client.notes}
+                                  <ExpandableComment text={client.notes} />
                                 </div>
                               ) : (
                                 <span className="text-xs text-slate-400 italic">—</span>

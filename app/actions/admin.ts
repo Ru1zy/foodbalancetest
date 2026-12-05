@@ -17,6 +17,7 @@ import {
 import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
 import {
+  syncDeliveryScheduleFromMonthlySheet,
   syncOrderToMonthlySheets,
   updateOrderDeliveryTimeInMonthlySheets,
   updateOrderPaymentInMonthlySheets,
@@ -1040,6 +1041,134 @@ export async function notifyTodayOrders(dateStr: string) {
       message: "Помилка відправки сповіщень",
       sent: 0,
       skipped: 0,
+    };
+  }
+}
+
+export async function syncDeliveryTimesFromSheetAction(
+  dateStr: string,
+  sendNotifications = false,
+): Promise<{
+  ok: boolean;
+  message: string;
+  updatedCount: number;
+  rowsWithTime: number;
+  unmatchedRows: number[];
+  orders?: DeliveryOrderWithUser[];
+}> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    return {
+      ok: false,
+      message: "Недостатньо прав",
+      updatedCount: 0,
+      rowsWithTime: 0,
+      unmatchedRows: [],
+    };
+  }
+
+  const dateRange = parseTargetDate(dateStr);
+  if (!dateRange) {
+    return {
+      ok: false,
+      message: "Некоректний формат дати. Використовуйте ДД.ММ",
+      updatedCount: 0,
+      rowsWithTime: 0,
+      unmatchedRows: [],
+    };
+  }
+
+  try {
+    const sheetResult = await syncDeliveryScheduleFromMonthlySheet(dateRange.start);
+    if (!sheetResult.ok) {
+      return {
+        ok: false,
+        message: sheetResult.message || "Помилка читання таблиці.",
+        updatedCount: 0,
+        rowsWithTime: 0,
+        unmatchedRows: [],
+      };
+    }
+
+    if (sheetResult.rowsWithTime === 0) {
+      return {
+        ok: false,
+        message: `У вкладці ${sheetResult.tabName} (стовпці S:Z) не знайдено жодного рядка з часом доставки.`,
+        updatedCount: 0,
+        rowsWithTime: 0,
+        unmatchedRows: [],
+      };
+    }
+
+    const currentOrders = await findDeliveryOrdersForRange(dateRange.start, dateRange.end);
+    const dayIdsByOrderId = new Map<string, DeliveryOrderWithUser[]>();
+    for (const o of currentOrders) {
+      const list = dayIdsByOrderId.get(o.id) || [];
+      list.push(o);
+      dayIdsByOrderId.set(o.id, list);
+    }
+
+    let updatedCount = 0;
+    const processedOrderIds = new Set<string>();
+
+    for (const match of sheetResult.matches) {
+      const targets = dayIdsByOrderId.get(match.orderId);
+      if (!targets || targets.length === 0) continue;
+
+      for (const target of targets) {
+        if (target.orderDayId) {
+          await prisma.orderDay.update({
+            where: { id: target.orderDayId },
+            data: { deliveryTime: match.deliveryTime },
+          });
+        } else {
+          await prisma.order.update({
+            where: { id: target.id },
+            data: { deliveryTime: match.deliveryTime },
+          });
+        }
+        updatedCount++;
+      }
+      processedOrderIds.add(match.orderId);
+    }
+
+    revalidatePath("/admin/today");
+
+    const refreshedOrders = await findDeliveryOrdersForRange(dateRange.start, dateRange.end);
+
+    let message = `✓ Оновлено час доставки для ${updatedCount} замовлень із таблиці ${sheetResult.tabName} (${processedOrderIds.size} збігів у S:Z).`;
+    if (sheetResult.unmatchedRows.length > 0) {
+      message += ` Не вдалося зіставити рядки: ${sheetResult.unmatchedRows.join(", ")}.`;
+    }
+
+    if (sendNotifications && updatedCount > 0) {
+      const notifyRes = await notifyTodayOrders(dateStr);
+      if (notifyRes.ok) {
+        const reasons = notifyRes.skippedReasons?.length
+          ? ` Пропущено: ${notifyRes.skippedReasons.join("; ")}`
+          : "";
+        message += ` Надіслано в Telegram: ${notifyRes.sent}, пропущено: ${notifyRes.skipped}.${reasons}`;
+      } else {
+        message += ` ⚠️ Розсилка не вдалася: ${notifyRes.message}`;
+      }
+    }
+
+    return {
+      ok: true,
+      message,
+      updatedCount,
+      rowsWithTime: sheetResult.rowsWithTime,
+      unmatchedRows: sheetResult.unmatchedRows,
+      orders: refreshedOrders,
+    };
+  } catch (error) {
+    console.error("syncDeliveryTimesFromSheetAction failed:", error);
+    return {
+      ok: false,
+      message: "Помилка синхронізації часу з Google Таблиці",
+      updatedCount: 0,
+      rowsWithTime: 0,
+      unmatchedRows: [],
     };
   }
 }

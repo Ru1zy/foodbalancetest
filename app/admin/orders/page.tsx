@@ -5,6 +5,7 @@ import KitchenExport from "./KitchenExport";
 import ArchiveOrdersButton from "@/components/admin/ArchiveOrdersButton";
 import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
+import ExpandableComment from "@/components/admin/ExpandableComment";
 import prisma from "@/lib/prisma";
 import { orderHasMissingSheetConfig } from "@/lib/monthlySheets";
 import type { Prisma } from "@prisma/client";
@@ -579,7 +580,10 @@ export default async function AdminOrdersPage(props: {
 
                         {order.notes && (
                           <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3 py-1.5 text-xs text-amber-900 dark:text-amber-200">
-                            💬 <b>Коментар:</b> {order.notes}
+                            <ExpandableComment
+                              text={order.notes}
+                              prefix={<>💬 <b>Коментар:</b> </>}
+                            />
                           </div>
                         )}
 
@@ -756,10 +760,10 @@ export default async function AdminOrdersPage(props: {
                             <td className="px-4 py-5 sm:px-6 align-top">
                               <div className="max-w-xs">
                                 {order.notes ? (
-                                  <div className="rounded-lg bg-amber-50 border border-amber-200 dark:border-amber-800 px-3 py-2 text-xs text-amber-900">
+                                  <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
                                     <div className="flex items-start gap-2">
-                                      <span className="text-amber-500 mt-0.5">💬</span>
-                                      <span>{order.notes}</span>
+                                      <span className="text-amber-500 mt-0.5 shrink-0">💬</span>
+                                      <ExpandableComment text={order.notes} className="min-w-0 flex-1" />
                                     </div>
                                   </div>
                                 ) : (

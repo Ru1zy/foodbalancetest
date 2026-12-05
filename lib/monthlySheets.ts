@@ -11,6 +11,11 @@ import {
   sortDishSummaryRows,
   type MonthlyPaymentOutcome,
 } from "./monthly-sheets-format";
+import {
+  parseDeliveryScheduleRowsFromSheet,
+  type ParsedDeliveryTimeMatch,
+  type SheetMainOrderRef,
+} from "./monthly-sheets-delivery-import";
 import type { Menu, Order, User } from "@prisma/client";
 import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
 
@@ -46,7 +51,6 @@ import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
 const TEMPLATE_TAB = "_Template";
 const DATA_START_ROW = 5;
 const FIRST_COL = "B";
-const LAST_COL = "N";
 const SUMMARY_START_COL_IDX = 15; // Column P
 const SUMMARY_END_COL_IDX = 17; // Column Q + 1
 const SUMMARY_MAX_ROWS = 250;
@@ -771,12 +775,11 @@ export async function syncOrderToMonthlySheets(order: Order, user: User): Promis
             timeByTab.get(day.tabName) ?? order.deliveryTime,
           );
 
-          // `append` asks Sheets to resolve the next table row server-side. The
-          // former count-then-update sequence allowed simultaneous checkouts to
-          // choose the same row and overwrite one another.
+          // Anchor table lookup strictly on contiguous B4:K so empty cells or right-hand blocks
+          // can never shift Google Sheets `append` onto column M+.
           const appendResponse = await sheets.spreadsheets.values.append({
             spreadsheetId,
-            range: `${day.tabName}!${FIRST_COL}4:${LAST_COL}`,
+            range: `${day.tabName}!${FIRST_COL}4:K`,
             valueInputOption: "USER_ENTERED",
             insertDataOption: "OVERWRITE",
             requestBody: { values: [row] },
@@ -948,6 +951,147 @@ export async function updateOrderPaymentInMonthlySheets(
   } catch (error) {
     console.error("updateOrderPaymentInMonthlySheets failed:", error);
   }
+}
+
+export type MonthlyDeliveryScheduleReadResult = {
+  ok: boolean;
+  message?: string;
+  monthKey: string;
+  tabName: string;
+  rowsWithTime: number;
+  matches: ParsedDeliveryTimeMatch[];
+  unmatchedRows: number[];
+};
+
+/**
+ * Reads the courier delivery schedule block (`S5:Z`) on a `DD.MM` tab,
+ * matches rows against that day's orders (`B5:L`) by row number, phone, or chatId,
+ * and mirrors matched times back into column `N` (`Час доставки`).
+ */
+export async function syncDeliveryScheduleFromMonthlySheet(
+  targetDate: Date,
+): Promise<MonthlyDeliveryScheduleReadResult> {
+  const ymd = kyivYmd(targetDate);
+  const monthKey = monthKeyFromYmd(ymd);
+  const tabName = tabNameFromYmd(ymd);
+
+  const sheets = getSheetsClient();
+  if (!sheets) {
+    return {
+      ok: false,
+      message: "Google Sheets API не налаштовано на сервері.",
+      monthKey,
+      tabName,
+      rowsWithTime: 0,
+      matches: [],
+      unmatchedRows: [],
+    };
+  }
+
+  const spreadsheetId = await getSheetIdForMonth(monthKey);
+  if (!spreadsheetId) {
+    return {
+      ok: false,
+      message: `Не налаштовано таблицю для місяця ${monthKey} (/admin/settings/sheets).`,
+      monthKey,
+      tabName,
+      rowsWithTime: 0,
+      matches: [],
+      unmatchedRows: [],
+    };
+  }
+
+  const grid = await sheets.spreadsheets.get({
+    spreadsheetId,
+    ranges: [`'${tabName}'!B${DATA_START_ROW}:L500`, `'${tabName}'!S${DATA_START_ROW}:Z500`],
+    fields:
+      "sheets.data.rowData.values(formattedValue,effectiveFormat.textFormat.strikethrough)",
+  });
+
+  const sheetData = grid.data.sheets?.[0]?.data;
+  if (!sheetData || sheetData.length < 2) {
+    return {
+      ok: false,
+      message: `Вкладку ${tabName} не знайдено у таблиці ${monthKey}.`,
+      monthKey,
+      tabName,
+      rowsWithTime: 0,
+      matches: [],
+      unmatchedRows: [],
+    };
+  }
+
+  const leftRows = sheetData[0]?.rowData || [];
+  const rightRows = sheetData[1]?.rowData || [];
+
+  const mainOrders: SheetMainOrderRef[] = [];
+  const rowIndexByOrderId = new Map<string, number>();
+
+  for (let i = 0; i < leftRows.length; i++) {
+    const vals = leftRows[i]?.values || [];
+    const orderId = String(vals[10]?.formattedValue ?? "").trim(); // Col L (offset 10 from B)
+    if (!orderId) continue;
+    const sheetRowNumber = DATA_START_ROW + i;
+    rowIndexByOrderId.set(orderId, sheetRowNumber);
+    if (vals[0]?.effectiveFormat?.textFormat?.strikethrough) continue;
+
+    mainOrders.push({
+      rowNumber: String(vals[0]?.formattedValue ?? "").trim(),
+      name: String(vals[1]?.formattedValue ?? "").trim(),
+      phone: String(vals[2]?.formattedValue ?? "").trim(),
+      chatId: String(vals[4]?.formattedValue ?? "").trim(), // Col F (offset 4 from B)
+      orderId,
+    });
+  }
+
+  const rightBlockRows: Array<{ sheetRowNumber: number; cells: string[] }> = [];
+  for (let i = 0; i < rightRows.length; i++) {
+    const vals = rightRows[i]?.values || [];
+    const anyText = vals.some((v) => String(v?.formattedValue ?? "").trim().length > 0);
+    if (!anyText) continue;
+    const isStrikethrough =
+      vals[0]?.effectiveFormat?.textFormat?.strikethrough ||
+      vals[vals.length - 1]?.effectiveFormat?.textFormat?.strikethrough;
+    if (isStrikethrough) continue;
+
+    rightBlockRows.push({
+      sheetRowNumber: DATA_START_ROW + i,
+      cells: vals.map((v) => String(v?.formattedValue ?? "").trim()),
+    });
+  }
+
+  const parsed = parseDeliveryScheduleRowsFromSheet(mainOrders, rightBlockRows);
+
+  // Mirror matched delivery times back into column N of the main table
+  const nUpdates: sheets_v4.Schema$ValueRange[] = [];
+  for (const m of parsed.matches) {
+    const targetRow = rowIndexByOrderId.get(m.orderId);
+    if (targetRow != null) {
+      nUpdates.push({
+        range: `'${tabName}'!N${targetRow}`,
+        values: [[m.deliveryTime]],
+      });
+    }
+  }
+
+  if (nUpdates.length > 0) {
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        valueInputOption: "USER_ENTERED",
+        data: nUpdates,
+      },
+    });
+  }
+
+  return {
+    ok: true,
+    monthKey,
+    tabName,
+    rowsWithTime: parsed.rowsWithTime,
+    matches: parsed.matches,
+    unmatchedRows: parsed.unmatchedRows,
+  };
 }
 
 /**

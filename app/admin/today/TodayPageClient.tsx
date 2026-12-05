@@ -1,9 +1,16 @@
 "use client";
 
 import { useState, useTransition, useRef } from "react";
-import { updateOrderDeliveryInfo, notifyTodayOrders, notifySingleTodayOrder, exportToKitchenSheet } from "@/app/actions/admin";
+import {
+  updateOrderDeliveryInfo,
+  notifyTodayOrders,
+  notifySingleTodayOrder,
+  exportToKitchenSheet,
+  syncDeliveryTimesFromSheetAction,
+} from "@/app/actions/admin";
 import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
+import ExpandableComment from "@/components/admin/ExpandableComment";
 import { ALL_DELIVERY_TIME_SLOTS, DELIVERY_TIME_GROUPS } from "@/lib/delivery-time-slots";
 
 type Order = {
@@ -100,6 +107,30 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
         );
       });
     }, 800);
+  };
+
+  const handleSyncFromSheet = (sendNotifications: boolean) => {
+    if (
+      sendNotifications &&
+      !confirm(
+        `Зчитати час доставки зі стовпців S–W вкладки ${selectedDate} та одразу розіслати всім клієнтам у Telegram?`,
+      )
+    ) {
+      return;
+    }
+
+    setNotifyMessage(null);
+    startTransition(async () => {
+      const result = await syncDeliveryTimesFromSheetAction(selectedDate, sendNotifications);
+      if (result.orders) {
+        setOrders(result.orders);
+        latestOrdersRef.current = result.orders;
+      }
+      setNotifyMessage({
+        type: result.ok ? "success" : "error",
+        text: result.message,
+      });
+    });
   };
 
   const handleNotifyAll = () => {
@@ -287,11 +318,31 @@ const handleExportToKitchen = () => {
               />
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={() => handleSyncFromSheet(false)}
+                disabled={isPending || orders.length === 0}
+                title="Зчитати час із правого блоку таблиці (стовпці S:W) та підставити сюди"
+                className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-amber-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>{isPending ? "⏳" : "📥"}</span>
+                <span>{isPending ? "Синхронізація..." : "Підтягнути час (S:W)"}</span>
+              </button>
+
+              <button
+                onClick={() => handleSyncFromSheet(true)}
+                disabled={isPending || orders.length === 0}
+                title="Зчитати час із S:W і одразу розіслати клієнтам в Telegram"
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-emerald-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>{isPending ? "⏳" : "🚀"}</span>
+                <span>{isPending ? "Відправка..." : "З таблиці → в Telegram"}</span>
+              </button>
+
               <button
                 onClick={handleExportToKitchen}
                 disabled={isPending || orders.length === 0}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>{isPending ? "⏳" : "🍳"}</span>
                 <span>{isPending ? "Експорт..." : "Експорт на кухню"}</span>
@@ -300,7 +351,7 @@ const handleExportToKitchen = () => {
               <button
                 onClick={handleNotifyAll}
                 disabled={isPending || orders.length === 0}
-                className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>{isPending ? "⏳" : "📢"}</span>
                 <span>{isPending ? "Відправка..." : "Відправити сповіщення (Telegram)"}</span>
@@ -375,7 +426,10 @@ const handleExportToKitchen = () => {
 
                     {order.notes && (
                       <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3 py-1.5 text-xs text-amber-900 dark:text-amber-200">
-                        💬 <b>Клієнт:</b> {order.notes}
+                        <ExpandableComment
+                          text={order.notes}
+                          prefix={<>💬 <b>Клієнт:</b> </>}
+                        />
                       </div>
                     )}
 
@@ -518,9 +572,10 @@ const handleExportToKitchen = () => {
                         </td>
                         <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">
                           {order.notes ? (
-                            <div className="max-w-xs text-xs italic text-slate-500">
-                              {order.notes}
-                            </div>
+                            <ExpandableComment
+                              text={order.notes}
+                              className="max-w-xs text-xs italic text-slate-500 dark:text-slate-400"
+                            />
                           ) : (
                             "—"
                           )}
