@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
+  collectDeliveryNotificationMenuDayIds,
+  extractOrderNotificationDetails,
+  groupDeliveryOrdersForNotification,
   renderDeliveryNotificationMessage,
+  renderGroupedDeliveryNotificationMessage,
 } from "./delivery-notification-template.ts";
 
 test("renderDeliveryNotificationMessage formats default template with time and note", () => {
@@ -61,4 +65,174 @@ test("renderDeliveryNotificationMessage omits {time} line when only note is set"
     msg,
     "🚚 <b>Доставка FoodBalance</b>\nКлієнт: <b>Ірина</b>\n\n💬 <b>Нотатка від адміністратора:</b>\nКур'єр затримається на 10 хв",
   );
+});
+
+test("renderGroupedDeliveryNotificationMessage keeps single order without {orders} unchanged", () => {
+  const msg = renderGroupedDeliveryNotificationMessage({
+    template: DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
+    clientName: "Ірина",
+    deliveryDateLabel: "07.12",
+    orders: [
+      {
+        packageLabel: "Balance",
+        dishesSummary: "омлет, суп, паста, салат",
+        deliveryTime: "17:00",
+        deliveryNote: null,
+        recipientName: "Ірина",
+      },
+    ],
+  });
+
+  assert.equal(
+    msg,
+    "🚚 <b>Доставка FoodBalance</b>\nКлієнт: <b>Ірина</b>\nЧас доставки: <b>17:00</b> ⏰",
+  );
+});
+
+test("renderGroupedDeliveryNotificationMessage combines same-chatId orders with shared time and ration composition", () => {
+  const msg = renderGroupedDeliveryNotificationMessage({
+    template: DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
+    clientName: "Олена Коваленко",
+    deliveryDateLabel: "07.12",
+    orders: [
+      {
+        packageLabel: "Balance",
+        dishesSummary: "омлет, суп, паста, салат",
+        deliveryTime: "17:00-17:30",
+        deliveryNote: "Залишити біля дверей",
+        recipientName: "Олена Коваленко",
+      },
+      {
+        packageLabel: "Sport (2600 ккал)",
+        dishesSummary: "тост, борщ(1.5), каша(1.5), чіа, борщ(1.5)",
+        deliveryTime: "17:00-17:30",
+        deliveryNote: "Залишити біля дверей",
+        recipientName: "Сергій Коваленко",
+      },
+    ],
+  });
+
+  assert.equal(
+    msg,
+    "🚚 <b>Доставка FoodBalance</b>\n" +
+      "Клієнт: <b>Олена Коваленко</b>\n" +
+      "Час доставки: <b>17:00-17:30</b> ⏰\n\n" +
+      "📦 <b>Ваші раціони на доставку (07.12) — 2 шт.:</b>\n" +
+      "1. <b>Balance</b> — омлет, суп, паста, салат\n" +
+      "2. <b>Sport (2600 ккал)</b> (Сергій Коваленко) — тост, борщ(1.5), каша(1.5), чіа, борщ(1.5)\n\n" +
+      "💬 <b>Нотатка від адміністратора:</b>\n" +
+      "Залишити біля дверей",
+  );
+});
+
+test("renderGroupedDeliveryNotificationMessage displays individual times cleanly when one chatId has mixed time windows", () => {
+  const msg = renderGroupedDeliveryNotificationMessage({
+    template: DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
+    clientName: "Влад",
+    deliveryDateLabel: "07.12",
+    orders: [
+      {
+        packageLabel: "Balance",
+        dishesSummary: "омлет, суп, паста",
+        deliveryTime: "17:00",
+        deliveryNote: null,
+        recipientName: "Влад",
+      },
+      {
+        packageLabel: "Sport",
+        dishesSummary: "тост, борщ(1.5), каша(1.5)",
+        deliveryTime: "18:00",
+        deliveryNote: "Офіс 3 поверх",
+        recipientName: "Влад",
+      },
+    ],
+  });
+
+  assert.equal(
+    msg,
+    "🚚 <b>Доставка FoodBalance</b>\n" +
+      "Клієнт: <b>Влад</b>\n\n" +
+      "📦 <b>Ваші раціони на доставку (07.12) — 2 шт.:</b>\n" +
+      "1. <b>Balance</b> • ⏰ <b>17:00</b> — омлет, суп, паста\n" +
+      "2. <b>Sport</b> • ⏰ <b>18:00</b> — тост, борщ(1.5), каша(1.5)\n\n" +
+      "💬 <b>Нотатка від адміністратора:</b>\n" +
+      "Офіс 3 поверх",
+  );
+});
+
+test("groupDeliveryOrdersForNotification inherits unique deliveryTime across same chatId orders and separates skipped", () => {
+  const plan = groupDeliveryOrdersForNotification([
+    {
+      clientName: "Олена",
+      chatId: "555111",
+      deliveryTime: "17:00",
+      deliveryNote: null,
+      packageLabel: "Balance",
+      dishesSummary: "омлет, суп",
+    },
+    {
+      clientName: "Сергій",
+      chatId: "555111",
+      deliveryTime: null, // inherits "17:00" from sibling sharing chatId "555111"
+      deliveryNote: null,
+      packageLabel: "Sport",
+      dishesSummary: "борщ(1.5)",
+    },
+    {
+      clientName: "Без Телеграму",
+      chatId: null,
+      deliveryTime: "16:30",
+      deliveryNote: null,
+      packageLabel: "Slim",
+      dishesSummary: "салат",
+    },
+    {
+      clientName: "Без часу",
+      chatId: "999222",
+      deliveryTime: null,
+      deliveryNote: null,
+      packageLabel: "Active",
+      dishesSummary: "каша",
+    },
+  ]);
+
+  assert.equal(plan.groups.length, 1);
+  assert.equal(plan.groups[0].chatId, "555111");
+  assert.equal(plan.groups[0].items.length, 2);
+  assert.equal(plan.groups[0].items[1].deliveryTime, "17:00");
+  assert.deepEqual(plan.skipped, [
+    { clientName: "Без Телеграму", reason: "немає chatId" },
+    { clientName: "Без часу", reason: "немає часу доставки або нотатки" },
+  ]);
+});
+
+test("extractOrderNotificationDetails resolves dishes with 1.5x portions and Indiv quantities", () => {
+  const sampleDishes = {
+    breakfast: [{ short: "омлет" }],
+    lunch: [{ short: "суп" }],
+    dinner: [{ short: "паста" }],
+    snack: [{ short: "чіа" }],
+  };
+
+  const dayIds = collectDeliveryNotificationMenuDayIds([
+    { orderDayItems: { dayId: "day-mon", selections: { breakfast: 0 } }, items: null },
+    { orderDayItems: null, items: { days: [{ dayId: "day-tue", items: [] }] } },
+  ]);
+  assert.deepEqual(dayIds, ["day-mon", "day-tue"]);
+
+  const sportResult = extractOrderNotificationDetails({
+    packageType: "Sport",
+    orderItems: { extraKcal: 200 },
+    orderDayItems: {
+      dayId: "day-mon",
+      selections: { breakfast: 0, lunch: 0, dinner: 0, snack: 0, extra: 1 },
+    },
+    menuSnapshot: null,
+    menuDishesByDayId: new Map([["day-mon", sampleDishes]]),
+  });
+
+  assert.deepEqual(sportResult, {
+    packageLabel: "Sport (2600 ккал)",
+    dishesSummary: "омлет, суп(1.5), паста(1.5), чіа, суп(1.5)",
+  });
 });

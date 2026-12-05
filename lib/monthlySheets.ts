@@ -1034,7 +1034,7 @@ export async function syncDeliveryScheduleFromMonthlySheet(
 
   const grid = await sheets.spreadsheets.get({
     spreadsheetId,
-    ranges: [`'${tabName}'!B${DATA_START_ROW}:L500`, `'${tabName}'!S${DATA_START_ROW}:Z500`],
+    ranges: [`'${tabName}'!B${DATA_START_ROW}:L1000`, `'${tabName}'!S${DATA_START_ROW}:Z1000`],
     fields:
       "sheets.data.rowData.values(formattedValue,effectiveFormat.textFormat.strikethrough)",
   });

@@ -97,3 +97,106 @@ test("parseDeliveryScheduleRowsFromSheet matches out-of-order courier rows by ro
     { sheetRowIndex: 7, orderId: "ord-62", deliveryTime: "17:30-18:00", matchedBy: "phone" },
   ]);
 });
+
+test("extractDeliveryTimeFromRow handles leading dates like '12.12 17:00' without reading date as clock", () => {
+  assert.equal(
+    extractDeliveryTimeFromRow(["4", "Усама Бен Ладен", "0661744571", "буд. 28-А", "12.12 12:00-18:00"]),
+    "12:00-18:00",
+  );
+  assert.equal(
+    extractDeliveryTimeFromRow(["4", "Олена", "0671112233", "буд. 5", "12.12 17:00"]),
+    "17:00",
+  );
+  assert.equal(
+    extractDeliveryTimeFromRow(["4", "Олена", "0671112233", "буд. 5", "07.12 16.30"]),
+    "16:30",
+  );
+});
+
+test("parseDeliveryScheduleRowsFromSheet propagates single courier time across same-day sibling orders by chatId or phone", () => {
+  const mainOrders: SheetMainOrderRef[] = [
+    {
+      rowNumber: "1",
+      orderId: "ord-wife",
+      name: "Олена Коваленко",
+      phone: "0671112233",
+      chatId: "555111",
+    },
+    {
+      rowNumber: "2",
+      orderId: "ord-husband",
+      name: "Сергій Коваленко",
+      phone: "0998887766",
+      chatId: "555111",
+    },
+    {
+      rowNumber: "3",
+      orderId: "ord-kids",
+      name: "Олена Коваленко",
+      phone: "0671112233",
+      chatId: "555111",
+    },
+    {
+      rowNumber: "4",
+      orderId: "ord-guest-1",
+      name: "Андрій",
+      phone: "0501234567",
+      chatId: "",
+    },
+    {
+      rowNumber: "5",
+      orderId: "ord-guest-2",
+      name: "Андрій",
+      phone: "0501234567",
+      chatId: "",
+    },
+    {
+      rowNumber: "6",
+      orderId: "ord-vlad-1",
+      name: "Влад",
+      phone: "0687970500",
+      chatId: "888222",
+    },
+    {
+      rowNumber: "7",
+      orderId: "ord-vlad-2",
+      name: "Влад",
+      phone: "0687970500",
+      chatId: "888222",
+    },
+  ];
+
+  const result = parseDeliveryScheduleRowsFromSheet(mainOrders, [
+    // Only row 1 copied for family with 3 same-chatId orders (even with different phone numbers)
+    {
+      sheetRowNumber: 5,
+      cells: ["1", "Олена Коваленко", "0671112233", "пр. Соборний 1", "17:00-17:30"],
+    },
+    // Only row 4 copied for phone-only client with 2 orders
+    {
+      sheetRowNumber: 6,
+      cells: ["4", "Андрій", "0501234567", "вул. Перемоги 3", "16:30"],
+    },
+    // Both rows copied for Vlas with two intentionally different windows -> keep distinct times
+    {
+      sheetRowNumber: 7,
+      cells: ["6", "Влад", "0687970500", "Аааууу 1488", "17:00"],
+    },
+    {
+      sheetRowNumber: 8,
+      cells: ["7", "Влад", "0687970500", "Аааууу 1488", "18:00"],
+    },
+  ]);
+
+  assert.equal(result.rowsWithTime, 4);
+  assert.deepEqual(result.unmatchedRows, []);
+  assert.deepEqual(result.matches, [
+    { sheetRowIndex: 5, orderId: "ord-wife", deliveryTime: "17:00-17:30", matchedBy: "rowNumber" },
+    { sheetRowIndex: 6, orderId: "ord-guest-1", deliveryTime: "16:30", matchedBy: "rowNumber" },
+    { sheetRowIndex: 7, orderId: "ord-vlad-1", deliveryTime: "17:00", matchedBy: "rowNumber" },
+    { sheetRowIndex: 8, orderId: "ord-vlad-2", deliveryTime: "18:00", matchedBy: "rowNumber" },
+    { sheetRowIndex: 5, orderId: "ord-husband", deliveryTime: "17:00-17:30", matchedBy: "chatId" },
+    { sheetRowIndex: 5, orderId: "ord-kids", deliveryTime: "17:00-17:30", matchedBy: "chatId" },
+    { sheetRowIndex: 6, orderId: "ord-guest-2", deliveryTime: "16:30", matchedBy: "phone" },
+  ]);
+});

@@ -13,7 +13,7 @@ import {
   formatMonthlyOrderDayDishes,
   isExtendedPortionPlan,
 } from "@/lib/monthly-sheets-format";
-import { sendPaymentConfirmation } from "@/lib/telegram";
+import { sendPaymentConfirmation, splitTelegramMessageChunks } from "@/lib/telegram";
 import {
   normalizePhoneForLegacy,
   archiveOrdersInSheet,
@@ -29,7 +29,13 @@ import {
   updateOrderPaymentInMonthlySheets,
 } from "@/lib/monthlySheets";
 import { getDeliveryMessageTemplate } from "@/app/actions/settings";
-import { renderDeliveryNotificationMessage } from "@/lib/delivery-notification-template";
+import {
+  collectDeliveryNotificationMenuDayIds,
+  extractOrderNotificationDetails,
+  groupDeliveryOrdersForNotification,
+  renderDeliveryNotificationMessage,
+  renderGroupedDeliveryNotificationMessage,
+} from "@/lib/delivery-notification-template";
 import type { Prisma } from "@prisma/client";
 
 // Explicit shapes so callbacks over Prisma results never collapse to implicit
@@ -1063,77 +1069,104 @@ export async function notifyTodayOrders(dateStr: string) {
     // notification. Only cancelled orders are excluded here.
     const orders = await findDeliveryOrdersForRange(dateRange.start, dateRange.end);
 
-    let sent = 0;
-    let skipped = 0;
-    const skippedReasons: string[] = [];
-
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     if (!botToken) {
       return {
         ok: false,
         message: "TELEGRAM_BOT_TOKEN не налаштовано",
         sent: 0,
+        messagesSent: 0,
         skipped: orders.length,
       };
     }
 
+    const menuDayIds = collectDeliveryNotificationMenuDayIds(orders);
+    const menus =
+      menuDayIds.length > 0
+        ? await prisma.menu.findMany({
+            where: { id: { in: menuDayIds } },
+            select: { id: true, dishes: true },
+          })
+        : [];
+    const menuDishesByDayId = new Map(menus.map((m) => [m.id, m.dishes]));
+
+    const plan = groupDeliveryOrdersForNotification(
+      orders.map((order) => {
+        const { packageLabel, dishesSummary } = extractOrderNotificationDetails({
+          packageType: order.packageType,
+          orderItems: order.items,
+          orderDayItems: order.orderDayItems,
+          menuSnapshot: order.menuSnapshot,
+          menuDishesByDayId,
+        });
+        return {
+          clientName: order.user.name,
+          chatId: order.user.chatId,
+          deliveryTime: order.deliveryTime,
+          deliveryNote: order.deliveryNote,
+          packageLabel,
+          dishesSummary,
+        };
+      }),
+    );
+
+    let sent = 0;
+    let messagesSent = 0;
+    let skipped = plan.skipped.length;
+    const skippedReasons = plan.skipped.map((s) => `${s.clientName}: ${s.reason}`);
+
     const messageTemplate = await getDeliveryMessageTemplate();
 
-    for (const order of orders) {
-      // Skip if no chatId
-      if (!order.user.chatId) {
-        skipped++;
-        skippedReasons.push(`${order.user.name}: немає chatId`);
-        continue;
-      }
-
-      // Skip if neither delivery time nor delivery note is provided
-      if (!order.deliveryTime && !order.deliveryNote) {
-        skipped++;
-        skippedReasons.push(`${order.user.name}: немає часу доставки або нотатки`);
-        continue;
-      }
-
-      const message = renderDeliveryNotificationMessage({
+    for (const group of plan.groups) {
+      const message = renderGroupedDeliveryNotificationMessage({
         template: messageTemplate,
-        clientName: order.user.name,
-        deliveryTime: order.deliveryTime,
-        deliveryNote: order.deliveryNote,
+        clientName: group.clientName,
         deliveryDateLabel: dateStr,
+        orders: group.items,
       });
 
-      // Send Telegram message
-      try {
-        const response = await fetch(
-          `https://api.telegram.org/bot${botToken}/sendMessage`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              chat_id: order.user.chatId,
-              text: message,
-              parse_mode: "HTML",
-            }),
-          }
-        );
+      const chunks = splitTelegramMessageChunks(message);
+      let delivered = true;
+      let failureReason = "";
 
-        if (response.ok) {
-          sent++;
-        } else {
-          skipped++;
-          skippedReasons.push(
-            `${order.user.name}: помилка відправки (${response.status})`
+      try {
+        for (const chunk of chunks) {
+          const response = await fetch(
+            `https://api.telegram.org/bot${botToken}/sendMessage`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: group.chatId,
+                text: chunk,
+                parse_mode: "HTML",
+              }),
+            },
           );
+          if (!response.ok) {
+            delivered = false;
+            failureReason = `помилка відправки (${response.status})`;
+            break;
+          }
         }
       } catch {
-        skipped++;
-        skippedReasons.push(`${order.user.name}: помилка мережі`);
+        delivered = false;
+        failureReason = "помилка мережі";
+      }
+
+      if (delivered) {
+        sent += group.items.length;
+        messagesSent++;
+      } else {
+        skipped += group.items.length;
+        skippedReasons.push(`${group.clientName}: ${failureReason}`);
       }
     }
 
     return {
       ok: true,
       sent,
+      messagesSent,
       skipped,
       skippedReasons,
       total: orders.length,
@@ -1251,7 +1284,13 @@ export async function syncDeliveryTimesFromSheetAction(
         const reasons = notifyRes.skippedReasons?.length
           ? ` Пропущено: ${notifyRes.skippedReasons.join("; ")}`
           : "";
-        message += ` Надіслано в Telegram: ${notifyRes.sent}, пропущено: ${notifyRes.skipped}.${reasons}`;
+        const groupedSuffix =
+          typeof notifyRes.messagesSent === "number" &&
+          notifyRes.messagesSent > 0 &&
+          notifyRes.messagesSent < (notifyRes.sent ?? 0)
+            ? ` (у ${notifyRes.messagesSent === 1 ? "1 повідомленні" : `${notifyRes.messagesSent} повідомленнях`})`
+            : "";
+        message += ` Надіслано в Telegram: ${notifyRes.sent}${groupedSuffix}, пропущено: ${notifyRes.skipped}.${reasons}`;
       } else {
         message += ` ⚠️ Розсилка не вдалася: ${notifyRes.message}`;
       }

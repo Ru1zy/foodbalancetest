@@ -173,9 +173,15 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
         const reasons = result.skippedReasons?.length
           ? ` Причини: ${result.skippedReasons.join("; ")}`
           : "";
+        const groupedSuffix =
+          typeof result.messagesSent === "number" &&
+          result.messagesSent > 0 &&
+          result.messagesSent < (result.sent ?? 0)
+            ? ` (у ${result.messagesSent === 1 ? "1 повідомленні" : `${result.messagesSent} повідомленнях`})`
+            : "";
         setNotifyMessage({
           type: "success",
-          text: `✓ Надіслано ${result.sent} сповіщень. Пропущено: ${result.skipped}.${reasons}`,
+          text: `✓ Надіслано ${result.sent} сповіщень${groupedSuffix}. Пропущено: ${result.skipped}.${reasons}`,
         });
       } else {
         setNotifyMessage({

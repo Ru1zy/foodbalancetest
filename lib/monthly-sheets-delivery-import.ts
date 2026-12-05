@@ -22,7 +22,9 @@ export type ParsedDeliveryScheduleResult = {
 };
 
 const TIME_INTERVAL_RE = /\b(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})\b/;
-const SINGLE_TIME_RE = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/;
+const SINGLE_COLON_TIME_RE = /\b([01]?\d|2[0-3]):([0-5]\d)\b/;
+const SINGLE_DOT_TIME_RE = /\b([01]?\d|2[0-3])\.([0-5]\d)\b/;
+const LEADING_DATE_RE = /^\d{1,2}\.\d{1,2}(?:\.\d{2,4})?\s+/;
 
 function normalizeClock(hoursRaw: string, minsRaw: string): string | null {
   const h = parseInt(hoursRaw, 10);
@@ -47,14 +49,26 @@ export function extractDeliveryTimeFromRow(cells: string[]): string | null {
     }
   }
 
+  // Prefer explicit HH:MM timestamps before HH.MM so values like "12.12 17:00"
+  // do not misread the leading DD.MM date as 12:12.
+  for (let i = cells.length - 1; i >= 0; i--) {
+    const raw = String(cells[i] ?? "").trim();
+    if (!raw) continue;
+    const colonMatch = raw.match(SINGLE_COLON_TIME_RE);
+    if (colonMatch) {
+      return normalizeClock(colonMatch[1], colonMatch[2]);
+    }
+  }
+
   for (let i = cells.length - 1; i >= 0; i--) {
     const raw = String(cells[i] ?? "").trim();
     if (!raw) continue;
     // Skip cells that look like dates (e.g. 07.12) or pure phone/ID integers
     if (/^\d{1,2}\.\d{1,2}(\.\d{2,4})?$/.test(raw)) continue;
-    const singleMatch = raw.match(SINGLE_TIME_RE);
-    if (singleMatch) {
-      return normalizeClock(singleMatch[1], singleMatch[2]);
+    const withoutDatePrefix = raw.replace(LEADING_DATE_RE, "");
+    const dotMatch = withoutDatePrefix.match(SINGLE_DOT_TIME_RE);
+    if (dotMatch) {
+      return normalizeClock(dotMatch[1], dotMatch[2]);
     }
   }
 
@@ -102,8 +116,19 @@ export function parseDeliveryScheduleRowsFromSheet(
   }
 
   const matches: ParsedDeliveryTimeMatch[] = [];
+  const matchByOrderId = new Map<string, ParsedDeliveryTimeMatch>();
   const unmatchedRows: number[] = [];
   let rowsWithTime = 0;
+
+  const recordMatch = (match: ParsedDeliveryTimeMatch) => {
+    const existingIdx = matches.findIndex((m) => m.orderId === match.orderId);
+    if (existingIdx >= 0) {
+      matches[existingIdx] = match;
+    } else {
+      matches.push(match);
+    }
+    matchByOrderId.set(match.orderId, match);
+  };
 
   for (const row of rightBlockRows) {
     const deliveryTime = extractDeliveryTimeFromRow(row.cells);
@@ -125,7 +150,7 @@ export function parseDeliveryScheduleRowsFromSheet(
       const nameMatches = Boolean(candFirstWord && rowTextLower.includes(candFirstWord));
 
       if (phoneMatches || nameMatches) {
-        matches.push({
+        recordMatch({
           sheetRowIndex: row.sheetRowNumber,
           orderId: rowCandidate.orderId,
           deliveryTime,
@@ -161,7 +186,7 @@ export function parseDeliveryScheduleRowsFromSheet(
 
     if (matchedOrders && matchedOrders.length > 0) {
       for (const target of matchedOrders) {
-        matches.push({
+        recordMatch({
           sheetRowIndex: row.sheetRowNumber,
           orderId: target.orderId,
           deliveryTime,
@@ -173,5 +198,44 @@ export function parseDeliveryScheduleRowsFromSheet(
     }
   }
 
+  // 4. If a client has multiple same-day orders (shared chatId or phone) and the courier
+  // only copied a subset with one unambiguous time, propagate it to their remaining orders.
+  propagateUniqueTimeToSiblings(byChatId, "chatId", matches, matchByOrderId);
+  propagateUniqueTimeToSiblings(byPhone, "phone", matches, matchByOrderId);
+
   return { matches, unmatchedRows, rowsWithTime };
+}
+
+function propagateUniqueTimeToSiblings(
+  groups: Map<string, SheetMainOrderRef[]>,
+  matchedBy: "chatId" | "phone",
+  matches: ParsedDeliveryTimeMatch[],
+  matchByOrderId: Map<string, ParsedDeliveryTimeMatch>,
+): void {
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+
+    const matchedInGroup: ParsedDeliveryTimeMatch[] = [];
+    for (const order of group) {
+      const existing = matchByOrderId.get(order.orderId);
+      if (existing) matchedInGroup.push(existing);
+    }
+    if (matchedInGroup.length === 0) continue;
+
+    const distinctTimes = new Set(matchedInGroup.map((m) => m.deliveryTime));
+    if (distinctTimes.size !== 1) continue;
+
+    const anchor = matchedInGroup[0];
+    for (const order of group) {
+      if (matchByOrderId.has(order.orderId)) continue;
+      const propagated: ParsedDeliveryTimeMatch = {
+        sheetRowIndex: anchor.sheetRowIndex,
+        orderId: order.orderId,
+        deliveryTime: anchor.deliveryTime,
+        matchedBy,
+      };
+      matches.push(propagated);
+      matchByOrderId.set(order.orderId, propagated);
+    }
+  }
 }

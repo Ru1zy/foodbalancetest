@@ -465,6 +465,9 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                       deliveryTime: "17:00-17:30",
                       deliveryDateLabel: "07.12",
                       deliveryNote: "Очікуйте біля 2 під'їзду",
+                      ordersSummary: formData.deliveryMessageTemplate.includes("{orders}")
+                        ? "📦 <b>Ваші раціони на доставку (07.12) — 2 шт.:</b>\n1. <b>Balance</b> — омлет, суп, паста\n2. <b>Sport</b> — тост, борщ(1.5), каша(1.5)"
+                        : undefined,
                     }),
                   }}
                 />
