@@ -12,7 +12,7 @@ export default async function PendingPaymentsPage(props: {
   const admin = await getAuthenticatedAdminUser();
 
   if (!admin) {
-    redirect("/admin/login");
+    redirect("/");
   }
 
   const searchParams = await props.searchParams;
@@ -135,12 +135,13 @@ export default async function PendingPaymentsPage(props: {
           ? cancelledDays.every((d) => d.cancelReason?.includes("[RESOLVED"))
           : Boolean(order.notes?.includes("[RESOLVED"));
 
-      // Estimate refund amount: proportion of price for fiat cancelled days
+      // Estimate refund amount: divide fiat price only over fiat days (excluding balance-covered days)
+      const fiatTotalDays = Math.max(1, totalDaysCount - (order.balanceDaysUsed || 0));
       const refundAmount =
         order.days.length > 0 && order.price
-          ? cancelledDays.length === order.days.length
+          ? cancelledDays.length === order.days.length || fiatCancelledCount >= fiatTotalDays
             ? order.price
-            : Math.round((order.price / totalDaysCount) * fiatCancelledCount)
+            : Math.round((order.price / fiatTotalDays) * fiatCancelledCount)
           : order.price || 0;
 
       const latestCancelledAt = cancelledDays.reduce<Date | null>((latest, d) => {

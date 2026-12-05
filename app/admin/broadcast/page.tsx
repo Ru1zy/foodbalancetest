@@ -11,7 +11,7 @@ export default async function AdminBroadcastPage() {
   const adminUser = await getAuthenticatedAdminUser();
 
   if (!adminUser) {
-    redirect("/admin/login");
+    redirect("/");
   }
 
   // Fetch recent broadcast history (for recall and edits)

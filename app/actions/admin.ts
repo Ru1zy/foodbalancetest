@@ -8,6 +8,7 @@ import {
   type DeliveryOrderWithUser,
 } from "@/lib/delivery-orders";
 import { isOrderStatus, type OrderStatus } from "@/lib/order-status";
+import { adminCancelWholeOrder } from "@/app/actions/order-cancel";
 import {
   formatMonthlyOrderDayDishes,
   isExtendedPortionPlan,
@@ -18,7 +19,7 @@ import {
   archiveOrdersInSheet,
   syncOrderStatusInSheet,
 } from "@/lib/googleSheets";
-import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
+import { kyivDayRangeUtc, kyivTodayParts, resolveNearestYearForDayMonth } from "@/lib/order-logic";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
 import {
   reconcileOrRebuildMonthlyTabFromDb,
@@ -108,6 +109,14 @@ export async function updateOrderStatus(orderId: string, status: string): Promis
       ok: false,
       message: "Некоректний статус замовлення.",
     };
+  }
+
+  if (nextStatus === "cancelled") {
+    const cancelResult = await adminCancelWholeOrder(nextOrderId);
+    if (!cancelResult.ok) {
+      return { ok: false, message: cancelResult.message };
+    }
+    return { ok: true, status: "cancelled" };
   }
 
   try {
@@ -250,6 +259,13 @@ export async function notifyDeliveryTime(orderId: string, timeWindow: string): P
     }
 
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
+    if (!botToken) {
+      return {
+        ok: false,
+        message: "TELEGRAM_BOT_TOKEN не налаштовано на сервері.",
+      };
+    }
+
     const messageTemplate = await getDeliveryMessageTemplate();
     const message = renderDeliveryNotificationMessage({
       template: messageTemplate,
@@ -258,7 +274,7 @@ export async function notifyDeliveryTime(orderId: string, timeWindow: string): P
       deliveryDateLabel: formatKyivDayMonth(order.deliveryDate),
     });
 
-    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -267,6 +283,15 @@ export async function notifyDeliveryTime(orderId: string, timeWindow: string): P
         parse_mode: "HTML",
       }),
     });
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => "");
+      console.error("notifyDeliveryTime Telegram error:", response.status, errBody);
+      return {
+        ok: false,
+        message: "Telegram відхилив повідомлення (клієнт міг заблокувати бота).",
+      };
+    }
 
     return {
       ok: true,
@@ -750,26 +775,40 @@ export async function archiveOldOrders(): Promise<ArchiveOrdersResult> {
   }
 
   try {
-    // Get today's midnight in Kyiv timezone
-    const todayString = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kiev' });
-    const todayMidnightKyiv = new Date(`${todayString}T00:00:00.000+03:00`);
+    // Start of today's Kyiv calendar day as a real UTC instant (DST-aware)
+    const { year, month, day } = kyivTodayParts();
+    const todayMidnightKyiv = kyivDayRangeUtc(year, month, day).start;
 
-    // Get date 7 days ago
-    const sevenDaysAgo = new Date(todayMidnightKyiv);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    // Cutoff for abandoned-cart cleanup: 7 calendar days earlier
+    const sevenDaysAgo = new Date(todayMidnightKyiv.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-    // Find orders to archive: past delivery date, paid or delivered/processed
+    // Find orders to archive only once ALL of their delivery days are in the past
     const ordersToArchive = await prisma.order.findMany({
       where: {
-        deliveryDate: {
-          lt: todayMidnightKyiv,
-        },
         status: {
-          not: "archived",
+          notIn: ["archived", "cancelled", "Скасовано"],
         },
-        OR: [
-          { isPaid: true },
-          { status: { in: ["delivered", "processed", "Оплачено", "Доставлено"] } },
+        AND: [
+          {
+            OR: [
+              {
+                days: {
+                  some: {},
+                  every: { deliveryDate: { lt: todayMidnightKyiv } },
+                },
+              },
+              {
+                days: { none: {} },
+                deliveryDate: { lt: todayMidnightKyiv },
+              },
+            ],
+          },
+          {
+            OR: [
+              { isPaid: true },
+              { status: { in: ["delivered", "processed", "Оплачено", "Доставлено"] } },
+            ],
+          },
         ],
       },
       select: {
@@ -789,18 +828,65 @@ export async function archiveOldOrders(): Promise<ArchiveOrdersResult> {
       },
     });
 
-    // Find abandoned carts to delete: older than 7 days, not paid, not processed
-    const deletedResult = await prisma.order.deleteMany({
+    // Delete abandoned unpaid carts older than 7 days while preserving cancelled orders & balance days
+    const abandonedOrders = await prisma.order.findMany({
       where: {
-        deliveryDate: {
-          lt: sevenDaysAgo,
-        },
         isPaid: false,
         status: {
-          notIn: ["delivered", "processed", "archived", "Оплачено", "Доставлено"],
+          notIn: [
+            "delivered",
+            "processed",
+            "archived",
+            "cancelled",
+            "Оплачено",
+            "Доставлено",
+            "Скасовано",
+          ],
         },
+        OR: [
+          {
+            days: {
+              some: {},
+              every: { deliveryDate: { lt: sevenDaysAgo } },
+            },
+          },
+          {
+            days: { none: {} },
+            deliveryDate: { lt: sevenDaysAgo },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        userId: true,
+        packageType: true,
+        balanceDaysUsed: true,
       },
     });
+
+    let deletedCount = 0;
+    for (const stale of abandonedOrders) {
+      await prisma.$transaction(async (tx) => {
+        if (stale.balanceDaysUsed > 0) {
+          const bal = await tx.userBalance.findFirst({
+            where: { userId: stale.userId, packageId: stale.packageType },
+          });
+          if (bal) {
+            await tx.userBalance.update({
+              where: { id: bal.id },
+              data: {
+                usedDays: Math.max(0, bal.usedDays - stale.balanceDaysUsed),
+              },
+            });
+          }
+        }
+        const del = await tx.order.deleteMany({
+          where: { id: stale.id, isPaid: false },
+        });
+        deletedCount += del.count;
+      });
+    }
+    const deletedResult = { count: deletedCount };
 
     // Also sync to Google Sheets "Archive" tab
     try {
@@ -925,7 +1011,7 @@ export async function updateOrderDeliveryInfo(
           clientName: order.user.name,
           deliveryTime: data.deliveryTime,
           deliveryNote: data.deliveryNote,
-          deliveryDateLabel: formatKyivDayMonth(order.deliveryDate),
+          deliveryDateLabel: formatKyivDayMonth(targetDeliveryDate ?? order.deliveryDate),
         });
         try {
           const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
@@ -1418,16 +1504,18 @@ export async function notifySingleTodayOrder(
  * Parse date string "DD.MM" and find matching orders by deliveryDate.
  * Returns orders where deliveryDate matches the target date in Kyiv timezone.
  */
-function parseTargetDate(targetDateStr: string): { start: Date; end: Date } | null {
-  const match = targetDateStr.match(/^(\d{1,2})\.(\d{1,2})$/);
+function parseTargetDate(
+  targetDateStr: string,
+): { start: Date; end: Date; year: number; month: number; day: number } | null {
+  const match = targetDateStr.trim().match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/);
   if (!match) return null;
 
   const day = parseInt(match[1], 10);
   const month = parseInt(match[2], 10);
+  const year = match[3] ? parseInt(match[3], 10) : resolveNearestYearForDayMonth(day, month);
 
-  if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+  if (day < 1 || day > 31 || month < 1 || month > 12 || year < 2020 || year > 2100) return null;
 
-  const { year } = kyivTodayParts();
   const calendarDate = new Date(Date.UTC(year, month - 1, day));
   if (
     calendarDate.getUTCFullYear() !== year ||
@@ -1439,7 +1527,7 @@ function parseTargetDate(targetDateStr: string): { start: Date; end: Date } | nu
 
   const { start, end } = kyivDayRangeUtc(year, month, day);
 
-  return { start, end };
+  return { start, end, year, month, day };
 }
 
 function formatKyivDayMonth(date: Date): string {
@@ -1560,9 +1648,7 @@ export async function exportToKitchenSheet(
 
     if (orders.length === 0) return { ok: false, message: `Не знайдено замовлень на ${targetDateStr}.` };
 
-    const [, monthStr] = targetDateStr.split(".");
-    const year = dateRange.start.getUTCFullYear();
-    const monthKey = `${monthStr.padStart(2, "0")}.${year}`;
+    const monthKey = `${String(dateRange.month).padStart(2, "0")}.${dateRange.year}`;
 
     // Prefer dynamic monthly sheet configured in SheetConfig
     const sheetConfig = await prisma.sheetConfig.findUnique({
@@ -1575,7 +1661,7 @@ export async function exportToKitchenSheet(
       }
 
       await prisma.order.updateMany({
-        where: { id: { in: orders.map((o: { id: string }) => o.id) } },
+        where: { id: { in: orders.map((o: { id: string }) => o.id) }, status: "new" },
         data: { status: "Передано в учёт" },
       });
 

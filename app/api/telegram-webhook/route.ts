@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { recordTelegramAuthConfirmation } from "@/lib/telegram-deeplink-auth";
+import {
+  recordTelegramAuthConfirmation,
+  upsertTelegramLoginUser,
+} from "@/lib/telegram-deeplink-auth";
 import prisma from "@/lib/prisma";
-import { buildTelegramPlaceholderPhone } from "@/lib/auth-token";
 import { getPublicAppUrl } from "@/lib/site-config";
 import { getPublicSettings } from "@/app/actions/settings";
 import { buildTelegramAutoReplyPayload } from "@/lib/telegram-auto-reply";
@@ -26,13 +28,21 @@ type TelegramUpdate = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function sendTelegramRequest(method: string, body: Record<string, unknown>) {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!botToken) {
+    console.error(`Telegram ${method} skipped: TELEGRAM_BOT_TOKEN is missing`);
+    return { ok: false };
+  }
   const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return response.json();
+  const data = await response.json().catch(() => ({ ok: false }));
+  if (!response.ok || (data && typeof data === "object" && "ok" in data && data.ok === false)) {
+    console.error(`Telegram ${method} failed:`, response.status, data);
+  }
+  return data;
 }
 
 export async function POST(request: Request) {
@@ -104,15 +114,7 @@ export async function POST(request: Request) {
 
       let returnUrl = baseUrl;
       try {
-        const user = await prisma.user.upsert({
-          where: { chatId },
-          update: { name: userName },
-          create: {
-            chatId,
-            name: userName,
-            phone: buildTelegramPlaceholderPhone(chatId),
-          },
-        });
+        await upsertTelegramLoginUser({ chatId, userName });
         const oneTimeToken = crypto.randomUUID();
         await prisma.authToken.create({
           data: {

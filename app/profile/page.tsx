@@ -5,9 +5,10 @@ import { verifyAuthToken } from "@/lib/auth-token";
 import prisma from "@/lib/prisma";
 import type { Order, Prisma, UserBalance } from "@prisma/client";
 import ProfilePageClient, { type OrderWithResolvedDishes, type ResolvedDay, type UnifiedAction } from "./ProfilePageClient";
-import { parseCutleryCount } from "@/lib/checkout";
+import { parseCutleryCount, kyivCalendarDateKey } from "@/lib/checkout";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { parseIndivDishId } from "@/lib/order-selection";
+import { resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
 import { getAllTariffs } from "@/app/actions/tariff-impl";
 import { getCachedMenus } from "@/lib/cache";
 import { getPublicSettings } from "@/app/actions/settings";
@@ -37,6 +38,7 @@ type OrderItemsPayload = {
 
 async function resolveOrderDishes(order: {
   id: string;
+  packageType: string;
   deliveryDate: Date;
   items: unknown;
   days?: { id: string; deliveryDate: Date; status: string }[];
@@ -84,14 +86,12 @@ async function resolveOrderDishes(order: {
     const day = days[dayIndex];
     const dayDishes: string[] = [];
 
-    // Calculate actual date for this day from its weekday (fallback to the
-    // sequential index only when the menu row / dayOfWeek is unavailable).
+    // Calculate actual date via UTC milliseconds (no server-local timezone shift).
     const dayOfWeek = day?.dayId ? menuById.get(day.dayId)?.dayOfWeek : undefined;
     const dateOffset = typeof dayOfWeek === "number" ? dayOfWeek - minDayOfWeek : dayIndex;
-    const actualDate = new Date(order.deliveryDate);
-    actualDate.setDate(actualDate.getDate() + dateOffset);
+    const actualDate = new Date(order.deliveryDate.getTime() + dateOffset * 24 * 60 * 60 * 1000);
 
-    // Handle individual package items (Indiv package)
+    // Handle individual package items (Indiv or custom mode)
     if (Array.isArray(day?.items) && day.dayId) {
       const menu = menuById.get(day.dayId);
       if (menu) {
@@ -107,16 +107,16 @@ async function resolveOrderDishes(order: {
 
           if (parsed) {
             const categoryLabel = CATEGORY_LABELS[parsed.category] || parsed.category;
-            const categoryDishes = dishes[parsed.category];
+            const resolved = resolveMenuDishEntry(
+              dishes,
+              order.packageType,
+              parsed.category,
+              parsed.index,
+              { preferFull: true },
+            );
 
-            if (Array.isArray(categoryDishes) && categoryDishes[parsed.index]) {
-              const dish = categoryDishes[parsed.index];
-              const dishName =
-                typeof dish === "object" && dish !== null
-                  ? dish.full || dish.short || dish.name
-                  : dish;
-
-              dayDishes.push(`${categoryLabel}: ${String(dishName).trim()} x${quantity}`);
+            if (resolved) {
+              dayDishes.push(`${categoryLabel}: ${resolved.name} x${quantity}`);
             } else {
               dayDishes.push(`${categoryLabel}: Страва не знайдена x${quantity}`);
             }
@@ -127,7 +127,7 @@ async function resolveOrderDishes(order: {
       }
     }
 
-    // Handle standard package selections
+    // Handle standard package selections (supports Sport's extra category & 1.5x portions)
     if (day?.selections && typeof day.selections === "object" && day.dayId) {
       const menu = menuById.get(day.dayId);
 
@@ -139,24 +139,15 @@ async function resolveOrderDishes(order: {
 
         Object.entries(day.selections).forEach(([category, selectionIndex]) => {
           const categoryLabel = CATEGORY_LABELS[category] || category;
-          const categoryDishes = dishes[category];
+          const resolved =
+            typeof selectionIndex === "number"
+              ? resolveMenuDishEntry(dishes, order.packageType, category, selectionIndex, {
+                  preferFull: true,
+                })
+              : null;
 
-          if (
-            Array.isArray(categoryDishes) &&
-            typeof selectionIndex === "number" &&
-            categoryDishes[selectionIndex]
-          ) {
-            const dish = categoryDishes[selectionIndex];
-            const dishName =
-              typeof dish === "object" && dish !== null
-                ? dish.full || dish.short || dish.name
-                : dish;
-
-            if (dishName) {
-              dayDishes.push(`${categoryLabel}: ${String(dishName).trim()}`);
-            } else {
-              dayDishes.push(`${categoryLabel}: Страва не знайдена`);
-            }
+          if (resolved) {
+            dayDishes.push(`${categoryLabel}: ${resolved.name}`);
           } else {
             dayDishes.push(`${categoryLabel}: Страва не знайдена`);
           }
@@ -164,16 +155,14 @@ async function resolveOrderDishes(order: {
       }
     }
 
-    // Match with actual OrderDay from DB
+    const actualKey = kyivCalendarDateKey(actualDate);
+    // Match with actual OrderDay from DB by Kyiv calendar date
     const matchingOrderDay = order.days?.find(
-      (d) =>
-        d.deliveryDate.getUTCFullYear() === actualDate.getUTCFullYear() &&
-        d.deliveryDate.getUTCMonth() === actualDate.getUTCMonth() &&
-        d.deliveryDate.getUTCDate() === actualDate.getUTCDate()
+      (d) => kyivCalendarDateKey(d.deliveryDate) === actualKey,
     );
 
     resolvedDays.push({
-      date: actualDate,
+      date: matchingOrderDay?.deliveryDate ?? actualDate,
       dishes: dayDishes,
       orderDayId: matchingOrderDay?.id,
       status: matchingOrderDay?.status,
@@ -291,6 +280,7 @@ export default async function ProfilePage(
       price: order.price,
       balanceDaysUsed: order.balanceDaysUsed,
       isPaid: order.isPaid,
+      paymentMethod: order.paymentMethod,
       status: order.status,
       resolvedDays: await resolveOrderDishes(order),
     }))

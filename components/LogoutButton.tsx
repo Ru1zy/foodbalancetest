@@ -1,6 +1,7 @@
 "use client";
 
 import { LogOut } from "lucide-react";
+import { useOrderStore } from "@/lib/orderStore";
 
 export default function LogoutButton() {
   const handleLogout = async () => {
@@ -10,6 +11,18 @@ export default function LogoutButton() {
       });
     } catch (error) {
       console.error("Logout failed:", error);
+    } finally {
+      useOrderStore.getState().setCustomerProfile({
+        isAuthenticated: false,
+        userId: "",
+        chatId: "",
+        name: "",
+        phone: "",
+        address: "",
+        notes: "",
+        cutlery: 0,
+        username: "",
+      });
     }
     // Hard redirect to home after logout
     window.location.href = "/";

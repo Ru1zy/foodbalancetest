@@ -45,18 +45,34 @@ export async function GET(request: Request) {
     // Cutoff for abandoned-cart cleanup: 7 calendar days earlier.
     const sevenDaysAgo = new Date(todayMidnightKyiv.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-    // Find orders to archive: past delivery date, paid or delivered/processed
+    // Find orders to archive: all delivery days are before today's Kyiv midnight, paid or delivered/processed.
+    // Never archive a multi-day order right after Day 1 while later OrderDays remain in the future.
     const ordersToArchive = await prisma.order.findMany({
       where: {
-        deliveryDate: {
-          lt: todayMidnightKyiv,
-        },
         status: {
-          not: "archived",
+          notIn: ["archived", "cancelled", "Скасовано"],
         },
-        OR: [
-          { isPaid: true },
-          { status: { in: ["delivered", "processed", "Оплачено", "Доставлено"] } },
+        AND: [
+          {
+            OR: [
+              {
+                days: {
+                  some: {},
+                  every: { deliveryDate: { lt: todayMidnightKyiv } },
+                },
+              },
+              {
+                days: { none: {} },
+                deliveryDate: { lt: todayMidnightKyiv },
+              },
+            ],
+          },
+          {
+            OR: [
+              { isPaid: true },
+              { status: { in: ["delivered", "processed", "Оплачено", "Доставлено"] } },
+            ],
+          },
         ],
       },
       select: {
@@ -76,18 +92,65 @@ export async function GET(request: Request) {
       },
     });
 
-    // Find abandoned carts to delete: older than 7 days, not paid, not processed
-    const deletedResult = await prisma.order.deleteMany({
+    // Find stale unpaid carts older than 7 days (excluding cancelled orders so refund queues stay intact)
+    const abandonedOrders = await prisma.order.findMany({
       where: {
-        deliveryDate: {
-          lt: sevenDaysAgo,
-        },
         isPaid: false,
         status: {
-          notIn: ["delivered", "processed", "archived", "Оплачено", "Доставлено"],
+          notIn: [
+            "delivered",
+            "processed",
+            "archived",
+            "cancelled",
+            "Оплачено",
+            "Доставлено",
+            "Скасовано",
+          ],
         },
+        OR: [
+          {
+            days: {
+              some: {},
+              every: { deliveryDate: { lt: sevenDaysAgo } },
+            },
+          },
+          {
+            days: { none: {} },
+            deliveryDate: { lt: sevenDaysAgo },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        userId: true,
+        packageType: true,
+        balanceDaysUsed: true,
       },
     });
+
+    let deletedCount = 0;
+    for (const stale of abandonedOrders) {
+      await prisma.$transaction(async (tx) => {
+        if (stale.balanceDaysUsed > 0) {
+          const bal = await tx.userBalance.findFirst({
+            where: { userId: stale.userId, packageId: stale.packageType },
+          });
+          if (bal) {
+            await tx.userBalance.update({
+              where: { id: bal.id },
+              data: {
+                usedDays: Math.max(0, bal.usedDays - stale.balanceDaysUsed),
+              },
+            });
+          }
+        }
+        const del = await tx.order.deleteMany({
+          where: { id: stale.id, isPaid: false },
+        });
+        deletedCount += del.count;
+      });
+    }
+    const deletedResult = { count: deletedCount };
 
     // Also sync to Google Sheets "Archive" tab
     try {

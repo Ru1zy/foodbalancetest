@@ -35,6 +35,7 @@ export function hasValidPhoneNumber(phone: string) {
 
 export function formatDisplayDate(date: Date): string {
   return new Intl.DateTimeFormat("uk-UA", {
+    timeZone: "Europe/Kyiv",
     weekday: "long",
     year: "numeric",
     month: "long",
@@ -44,9 +45,13 @@ export function formatDisplayDate(date: Date): string {
 
 /** e.g. "Вівторок (07.04)" for menu-week delivery slots. */
 export function formatScheduleDayLabel(date: Date): string {
-  const weekdayRaw = new Intl.DateTimeFormat("uk-UA", { weekday: "long" }).format(date);
+  const weekdayRaw = new Intl.DateTimeFormat("uk-UA", {
+    timeZone: "Europe/Kyiv",
+    weekday: "long",
+  }).format(date);
   const weekday = weekdayRaw.charAt(0).toUpperCase() + weekdayRaw.slice(1);
   const dayMonth = new Intl.DateTimeFormat("uk-UA", {
+    timeZone: "Europe/Kyiv",
     day: "2-digit",
     month: "2-digit",
   }).format(date);

@@ -4,9 +4,11 @@ const MONOBANK_API_TOKEN = process.env.MONOBANK_API_TOKEN || "";
 
 // The percentage the payment gateway takes (e.g. 1.3% = 0.013).
 // We pass this fee to the customer so the merchant receives the exact net amount.
-export const PLATA_FEE_PERCENT = process.env.PLATA_FEE_PERCENT 
-  ? parseFloat(process.env.PLATA_FEE_PERCENT) 
+const rawFee = process.env.PLATA_FEE_PERCENT
+  ? parseFloat(process.env.PLATA_FEE_PERCENT)
   : 0.013;
+export const PLATA_FEE_PERCENT =
+  Number.isFinite(rawFee) && rawFee >= 0 && rawFee < 0.5 ? rawFee : 0.013;
 
 /**
  * Calculates the gross amount to charge the user so that after the gateway fee,
@@ -80,20 +82,20 @@ interface CachedKey {
 let cachedMonobankKey: CachedKey | null = null;
 const MONOBANK_KEY_TTL_MS = 60 * 60 * 1000; // 1 hour
 
-export async function getMonobankPublicKey(): Promise<string> {
+export async function getMonobankPublicKey(forceRefresh = false): Promise<string> {
   const now = Date.now();
-  if (cachedMonobankKey && now - cachedMonobankKey.fetchedAt < MONOBANK_KEY_TTL_MS) {
+  if (!forceRefresh && cachedMonobankKey && now - cachedMonobankKey.fetchedAt < MONOBANK_KEY_TTL_MS) {
     return cachedMonobankKey.key;
   }
 
   const response = await fetch("https://api.monobank.ua/api/merchant/pubkey", {
     headers: { "X-Token": MONOBANK_API_TOKEN },
-    next: { revalidate: 3600 },
+    ...(forceRefresh ? { cache: "no-store" as const } : { next: { revalidate: 3600 } }),
     signal: AbortSignal.timeout(10000),
   });
 
   if (!response.ok) {
-    if (cachedMonobankKey) {
+    if (cachedMonobankKey && !forceRefresh) {
       console.warn("Failed to refresh Monobank public key, using stale cached key");
       return cachedMonobankKey.key;
     }
@@ -117,8 +119,16 @@ export function _getMonobankKeyCacheForTesting() {
   return cachedMonobankKey;
 }
 
+function verifySignatureWithPem(pubKeyBase64: string, signature: string, rawBody: Buffer | string) {
+  const pemKey = Buffer.from(pubKeyBase64, "base64").toString("utf-8");
+  const verify = crypto.createVerify("SHA256");
+  verify.update(rawBody);
+  return verify.verify(pemKey, signature, "base64");
+}
+
 /**
  * Parses and validates the webhook signature from Monobank.
+ * Retries once with a fresh public key if verification fails (handles key rotation).
  */
 export async function verifyMonobankWebhook(
   signature: string,
@@ -127,15 +137,15 @@ export async function verifyMonobankWebhook(
   if (!signature) return false;
 
   try {
-    const pubKeyBase64 = await getMonobankPublicKey();
-    
-    // The key from Monobank API is a base64 encoded PEM string.
-    const pemKey = Buffer.from(pubKeyBase64, 'base64').toString('utf-8');
+    const pubKeyBase64 = await getMonobankPublicKey(false);
+    if (verifySignatureWithPem(pubKeyBase64, signature, rawBody)) {
+      return true;
+    }
 
-    const verify = crypto.createVerify("SHA256");
-    verify.update(rawBody);
-    
-    return verify.verify(pemKey, signature, "base64");
+    // Key might have rotated while cached: refresh bypassing both memory & Next caches.
+    cachedMonobankKey = null;
+    const freshKeyBase64 = await getMonobankPublicKey(true);
+    return verifySignatureWithPem(freshKeyBase64, signature, rawBody);
   } catch (error) {
     console.error("Monobank webhook verification failed:", error);
     return false;

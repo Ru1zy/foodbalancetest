@@ -167,7 +167,13 @@ async function resolveOrderDays(order: Order): Promise<OrderDay[]> {
   const menus = await prisma.menu.findMany({ where: { id: { in: dayIds } } });
   const menuById = new Map(menus.map((m: Menu) => [m.id, m]));
 
-  const baseYmd = kyivYmd(new Date(order.deliveryDate));
+  // `findDeliveryOrdersForRange` mutates `order.deliveryDate` to that single day's date
+  // while preserving Day-1's anchor in `originalDeliveryDate`. Always anchor multi-day
+  // offsets on `originalDeliveryDate` when present so Wednesday rows never shift to Friday.
+  const anchorDate =
+    (order as Order & { originalDeliveryDate?: Date | null }).originalDeliveryDate ??
+    order.deliveryDate;
+  const baseYmd = kyivYmd(new Date(anchorDate));
   const selectedDaysOfWeek = cartData.days
     .map((day: OrderCartDay) => menuById.get(day.dayId)?.dayOfWeek)
     .filter((dayOfWeek: number | undefined): dayOfWeek is number =>
@@ -440,7 +446,7 @@ export async function syncDailyDishSummary(
 ): Promise<void> {
   const gridResp = await sheets.spreadsheets.get({
     spreadsheetId,
-    ranges: [`'${tabName}'!H${DATA_START_ROW}:H500`],
+    ranges: [`'${tabName}'!H${DATA_START_ROW}:H1000`],
     fields: "sheets.data.rowData.values(formattedValue,effectiveFormat.textFormat.strikethrough)",
   });
 
@@ -720,7 +726,11 @@ export async function syncDailyDishSummary(
  * skipped silently (the Telegram warning + cron alert cover that case). Never
  * throws — failures are logged so they cannot roll back a persisted order.
  */
-export async function syncOrderToMonthlySheets(order: Order, user: User): Promise<void> {
+export async function syncOrderToMonthlySheets(
+  order: Order,
+  user: User,
+  options?: { throwOnError?: boolean },
+): Promise<void> {
   try {
     if (isUnpaidPlataOrder(order)) {
       console.log(`syncOrderToMonthlySheets: skipped unpaid Monobank order ${order.id}.`);
@@ -768,14 +778,19 @@ export async function syncOrderToMonthlySheets(order: Order, user: User): Promis
             day.tabName,
             day.localizedDate,
           );
-          if (sheetId == null) continue;
+          if (sheetId == null) {
+            if (options?.throwOnError) {
+              throw new Error(`Could not ensure day tab ${monthKey}/${day.tabName}`);
+            }
+            continue;
+          }
 
           // Check for idempotency
           const existingResp = await sheets.spreadsheets.values.get({
             spreadsheetId,
             range: `${day.tabName}!L:L`,
           });
-          const existingIds = (existingResp.data.values || []).map(r => r[0]);
+          const existingIds = (existingResp.data.values || []).map((r) => r[0]);
           if (existingIds.includes(order.id)) {
             console.log(`syncOrderToMonthlySheets: order ${order.id} already exists in ${day.tabName}, skipping.`);
             continue;
@@ -801,9 +816,6 @@ export async function syncOrderToMonthlySheets(order: Order, user: User): Promis
             appendResponse.data.updates?.updatedRange,
           );
 
-          // The day tab inherits column widths + wrapping from `_Template`.
-          // Resize only the row that was just written so long dishes/comments
-          // remain readable without expanding columns across the whole screen.
           if (targetRow != null) {
             await sheets.spreadsheets.batchUpdate({
               spreadsheetId,
@@ -834,11 +846,17 @@ export async function syncOrderToMonthlySheets(order: Order, user: User): Promis
             `syncOrderToMonthlySheets: failed for ${monthKey}/${day.tabName} (order ${order.id}):`,
             dayError,
           );
+          if (options?.throwOnError) {
+            throw dayError;
+          }
         }
       }
     }
   } catch (error) {
     console.error("syncOrderToMonthlySheets failed:", error);
+    if (options?.throwOnError) {
+      throw error;
+    }
   }
 }
 
@@ -1309,21 +1327,21 @@ export async function reconcileOrRebuildMonthlyTabFromDb(params: {
     };
   }
 
-  // Build fresh rows for every active DB order on this date
+  // Build fresh rows ONLY for days actually matching `tabName` (never fall back to days[0])
   const rebuiltRows: string[][] = [];
   for (const item of orders) {
     const days = await resolveOrderDays(item.order);
-    const matchingDay = days.find((d) => d.tabName === tabName) || days[0];
+    const matchingDay = days.find((d) => d.tabName === tabName);
     if (!matchingDay) continue;
     rebuiltRows.push(buildRow(item.order, item.user, matchingDay, item.deliveryTime));
   }
 
   await sheets.spreadsheets.values.clear({
     spreadsheetId,
-    range: `'${tabName}'!B${DATA_START_ROW}:N500`,
+    range: `'${tabName}'!B${DATA_START_ROW}:N1000`,
   });
 
-  // Reset leftover row formatting in B5:N500 (clears old strikethrough/red fills)
+  // Reset leftover row formatting in B5:N1000 (clears old strikethrough/red fills)
   await sheets.spreadsheets.batchUpdate({
     spreadsheetId,
     requestBody: {
@@ -1333,7 +1351,7 @@ export async function reconcileOrRebuildMonthlyTabFromDb(params: {
             range: {
               sheetId,
               startRowIndex: DATA_START_ROW - 1,
-              endRowIndex: 500,
+              endRowIndex: 1000,
               startColumnIndex: 1, // B
               endColumnIndex: 14, // N + 1
             },
@@ -1399,7 +1417,8 @@ export async function reconcileOrRebuildMonthlyTabFromDb(params: {
 export async function markOrderCancelledInSheet(
   orderId: string,
   monthKey: string,
-  tabName: string
+  tabName: string,
+  options?: { throwOnError?: boolean },
 ): Promise<void> {
   try {
     const sheets = getSheetsClient();
@@ -1425,58 +1444,59 @@ export async function markOrderCancelledInSheet(
       return;
     }
 
-    // Find the row by OrderId in column L
+    // Find ALL rows matching OrderId in column L (handles legacy duplicates cleanly)
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId,
       range: `${tabName}!L:L`,
     });
 
     const rows = response.data.values || [];
-    let rowIndex = -1;
+    const matchingRowIndices: number[] = [];
     for (let i = 0; i < rows.length; i++) {
       if (rows[i][0] === orderId) {
-        rowIndex = i;
-        break;
+        matchingRowIndices.push(i);
       }
     }
 
-    if (rowIndex === -1) {
+    if (matchingRowIndices.length === 0) {
       console.warn(`markOrderCancelledInSheet: order ${orderId} not found in ${tabName}.`);
       return;
     }
 
-    // Apply red background and strikethrough
     await sheets.spreadsheets.batchUpdate({
       spreadsheetId,
       requestBody: {
-        requests: [
-          {
-            repeatCell: {
-              range: {
-                sheetId,
-                startRowIndex: rowIndex,
-                endRowIndex: rowIndex + 1,
-                startColumnIndex: 1, // Column B (index 1)
-                endColumnIndex: 14, // Column N (index 13 + 1)
-              },
-              cell: {
-                userEnteredFormat: {
-                  backgroundColor: { red: 1.0, green: 0.9, blue: 0.9 }, // Light red
-                  textFormat: { strikethrough: true },
-                },
-              },
-              fields: "userEnteredFormat(backgroundColor,textFormat)",
+        requests: matchingRowIndices.map((rowIndex) => ({
+          repeatCell: {
+            range: {
+              sheetId,
+              startRowIndex: rowIndex,
+              endRowIndex: rowIndex + 1,
+              startColumnIndex: 1, // Column B
+              endColumnIndex: 14, // Column N + 1
             },
+            cell: {
+              userEnteredFormat: {
+                backgroundColor: { red: 1.0, green: 0.9, blue: 0.9 },
+                textFormat: { strikethrough: true },
+              },
+            },
+            fields: "userEnteredFormat(backgroundColor,textFormat)",
           },
-        ],
+        })),
       },
     });
 
     await syncDailyDishSummary(sheets, spreadsheetId, sheetId, tabName);
 
-    console.log(`markOrderCancelledInSheet: marked order ${orderId} in ${tabName} row ${rowIndex + 1}.`);
+    console.log(
+      `markOrderCancelledInSheet: marked order ${orderId} in ${tabName} rows ${matchingRowIndices.map((i) => i + 1).join(", ")}.`,
+    );
   } catch (error) {
     console.error("markOrderCancelledInSheet failed:", error);
+    if (options?.throwOnError) {
+      throw error;
+    }
   }
 }
 

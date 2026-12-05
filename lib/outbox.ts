@@ -67,21 +67,24 @@ export async function processOutboxJob(jobId: string) {
         console.log(`SYNC_CRM_ORDER skipped for unpaid Monobank order ${orderId}`);
       } else {
         // Sync Client Profile
-        await syncClientToSheet({
-          name: order.user.name,
-          phone: order.user.phone,
-          address: order.deliveryAddress || order.user.address || "",
-          chatId: order.user.chatId || "",
-          packageType: order.packageType,
-          cutlery: order.cutlery,
-          notes: order.notes || "",
-        });
+        await syncClientToSheet(
+          {
+            name: order.user.name,
+            phone: order.user.phone,
+            address: order.deliveryAddress || order.user.address || "",
+            chatId: order.user.chatId || "",
+            packageType: order.packageType,
+            cutlery: order.cutlery,
+            notes: order.notes || "",
+          },
+          { throwOnError: true },
+        );
 
         // Append to Orders CRM tab
-        await appendOrderToSheet(order, order.user);
+        await appendOrderToSheet(order, order.user, { throwOnError: true });
 
         // Export to Monthly tabs
-        await syncOrderToMonthlySheets(order, order.user);
+        await syncOrderToMonthlySheets(order, order.user, { throwOnError: true });
       }
     } else if (job.type === "TELEGRAM_NOTIFICATION_SUBSCRIPTION") {
       const payload = job.payload as { purchaseId?: string };
@@ -104,7 +107,7 @@ export async function processOutboxJob(jobId: string) {
         include: { user: true },
       });
 
-      if (purchase && purchase.user.chatId) {
+      if (purchase && (purchase.user.chatId || (purchase.sendEmailReceipt && purchase.receiptEmail))) {
         const { sendSubscriptionApprovedAlert, sendSubscriptionRejectedAlert } = await import('./telegram');
         if (payload.approved) {
            await sendSubscriptionApprovedAlert(purchase, purchase.user);
@@ -142,7 +145,9 @@ export async function processOutboxJob(jobId: string) {
         throw new Error("Missing payload fields for CANCEL_ORDER_IN_SHEETS");
       }
       const { markOrderCancelledInSheet } = await import('./monthlySheets');
-      await markOrderCancelledInSheet(payload.orderId, payload.monthKey, payload.tabName);
+      await markOrderCancelledInSheet(payload.orderId, payload.monthKey, payload.tabName, {
+        throwOnError: true,
+      });
     } else if (job.type === "TELEGRAM_ALERT_CANCELLATION") {
       const payload = job.payload as {
         orderId: string;
@@ -190,15 +195,11 @@ export async function processOutboxJob(jobId: string) {
             console.error("orderHasMissingSheetConfig failed in outbox", configError);
           }
 
-          try {
-            await sendOrderNotification(
-              order as unknown as import("@/lib/telegram").TelegramOrder,
-              order.user as unknown as import("@/lib/telegram").TelegramUser,
-              sheetMissing ? { warningPrefix: "[🔴 ТАБЛИЦА НЕ НАЙДЕНА - ВНЕСТИ ВРУЧНУЮ]" } : {}
-            );
-          } catch (error) {
-            console.error(`sendOrderNotification failed in outbox for order ${order.id}:`, error);
-          }
+          await sendOrderNotification(
+            order as unknown as import("@/lib/telegram").TelegramOrder,
+            order.user as unknown as import("@/lib/telegram").TelegramUser,
+            sheetMissing ? { warningPrefix: "[🔴 ТАБЛИЦА НЕ НАЙДЕНА - ВНЕСТИ ВРУЧНУЮ]" } : {}
+          );
         }
       }
     } else {
@@ -228,6 +229,22 @@ export async function processOutboxJob(jobId: string) {
  */
 export async function processAllOutboxJobs() {
   const maxRetries = 5;
+  const staleProcessingThreshold = new Date(Date.now() - 10 * 60 * 1000);
+
+  // Release any jobs stranded in PROCESSING due to container crash/restart
+  await prisma.outboxJob.updateMany({
+    where: {
+      status: "PROCESSING",
+      updatedAt: { lt: staleProcessingThreshold },
+      retries: { lt: maxRetries },
+    },
+    data: {
+      status: "FAILED",
+      error: "Recovered stale PROCESSING outbox job",
+      retries: { increment: 1 },
+    },
+  });
+
   const minFailedAge = new Date(Date.now() - 15 * 1000); // 15s backoff minimum
   const jobs = await prisma.outboxJob.findMany({
     where: {

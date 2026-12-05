@@ -87,7 +87,14 @@ export const checkoutSchema = z.object({
   comment: z.string(),
   cutlery: z.number().int().min(0).max(10),
   paymentMethod: z.enum(["balance", "card", "cash", "fiat", "plata", "bank_transfer"]),
-  receiptUrl: z.string().optional(),
+  receiptUrl: z
+    .string()
+    .trim()
+    .refine(
+      (val) => !val || /^https?:\/\//i.test(val) || val.startsWith("/"),
+      "Некоректне посилання на квитанцію",
+    )
+    .optional(),
   sendEmailReceipt: z.boolean().optional(),
   receiptEmail: z.string().email("Неправильний формат email").optional().or(z.literal("")),
 });

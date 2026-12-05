@@ -1,7 +1,6 @@
 import { OrderCartData } from "@/app/actions/order-impl";
 import { formatDisplayDate } from "@/lib/checkout";
 import { isIndivPackage } from "@/lib/order-selection";
-import { getOrderDiscount } from "@/lib/order-logic";
 import { CartItem } from "@/lib/orderStore";
 import { SummaryDay } from "./types";
 import { PlusCircle, Trash2, ChevronDown, ChevronUp } from "lucide-react";
@@ -15,6 +14,7 @@ export type AllocatedCartItem = CartItem & {
   fiatDays?: number;
   fiatPrice?: number;
   originalPrice?: number;
+  discountPercent?: number;
 };
 
 type Props = {
@@ -24,6 +24,9 @@ type Props = {
   fiatPrice: number;
   balanceDaysToUse: number;
   draftFiatDays?: number;
+  draftDiscountPercent?: number;
+  draftOriginalPrice?: number;
+  tariffs?: { name: string; basePrice: number }[];
   draftQuantity?: number;
   incrementDraftQuantity?: () => void;
   decrementDraftQuantity?: () => void;
@@ -40,7 +43,11 @@ type Props = {
   paymentMethod: "plata" | "cash" | "bank_transfer";
   draftExtraKcal?: number;
   setDraftExtraKcal?: (extraKcal: number) => void;
-  setCartItemExtraKcal?: (id: string, extraKcal: number) => void;
+  setCartItemExtraKcal?: (
+    id: string,
+    extraKcal: number,
+    tariffs?: { name: string; basePrice: number }[],
+  ) => void;
   handleAddAnotherPackage: () => void;
   handleRemoveDay: (day: SummaryDay) => void;
   removeCartItem: (id: string) => void;
@@ -55,6 +62,9 @@ export function CheckoutSummaryAside({
   fiatPrice,
   balanceDaysToUse,
   draftFiatDays = 0,
+  draftDiscountPercent = 0,
+  draftOriginalPrice = 0,
+  tariffs,
   draftQuantity = 1,
   incrementDraftQuantity,
   decrementDraftQuantity,
@@ -142,9 +152,9 @@ export function CheckoutSummaryAside({
                         `${item.fiatPrice !== undefined ? item.fiatPrice : item.unitPrice * item.quantity} ₴`
                       )}
                     </div>
-                    {(item.fiatDays ?? 0) >= 5 && (item.fiatPrice ?? 0) > 0 && (
+                    {(item.discountPercent ?? 0) > 0 && (item.fiatPrice ?? 0) > 0 && (
                       <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        Знижка -{Math.round(getOrderDiscount(item.packageType, item.fiatDays!) * 100)}% ({item.fiatDays} дн.)
+                        Знижка -{item.discountPercent}% ({item.dayCount} дн.)
                       </span>
                     )}
                   </div>
@@ -153,7 +163,7 @@ export function CheckoutSummaryAside({
                 <CartItemAddons
                   packageType={item.packageType}
                   extraKcal={item.extraKcal || 0}
-                  onChangeExtraKcal={(newKcal) => setCartItemExtraKcal?.(item.id, newKcal)}
+                  onChangeExtraKcal={(newKcal) => setCartItemExtraKcal?.(item.id, newKcal, tariffs)}
                   dayCount={item.dayCount}
                 />
 
@@ -236,9 +246,8 @@ export function CheckoutSummaryAside({
                 <span className="text-base font-bold text-slate-900 dark:text-slate-100">{selectedPackageRaw ?? "Оберіть раціон"}</span>
                 {(() => {
                   const effectiveFiatDays = currentDraftValid ? draftFiatDays : 0;
-                  const discountRate = selectedPackageRaw && effectiveFiatDays >= 5 ? getOrderDiscount(selectedPackageRaw, effectiveFiatDays) : 0;
-                  const discountPercent = Math.round(discountRate * 100);
-                  const originalPrice = discountRate > 0 && fiatPrice > 0 ? Math.round(fiatPrice / (1 - discountRate)) : 0;
+                  const discountPercent = effectiveFiatDays > 0 ? draftDiscountPercent : 0;
+                  const originalPrice = draftOriginalPrice;
 
                   return (
                     <div className="flex flex-col items-end">

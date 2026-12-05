@@ -19,8 +19,10 @@ import { uploadReceiptAction } from "@/app/actions/upload-receipt";
 import {
   dateForMenuDayOfWeek,
   earliestMenuDeliveryDateFromCartDays,
+  getOrderDiscount,
   getOrderTotalUah,
   getPackageLimit,
+  type PackageType,
 } from "@/lib/order-logic";
 import {
   formatDisplayDate,
@@ -69,6 +71,54 @@ const dayNames: Record<number, string> = {
   6: "Субота",
   7: "Неділя",
 };
+
+function allocateOrderCopies(params: {
+  packageType: PackageType;
+  dayCount: number;
+  quantity: number;
+  remainingBalance: number;
+  tariffs?: { name: string; basePrice: number }[];
+  totalDishesCount?: number;
+  extraKcal?: number;
+}) {
+  const { packageType, dayCount, quantity, tariffs, totalDishesCount, extraKcal } = params;
+  let available = Math.max(0, params.remainingBalance);
+  let balanceDaysUsed = 0;
+  let fiatDays = 0;
+  let fiatPrice = 0;
+  let maxDiscountPercent = 0;
+  let undiscountedFiatSum = 0;
+
+  for (let i = 0; i < quantity; i++) {
+    const copyBalance = Math.min(available, dayCount);
+    available -= copyBalance;
+    balanceDaysUsed += copyBalance;
+    const copyFiatDays = dayCount - copyBalance;
+    fiatDays += copyFiatDays;
+    if (copyFiatDays > 0) {
+      const copyPrice = getOrderTotalUah(
+        packageType,
+        copyFiatDays,
+        tariffs,
+        totalDishesCount,
+        extraKcal,
+      );
+      const copyRate = copyFiatDays >= 5 ? getOrderDiscount(packageType, copyFiatDays) : 0;
+      maxDiscountPercent = Math.max(maxDiscountPercent, Math.round(copyRate * 100));
+      undiscountedFiatSum += copyRate > 0 ? Math.round(copyPrice / (1 - copyRate)) : copyPrice;
+      fiatPrice += copyPrice;
+    }
+  }
+
+  return {
+    balanceDaysUsed,
+    fiatDays,
+    fiatPrice,
+    remainingBalance: available,
+    discountPercent: maxDiscountPercent,
+    undiscountedFiatSum,
+  };
+}
 
 export default function CheckoutPageImpl({
   authenticatedUser,
@@ -184,22 +234,45 @@ export default function CheckoutPageImpl({
   }, [customerProfile.isAuthenticated, authenticatedUser, pkg]);
 
   useEffect(() => {
-    if (authenticatedUser && !customerProfile.isAuthenticated) {
+    if (authenticatedUser) {
+      const expectedPhone = authenticatedUser.phone || "";
+      const needsSync =
+        !customerProfile.isAuthenticated ||
+        customerProfile.name !== authenticatedUser.name ||
+        customerProfile.phone !== expectedPhone;
+      if (needsSync) {
+        setCustomerProfile({
+          address: authenticatedUser.address || "",
+          cutlery: authenticatedUser.defaultCutlery || 0,
+          isAuthenticated: true,
+          name: authenticatedUser.name,
+          phone: expectedPhone,
+          userId: "",
+          chatId: "",
+          notes: authenticatedUser.notes || "",
+          username: "",
+        });
+      }
+    } else if (customerProfile.isAuthenticated) {
       setCustomerProfile({
-        address: authenticatedUser.address || "",
-        cutlery: authenticatedUser.defaultCutlery || 0,
-        isAuthenticated: true,
-        name: authenticatedUser.name,
-        phone: authenticatedUser.phone || "",
+        isAuthenticated: false,
         userId: "",
         chatId: "",
-        notes: authenticatedUser.notes || "",
+        name: "",
+        phone: "",
+        address: "",
+        notes: "",
+        cutlery: 0,
         username: "",
       });
-    } else if (!authenticatedUser && customerProfile.isAuthenticated) {
-      setCustomerProfile({ isAuthenticated: false });
     }
-  }, [authenticatedUser, customerProfile.isAuthenticated, setCustomerProfile]);
+  }, [
+    authenticatedUser,
+    customerProfile.isAuthenticated,
+    customerProfile.name,
+    customerProfile.phone,
+    setCustomerProfile,
+  ]);
 
   useEffect(() => {
     if (!isTelegramPlaceholderPhone(customerProfile.phone)) {
@@ -332,50 +405,68 @@ export default function CheckoutPageImpl({
 
     const allocatedItems = cartItems.map((item) => {
       const pkgType = item.packageType;
-      const totalDaysNeeded = item.dayCount * item.quantity;
-      const available = remainingBalances[pkgType] ?? 0;
-      const balanceDaysUsed = Math.min(available, totalDaysNeeded);
-      remainingBalances[pkgType] = Math.max(0, available - balanceDaysUsed);
+      const itemDishesCount = item.cartData.days.reduce(
+        (sum, day) =>
+          sum +
+          (day.items && day.items.length > 0
+            ? day.items.reduce((s, it) => s + it.quantity, 0)
+            : day.selectedCount),
+        0,
+      );
+      const allocation = allocateOrderCopies({
+        packageType: pkgType,
+        dayCount: item.dayCount,
+        quantity: item.quantity,
+        remainingBalance: remainingBalances[pkgType] ?? 0,
+        tariffs,
+        totalDishesCount: itemDishesCount,
+        extraKcal: item.extraKcal,
+      });
+      remainingBalances[pkgType] = allocation.remainingBalance;
 
-      if (balanceDaysUsed > 0) {
-        breakdownMap[pkgType] = (breakdownMap[pkgType] || 0) + balanceDaysUsed;
+      if (allocation.balanceDaysUsed > 0) {
+        breakdownMap[pkgType] = (breakdownMap[pkgType] || 0) + allocation.balanceDaysUsed;
       }
 
-      const fiatDays = totalDaysNeeded - balanceDaysUsed;
-      let fiatPrice = 0;
-      if (fiatDays > 0) {
-        // Discount is computed ONLY on fiatDays, preventing subscription days from triggering volume discount!
-        fiatPrice = getOrderTotalUah(pkgType, fiatDays, tariffs, undefined, item.extraKcal);
-      }
-
-      const originalPrice = getOrderTotalUah(pkgType, totalDaysNeeded, tariffs, undefined, item.extraKcal);
+      const originalPrice =
+        getOrderTotalUah(pkgType, item.dayCount, tariffs, itemDishesCount, item.extraKcal) *
+        item.quantity;
 
       return {
         ...item,
-        balanceDaysUsed,
-        fiatDays,
-        fiatPrice,
+        balanceDaysUsed: allocation.balanceDaysUsed,
+        fiatDays: allocation.fiatDays,
+        fiatPrice: allocation.fiatPrice,
         originalPrice,
+        discountPercent: allocation.discountPercent,
       };
     });
 
     let draftBalanceDaysUsed = 0;
     let draftFiatDays = 0;
     let draftFiatPrice = 0;
+    let draftDiscountPercent = 0;
+    let draftOriginalPrice = 0;
 
     if (pkg && cartData.totalDays > 0) {
-      const totalDaysNeeded = cartData.totalDays * draftQuantity;
-      const available = remainingBalances[pkg] ?? 0;
-      draftBalanceDaysUsed = Math.min(available, totalDaysNeeded);
-      remainingBalances[pkg] = Math.max(0, available - draftBalanceDaysUsed);
+      const draftAllocationRes = allocateOrderCopies({
+        packageType: pkg,
+        dayCount: cartData.totalDays,
+        quantity: draftQuantity,
+        remainingBalance: remainingBalances[pkg] ?? 0,
+        tariffs,
+        totalDishesCount,
+        extraKcal: draftExtraKcal,
+      });
+      remainingBalances[pkg] = draftAllocationRes.remainingBalance;
+      draftBalanceDaysUsed = draftAllocationRes.balanceDaysUsed;
+      draftFiatDays = draftAllocationRes.fiatDays;
+      draftFiatPrice = draftAllocationRes.fiatPrice;
+      draftDiscountPercent = draftAllocationRes.discountPercent;
+      draftOriginalPrice = draftAllocationRes.undiscountedFiatSum;
 
       if (draftBalanceDaysUsed > 0) {
         breakdownMap[pkg] = (breakdownMap[pkg] || 0) + draftBalanceDaysUsed;
-      }
-
-      draftFiatDays = totalDaysNeeded - draftBalanceDaysUsed;
-      if (draftFiatDays > 0) {
-        draftFiatPrice = getOrderTotalUah(pkg, draftFiatDays, tariffs, totalDishesCount, draftExtraKcal);
       }
     }
 
@@ -392,6 +483,8 @@ export default function CheckoutPageImpl({
         balanceDaysUsed: draftBalanceDaysUsed,
         fiatDays: draftFiatDays,
         fiatPrice: draftFiatPrice,
+        discountPercent: draftDiscountPercent,
+        originalPrice: draftOriginalPrice,
       },
       balanceBreakdownList,
       totalBalanceDaysUsedAcrossCart,
@@ -591,8 +684,8 @@ export default function CheckoutPageImpl({
   };
 
   const handleRemoveDay = (day: SummaryDay) => {
+    setSelectedDates(selectedDates.filter((value) => Number(value) !== day.dayOfWeek));
     if (cartData.packageType.includes("Sushka")) {
-      setSelectedDates(selectedDates.filter((value) => Number(value) !== day.dayOfWeek));
       return;
     }
 
@@ -680,7 +773,12 @@ export default function CheckoutPageImpl({
       Object.entries(data).forEach(([key, value]) => {
         formData.append(key, String(value));
       });
-      const effectivePaymentMethod = grandGrossTotal === 0 ? "balance" : paymentMethod;
+      const isCoveredPurelyByBalance =
+        grandGrossTotal === 0 &&
+        totalBalanceDaysUsedAcrossCart > 0 &&
+        !hasIndivInCart &&
+        !isIndivCurrent;
+      const effectivePaymentMethod = isCoveredPurelyByBalance ? "balance" : paymentMethod;
       formData.set("paymentMethod", effectivePaymentMethod);
       if (finalReceiptUrl) {
         formData.set("receiptUrl", finalReceiptUrl);
@@ -694,10 +792,25 @@ export default function CheckoutPageImpl({
           undefined,
           orderingMode,
         );
+        const itemDishesCount = item.cartData.days.reduce(
+          (sum, day) =>
+            sum +
+            (day.items && day.items.length > 0
+              ? day.items.reduce((s, it) => s + it.quantity, 0)
+              : day.selectedCount),
+          0,
+        );
+        const freshUnitPrice = getOrderTotalUah(
+          item.packageType,
+          item.dayCount,
+          tariffs,
+          itemDishesCount,
+          item.extraKcal,
+        );
         return {
           cartData: item.cartData,
           deliveryDate: recomputedDate ? recomputedDate.toISOString() : item.deliveryDate,
-          unitPrice: item.unitPrice,
+          unitPrice: freshUnitPrice,
           quantity: item.quantity,
         };
       });
@@ -859,6 +972,9 @@ export default function CheckoutPageImpl({
               fiatPrice={draftAllocation.fiatPrice}
               balanceDaysToUse={draftAllocation.balanceDaysUsed}
               draftFiatDays={draftAllocation.fiatDays}
+              draftDiscountPercent={draftAllocation.discountPercent}
+              draftOriginalPrice={draftAllocation.originalPrice}
+              tariffs={tariffs}
               draftQuantity={draftQuantity}
               incrementDraftQuantity={() => setDraftQuantity((q) => Math.min(50, q + 1))}
               decrementDraftQuantity={() => setDraftQuantity((q) => Math.max(1, q - 1))}

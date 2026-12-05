@@ -57,10 +57,12 @@ export async function sendEmail(to: string, subject: string, html: string) {
 
     const gmail = google.gmail({ version: "v1", auth: oauth2Client });
 
+    const safeRecipient = String(to).replace(/[\r\n]+/g, "").trim();
+
     // Construct the MIME message with RFC 2047 UTF-8 encoded From display name and Subject
     const messageParts = [
       `From: ${encodeMimeHeaderUtf8(EMAIL_SENDER_NAME)} <${user}>`,
-      `To: ${to}`,
+      `To: ${safeRecipient}`,
       `Subject: ${encodeMimeHeaderUtf8(subject)}`,
       "Content-Type: text/html; charset=utf-8",
       "MIME-Version: 1.0",

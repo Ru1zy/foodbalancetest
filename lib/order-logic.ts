@@ -463,3 +463,23 @@ export function isDaySelectable(dayOfWeek: number, orderingMode?: string): boole
 export function getSelectableMenuDayNumbers(orderingMode?: string): number[] {
   return [1, 2, 3, 4, 5, 6, 7].filter((d) => isDaySelectable(d, orderingMode));
 }
+
+/**
+ * Resolves the year for an admin `DD.MM` input across the Dec -> Jan year boundary
+ * (e.g. querying `02.01` in late December resolves to `year + 1`).
+ */
+export function resolveNearestYearForDayMonth(
+  day: number,
+  month: number,
+  reference: Date = new Date(),
+): number {
+  const current = getKyivParts(reference);
+  void day;
+  if (current.month >= 11 && month <= 2) {
+    return current.year + 1;
+  }
+  if (current.month <= 2 && month >= 11) {
+    return current.year - 1;
+  }
+  return current.year;
+}

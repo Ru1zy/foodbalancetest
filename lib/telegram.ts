@@ -382,6 +382,41 @@ export type OrderNotificationOptions = {
   warningPrefix?: string;
 };
 
+function sanitizeTelegramHref(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return null;
+}
+
+/**
+ * Splits long Telegram HTML alerts on newline boundaries (max 4096 Telegram API limit).
+ */
+export function splitTelegramMessageChunks(text: string, maxLen = 3900): string[] {
+  if (text.length <= maxLen) return [text];
+  const lines = text.split("\n");
+  const chunks: string[] = [];
+  let current = "";
+
+  for (const line of lines) {
+    const candidate = current ? `${current}\n${line}` : line;
+    if (candidate.length <= maxLen) {
+      current = candidate;
+    } else {
+      if (current) chunks.push(current);
+      if (line.length <= maxLen) {
+        current = line;
+      } else {
+        for (let i = 0; i < line.length; i += maxLen) {
+          chunks.push(line.slice(i, i + maxLen));
+        }
+        current = "";
+      }
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
 export async function sendOrderNotification(
   order: TelegramOrder,
   user: TelegramUser,
@@ -390,20 +425,21 @@ export async function sendOrderNotification(
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
 
-  if (!token || !adminChatId) {
-    throw new Error("Telegram environment variables are not configured.");
-  }
-
-  const adminIds = adminChatId.split(",").map((id) => id.trim());
+  const adminIds = (adminChatId || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
   const daysText = await formatDays(
     order.items,
     order.packageType as PackageType,
     order.id,
     order.deliveryDate,
   );
+  const safeReceiptHref = order.receiptUrl ? sanitizeTelegramHref(order.receiptUrl) : null;
   const warningBanner = options.warningPrefix
     ? `<b>${escapeHtml(options.warningPrefix)}</b>\n\n`
     : "";
+  const effectiveAddress = order.deliveryAddress || user.address || "Не вказано";
   const message = warningBanner + [
     "🚨 <b>Нове замовлення!</b>",
     `👤 <b>Клієнт:</b> ${escapeHtml(user.name || "Клієнт")} (${escapeHtml(user.phone)})`,
@@ -436,32 +472,44 @@ export async function sendOrderNotification(
               ? 'Переказ (IBAN)'
               : (order.paymentMethod === 'plata' ? 'Plata' : (order.paymentMethod === 'cash' ? 'Готівкою' : order.paymentMethod))
     }`,
-    order.receiptUrl ? `🧾 <b>Квитанція:</b> <a href="${order.receiptUrl}">Переглянути</a>` : null,
-    `📍 <b>Адреса:</b> ${escapeHtml(user.address || "Не вказано")}`,
+    safeReceiptHref ? `🧾 <b>Квитанція:</b> <a href="${escapeHtml(safeReceiptHref)}">Переглянути</a>` : null,
+    `📍 <b>Адреса:</b> ${escapeHtml(effectiveAddress)}`,
     `🍴 <b>Прибори:</b> ${escapeHtml(order.cutlery?.toString() || "Не вказано")}`,
     `💬 <b>Коментар:</b> ${escapeHtml(order.notes || user.notes || "Без коментаря")}`,
     `📅 <b>Дні:</b>\n${daysText}`,
   ].filter(Boolean).join("\n").replace(/&nbsp;/g, ' ');
 
-  const sendPromises = adminIds.map((chatId) =>
-    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        chat_id: chatId,
-        parse_mode: "HTML",
-        text: message,
+  let telegramError: Error | null = null;
+  if (!token || adminIds.length === 0) {
+    telegramError = new Error("Telegram environment variables are not configured.");
+  } else {
+    const chunks = splitTelegramMessageChunks(message);
+    const results = await Promise.all(
+      adminIds.map(async (chatId) => {
+        for (const chunk of chunks) {
+          const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: chatId,
+              parse_mode: "HTML",
+              text: chunk,
+            }),
+          });
+          if (!response.ok) {
+            const errText = await response.text().catch(() => "");
+            console.error(`Telegram sendMessage failed for ${chatId}: ${errText}`);
+            return false;
+          }
+        }
+        return true;
       }),
-    }).then(async (response) => {
-      if (!response.ok) {
-        console.error(`Telegram sendMessage failed for ${chatId}: ${await response.text()}`);
-      }
-    })
-  );
+    );
 
-  await Promise.all(sendPromises);
+    if (results.every((ok) => !ok)) {
+      telegramError = new Error("All Telegram admin delivery attempts failed.");
+    }
+  }
 
   if (order.sendEmailReceipt && order.receiptEmail) {
     try {
@@ -472,7 +520,7 @@ export async function sendOrderNotification(
         packageType: order.packageType,
         price: order.price,
         daysText: daysText,
-        address: user.address,
+        address: effectiveAddress,
         cutlery: order.cutlery,
         notes: order.notes || user.notes,
       });
@@ -480,6 +528,10 @@ export async function sendOrderNotification(
     } catch (emailError) {
       console.error("Failed to send HTML email receipt:", emailError);
     }
+  }
+
+  if (telegramError) {
+    throw telegramError;
   }
 }
 
@@ -577,32 +629,59 @@ export async function sendSubscriptionPendingAlert(
     return;
   }
 
-  const adminIds = adminChatId.split(",").map((id) => id.trim());
-  const method = purchase.paymentMethod === 'bank_transfer' ? '💳 Переказ на рахунок (IBAN)' : '💵 Готівка';
-  const isAutoApproved = purchase.status === 'PAID';
+  const adminIds = adminChatId
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const method =
+    purchase.paymentMethod === "plata" || purchase.paymentMethod === "monobank"
+      ? "💳 Monobank Plata"
+      : purchase.paymentMethod === "bank_transfer"
+        ? "💳 Переказ на рахунок (IBAN)"
+        : "💵 Готівка";
+  const isAutoApproved = purchase.status === "PAID";
 
-  const text = isAutoApproved 
-    ? `💰 <b>Оформлено абонемент (Готівка)</b>\n<i>Автоматично схвалено, дні зараховано.</i>\n\n👤 <b>Клієнт:</b> ${escapeHtml(user.name || "Клієнт")} (${escapeHtml(user.phone || "")})\n📦 <b>Пакет:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💳 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\nСпосіб: ${method}`
+  const text = isAutoApproved
+    ? `💰 <b>Оформлено абонемент (${escapeHtml(method)})</b>\n<i>Автоматично схвалено, дні зараховано.</i>\n\n👤 <b>Клієнт:</b> ${escapeHtml(user.name || "Клієнт")} (${escapeHtml(user.phone || "")})\n📦 <b>Пакет:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💳 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\nСпосіб: ${method}`
     : `💰 <b>Нова заявка на оплату абонемента!</b>\n\n👤 <b>Клієнт:</b> ${escapeHtml(user.name || "Клієнт")} (${escapeHtml(user.phone || "")})\n📦 <b>Пакет:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💳 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\nСпосіб: ${method}`;
 
-  const sendPromises = adminIds.map((chatId) => {
-    const isPdf = purchase.receiptUrl ? purchase.receiptUrl.toLowerCase().includes(".pdf") : false;
-    const endpoint = purchase.receiptUrl
-      ? isPdf
-        ? "sendDocument"
-        : "sendPhoto"
-      : "sendMessage";
-    const body = purchase.receiptUrl
-      ? isPdf
-        ? { chat_id: chatId, document: purchase.receiptUrl, caption: text, parse_mode: "HTML" }
-        : { chat_id: chatId, photo: purchase.receiptUrl, caption: text, parse_mode: "HTML" }
-      : { chat_id: chatId, text, parse_mode: "HTML" };
+  const safeSubReceipt = purchase.receiptUrl ? sanitizeTelegramHref(purchase.receiptUrl) : null;
 
-    return fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }).catch((err) => console.error(`Failed to notify admin ${chatId}`, err));
+  const sendPromises = adminIds.map(async (chatId) => {
+    try {
+      if (safeSubReceipt && text.length <= 1024) {
+        const lower = safeSubReceipt.toLowerCase();
+        const isPdf = lower.includes(".pdf");
+        const isWebp = lower.includes(".webp");
+        const endpoint = isPdf ? "sendDocument" : isWebp ? "sendDocument" : "sendPhoto";
+        const mediaBody =
+          endpoint === "sendDocument"
+            ? { chat_id: chatId, document: safeSubReceipt, caption: text, parse_mode: "HTML" }
+            : { chat_id: chatId, photo: safeSubReceipt, caption: text, parse_mode: "HTML" };
+
+        const mediaResp = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mediaBody),
+        });
+        if (mediaResp.ok) return;
+        console.warn(`sendSubscriptionPendingAlert ${endpoint} failed for ${chatId}, falling back to sendMessage`);
+      }
+
+      const fallbackText = safeSubReceipt
+        ? `${text}\n\n🧾 <b>Квитанція:</b> <a href="${escapeHtml(safeSubReceipt)}">Переглянути</a>`
+        : text;
+      const msgResp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text: fallbackText, parse_mode: "HTML" }),
+      });
+      if (!msgResp.ok) {
+        console.error(`Failed to notify admin ${chatId}: ${await msgResp.text().catch(() => "")}`);
+      }
+    } catch (err) {
+      console.error(`Failed to notify admin ${chatId}`, err);
+    }
   });
 
   await Promise.all(sendPromises);
@@ -635,11 +714,14 @@ export async function sendSubscriptionApprovedAlert(
 
   if (token && user.chatId) {
     try {
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chat_id: user.chatId, text, parse_mode: "HTML" }),
       });
+      if (!resp.ok) {
+        console.error("Failed to send telegram approval alert:", await resp.text().catch(() => ""));
+      }
     } catch (error) {
       console.error("Failed to send telegram approval alert:", error);
     }
@@ -663,11 +745,14 @@ export async function sendSubscriptionRejectedAlert(
 
   if (token && user.chatId) {
     try {
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chat_id: user.chatId, text, parse_mode: "HTML" }),
       });
+      if (!resp.ok) {
+        console.error("Failed to send telegram rejection alert:", await resp.text().catch(() => ""));
+      }
     } catch (error) {
       console.error("Failed to send telegram rejection alert:", error);
     }

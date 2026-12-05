@@ -9,6 +9,7 @@ import {
   dateForMenuDayOfWeek,
   getOrderTotalUah,
   getPackageLimit,
+  isDaySelectable,
   isOrderablePackageType,
   PackageType,
 } from "@/lib/order-logic";
@@ -22,7 +23,7 @@ import { normalizePhone } from "@/lib/phone-utils";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { findRememberedDeliveryTimeForUser } from "@/lib/delivery-orders";
-import { isUnpaidPlataOrder } from "@/lib/monthly-sheets-format";
+import { isUnpaidPlataOrder, resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
 
 export type StandardSelections = Record<string, number>;
 
@@ -252,13 +253,71 @@ function sanitizeCartData(cartData: OrderCartData): OrderCartData {
   };
 }
 
+const MONOBANK_URL_CACHE_TTL_MS = 15 * 60 * 1000;
+const monobankInvoiceUrlCache = new Map<string, { pageUrl: string; expiresAt: number }>();
+
+function cacheMonobankUrl(key: string, pageUrl: string) {
+  const now = Date.now();
+  for (const [k, v] of monobankInvoiceUrlCache.entries()) {
+    if (v.expiresAt <= now) monobankInvoiceUrlCache.delete(k);
+  }
+  monobankInvoiceUrlCache.set(key, { pageUrl, expiresAt: now + MONOBANK_URL_CACHE_TTL_MS });
+}
+
+function resolveSubmittedPaymentFields(params: {
+  packageType: string;
+  requestedMethod: string;
+  fiatPrice: number;
+  balanceDaysToUse: number;
+}): { isPaid: boolean; paymentMethod: string } {
+  if (isIndivPackage(params.packageType)) {
+    return {
+      isPaid: false,
+      paymentMethod: params.requestedMethod === "balance" ? "cash" : (params.requestedMethod || "cash"),
+    };
+  }
+  if (params.balanceDaysToUse > 0 && params.fiatPrice === 0) {
+    return { isPaid: true, paymentMethod: "balance" };
+  }
+  return {
+    isPaid: false,
+    paymentMethod: params.requestedMethod || "cash",
+  };
+}
+
+function validateDayDishesAgainstMenu(
+  day: OrderCartDay,
+  menuDishes: unknown,
+  packageType: string,
+): boolean {
+  if (Array.isArray(day.items) && day.items.length > 0) {
+    return day.items.every((item) => {
+      const sep = (item.dishId || "").lastIndexOf(":");
+      if (sep <= 0 || sep === item.dishId.length - 1) return false;
+      const cat = item.dishId.slice(0, sep);
+      const idx = Number(item.dishId.slice(sep + 1));
+      return resolveMenuDishEntry(menuDishes, packageType, cat, idx) !== null;
+    });
+  }
+  if (day.selections) {
+    return Object.entries(day.selections).every(
+      ([cat, idx]) => resolveMenuDishEntry(menuDishes, packageType, cat, idx) !== null,
+    );
+  }
+  return false;
+}
+
+type ServerDeliveryDaysResult =
+  | { ok: true; days: PreparedOrderDay[] }
+  | { ok: false; message: string };
+
 async function resolveServerDeliveryDays(
   sanitizedCartData: OrderCartData,
   orderingMode?: string,
-): Promise<PreparedOrderDay[] | null> {
+): Promise<ServerDeliveryDaysResult> {
   const uniqueIds = [...new Set(sanitizedCartData.days.map((d) => d.dayId))];
   if (uniqueIds.length === 0 || uniqueIds.length !== sanitizedCartData.days.length) {
-    return null;
+    return { ok: false, message: "Не вдалося визначити дні доставки." };
   }
 
   const rows = await prisma.menu.findMany({
@@ -267,7 +326,7 @@ async function resolveServerDeliveryDays(
   });
 
   if (rows.length !== uniqueIds.length) {
-    return null;
+    return { ok: false, message: "Один із вибраних днів меню більше недоступний. Оновіть сторінку." };
   }
 
   const menuById = new Map(rows.map((row) => [row.id, row]));
@@ -275,7 +334,9 @@ async function resolveServerDeliveryDays(
     ? "Sushka"
     : "Template";
   const reference = new Date();
-  const resolved = sanitizedCartData.days.map((day) => {
+  const resolved: PreparedOrderDay[] = [];
+
+  for (const day of sanitizedCartData.days) {
     const menu = menuById.get(day.dayId);
     if (
       !menu ||
@@ -284,30 +345,38 @@ async function resolveServerDeliveryDays(
       menu.dayOfWeek < 1 ||
       menu.dayOfWeek > 7
     ) {
-      return null;
+      return { ok: false, message: "Некоректний набір меню для обраного тарифу." };
     }
 
-    return {
+    if (!isDaySelectable(menu.dayOfWeek, orderingMode)) {
+      return {
+        ok: false,
+        message: "Один із обраних днів доставки вже закритий (дедлайн минув). Оберіть відкриті дні на головній сторінці.",
+      };
+    }
+
+    if (!validateDayDishesAgainstMenu(day, menu.dishes, sanitizedCartData.packageType)) {
+      return {
+        ok: false,
+        message: "Одна з обраних страв більше недоступна в меню. Оновіть вибір на головній сторінці.",
+      };
+    }
+
+    resolved.push({
       deliveryDate: dateForMenuDayOfWeek(menu.dayOfWeek, reference, orderingMode),
       weekday: menu.dayOfWeek,
       menuId: menu.id,
       items: day,
       menuSnapshot: menu.dishes,
-    } satisfies PreparedOrderDay;
-  });
-
-  if (resolved.some((day) => day === null)) {
-    return null;
+    });
   }
 
-  const deliveryDays = resolved as PreparedOrderDay[];
-  if (new Set(deliveryDays.map((day) => day.weekday)).size !== deliveryDays.length) {
-    return null;
+  if (new Set(resolved.map((day) => day.weekday)).size !== resolved.length) {
+    return { ok: false, message: "Обрано дублюючі дні тижня." };
   }
 
-  return deliveryDays.sort(
-    (left, right) => left.deliveryDate.getTime() - right.deliveryDate.getTime(),
-  );
+  resolved.sort((left, right) => left.deliveryDate.getTime() - right.deliveryDate.getTime());
+  return { ok: true, days: resolved };
 }
 
 function normalizeDeliveryDateInput(value: Date | string): Date | null {
@@ -478,10 +547,18 @@ async function prepareOrderForSubmission(
   }
 
   const submittedDeliveryDate = normalizeDeliveryDateInput(deliveryDate);
-  const deliveryDays = await resolveServerDeliveryDays(sanitizedCartData, orderingMode);
-  const serverDeliveryDate = deliveryDays?.[0]?.deliveryDate ?? null;
+  const deliveryResolution = await resolveServerDeliveryDays(sanitizedCartData, orderingMode);
+  if (!deliveryResolution.ok) {
+    return {
+      ok: false,
+      message: deliveryResolution.message,
+      status: 400,
+    };
+  }
+  const deliveryDays = deliveryResolution.days;
+  const serverDeliveryDate = deliveryDays[0]?.deliveryDate ?? null;
 
-  if (!submittedDeliveryDate || !deliveryDays || !serverDeliveryDate) {
+  if (!submittedDeliveryDate || !serverDeliveryDate) {
     return {
       ok: false,
       message: "Не вдалося визначити дату доставки.",
@@ -537,7 +614,7 @@ async function persistOrderInTransaction(
   let balanceTotalDays = 0;
   let fiatPrice = totalPrice;
 
-  if (userId) {
+  if (userId && !isIndivPackage(sanitizedCartData.packageType)) {
     const userBalance = await tx.userBalance.findUnique({
       where: {
         userId_packageId: {
@@ -651,6 +728,13 @@ async function persistOrderInTransaction(
         [validatedData.comment, extraKcalNote].filter(Boolean).join(" ").trim() || null;
       const rememberedDeliveryTime = await findRememberedDeliveryTimeForUser(userId, tx);
 
+      const resolvedPayment = resolveSubmittedPaymentFields({
+        packageType: sanitizedCartData.packageType,
+        requestedMethod: paymentMethod,
+        fiatPrice,
+        balanceDaysToUse,
+      });
+
       const order = await tx.order.create({
         data: {
           deliveryAddress: validatedData.address || null,
@@ -665,8 +749,8 @@ async function persistOrderInTransaction(
           packageType: sanitizedCartData.packageType,
           price: fiatPrice,
           balanceDaysUsed: balanceDaysToUse,
-          isPaid: fiatPrice === 0 ? true : paymentMethod === "cash" ? false : false,
-          paymentMethod: fiatPrice === 0 ? "balance" : (paymentMethod || "balance"),
+          isPaid: resolvedPayment.isPaid,
+          paymentMethod: resolvedPayment.paymentMethod,
           status: "new",
           userId,
           days: {
@@ -739,6 +823,13 @@ async function persistOrderInTransaction(
     ? await findRememberedDeliveryTimeForUser(user.id, tx)
     : null;
 
+  const guestPayment = resolveSubmittedPaymentFields({
+    packageType: sanitizedCartData.packageType,
+    requestedMethod: paymentMethod,
+    fiatPrice,
+    balanceDaysToUse,
+  });
+
   const order = await tx.order.create({
     data: {
       deliveryAddress: validatedData.address || null,
@@ -753,8 +844,8 @@ async function persistOrderInTransaction(
       packageType: sanitizedCartData.packageType,
       price: fiatPrice,
       balanceDaysUsed: balanceDaysToUse,
-      isPaid: paymentMethod === "cash" ? false : fiatPrice === 0,
-      paymentMethod: paymentMethod || "balance",
+      isPaid: guestPayment.isPaid,
+      paymentMethod: guestPayment.paymentMethod,
       status: "new",
       userId: user.id,
       days: {
@@ -1044,9 +1135,9 @@ export async function submitOrders(
       prepared.push(preparation.prepared);
     }
 
-    // Telegram gate — same check for every order in the batch (same customer).
-    if (prepared.length > 0) {
-      const tg = await assertTelegramIfRequired(userId, prepared[0].paymentMethod);
+    // Telegram gate — check if ANY order in the batch requests balance payment
+    if (prepared.some((p) => p.paymentMethod === "balance" && !isIndivPackage(p.sanitizedCartData.packageType))) {
+      const tg = await assertTelegramIfRequired(userId, "balance");
       if (!tg.ok) return { ok: false, message: tg.message, status: tg.status, createdCount: 0 };
     }
 
@@ -1136,6 +1227,7 @@ export async function submitOrders(
           redirectPath: "/profile",
         });
         pageUrl = invoice.pageUrl;
+        cacheMonobankUrl(idempotencyKey, pageUrl);
       } catch (invoiceErr) {
         console.error("Monobank invoice creation failed after orders persisted:", invoiceErr);
         // Orders are committed. Redirect user to profile where orders are visible.
@@ -1169,11 +1261,24 @@ export async function submitOrders(
           };
         }
 
+        const cached = monobankInvoiceUrlCache.get(idempotencyKey);
+        let replayPageUrl = cached && cached.expiresAt > Date.now() ? cached.pageUrl : undefined;
+        if (!replayPageUrl) {
+          const existingOrders = await prisma.order.findMany({
+            where: { id: { in: existing.orderIds } },
+            select: { paymentMethod: true, isPaid: true, price: true },
+          });
+          if (existingOrders.some((o) => isUnpaidPlataOrder(o))) {
+            replayPageUrl = "/profile?payment_retry=true";
+          }
+        }
+
         return {
           ok: true,
           orderIds: existing.orderIds,
           orderCount: existing.orderIds.length,
           userId: existing.userId ?? "",
+          pageUrl: replayPageUrl,
         };
       }
 
@@ -1194,5 +1299,70 @@ export async function submitOrders(
       status: mapped.status,
       createdCount: 0,
     };
+  }
+}
+
+/**
+ * Generates a fresh Monobank Plata payment URL for a customer's existing unpaid Plata order
+ * from `/profile` (e.g. after `/profile?payment_retry=true` fallback).
+ */
+export async function retryOrderMonobankPayment(
+  orderId: string,
+): Promise<{ ok: true; pageUrl: string } | { ok: false; message: string }> {
+  const userId = await resolveAuthenticatedUserId();
+  if (!userId) {
+    return { ok: false, message: "Будь ласка, увійдіть в акаунт." };
+  }
+
+  const cleanId = (orderId || "").trim();
+  if (!cleanId) {
+    return { ok: false, message: "Не визначено замовлення." };
+  }
+
+  const order = await prisma.order.findUnique({
+    where: { id: cleanId },
+    select: {
+      id: true,
+      userId: true,
+      isPaid: true,
+      status: true,
+      price: true,
+      paymentMethod: true,
+      packageType: true,
+    },
+  });
+
+  if (!order || order.userId !== userId) {
+    return { ok: false, message: "Замовлення не знайдено." };
+  }
+
+  if (order.status === "cancelled" || order.status === "Скасовано") {
+    return { ok: false, message: "Це замовлення вже скасовано." };
+  }
+
+  if (order.isPaid) {
+    return { ok: false, message: "Це замовлення вже оплачено." };
+  }
+
+  if (!order.price || order.price <= 0) {
+    return { ok: false, message: "Сума до сплати ще не визначена." };
+  }
+
+  try {
+    const grossAmount = calculateAmountWithFee(order.price);
+    const isTestMode = process.env.MONOBANK_TEST_MODE === "true";
+    const invoiceAmount = isTestMode ? 100 : Math.round(grossAmount * 100);
+    const invoice = await createMonobankInvoice({
+      amount: invoiceAmount,
+      reference: order.id,
+      destination: isTestMode
+        ? `Оплата замовлення ${order.packageType} [TEST]`
+        : `Оплата замовлення ${order.packageType}`,
+      redirectPath: "/profile",
+    });
+    return { ok: true, pageUrl: invoice.pageUrl };
+  } catch (error) {
+    console.error("retryOrderMonobankPayment failed:", error);
+    return { ok: false, message: "Не вдалося створити посилання на оплату. Спробуйте пізніше." };
   }
 }

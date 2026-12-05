@@ -168,7 +168,7 @@ export async function GET(request: Request) {
     const { start: startDate, end: endDate } = kyivDayRangeUtc(exportYear, exportMonth, exportDay);
 
     const orders = await findDeliveryOrdersForRange(startDate, endDate, {
-      paidOnly: true,
+      excludedOrderStatuses: ["cancelled", "archived"],
     });
 
     // Parse all orders
@@ -180,11 +180,7 @@ export async function GET(request: Request) {
         );
         const dishesString = parsedItems.join("+");
 
-        // Get cutlery info
-        let cutlery = order.cutlery || "";
-        if (cutlery === "Без приборів" || cutlery === "—") {
-          cutlery = "";
-        }
+        const cutlery = order.cutlery > 0 ? `${order.cutlery} шт` : "";
 
         // Get notes
         let notes = order.notes || "";

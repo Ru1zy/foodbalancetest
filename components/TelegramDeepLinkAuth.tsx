@@ -99,15 +99,17 @@ export default function TelegramDeepLinkAuth({
             }
           }
 
+          const currentProfile = useOrderStore.getState().customerProfile;
+          const incomingPhone = sanitizeTelegramPhone(data.user.phone);
           setCustomerProfile({
-            address: data.user.address || "",
+            address: currentProfile.address || data.user.address || "",
             chatId: data.user.chatId || "",
-            name: data.user.name || "",
-            phone: sanitizeTelegramPhone(data.user.phone),
+            name: data.user.name || currentProfile.name || "",
+            phone: incomingPhone || currentProfile.phone || "",
             userId: data.user.userId || "",
             isAuthenticated: true,
-            cutlery: 0,
-            notes: "",
+            cutlery: currentProfile.cutlery || data.user.defaultCutlery || 0,
+            notes: currentProfile.notes || data.user.notes || "",
             username: "",
           });
 

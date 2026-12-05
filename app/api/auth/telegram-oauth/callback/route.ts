@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import prisma from "@/lib/prisma";
 import {
   AUTH_TOKEN_MAX_AGE,
-  buildTelegramPlaceholderPhone,
   createAuthToken,
 } from "@/lib/auth-token";
+import { upsertTelegramLoginUser } from "@/lib/telegram-deeplink-auth";
 
 export const runtime = "nodejs";
 
@@ -90,14 +89,9 @@ export async function GET(request: Request) {
       .trim() || oauthData.username || "Telegram User";
 
   try {
-    const user = await prisma.user.upsert({
-      where: { chatId },
-      update: { name: nextName },
-      create: {
-        chatId,
-        name: nextName,
-        phone: buildTelegramPlaceholderPhone(chatId),
-      },
+    const user = await upsertTelegramLoginUser({
+      chatId,
+      userName: nextName,
     });
 
     const token = await createAuthToken(user.id);

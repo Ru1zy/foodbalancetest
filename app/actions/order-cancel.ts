@@ -65,15 +65,21 @@ async function performCancellation(orderDayId: string, isAdmin: boolean, userId?
       throw new Error("Час для скасування цього дня вже минув");
     }
 
-    // Mark OrderDay as cancelled
-    await tx.orderDay.update({
-      where: { id: orderDayId },
-      data: { 
+    // Serialize concurrent day cancellations on the same order so usedDays/refund cap stay exact
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order_cancel:' || ${orderDay.orderId}))`;
+
+    // Conditional update prevents double-refund if two requests cancel the same day concurrently
+    const updatedDay = await tx.orderDay.updateMany({
+      where: { id: orderDayId, status: { not: "cancelled" } },
+      data: {
         status: "cancelled",
         cancelledAt: new Date(),
-        cancelReason: isAdmin ? "Cancelled by Admin" : "Cancelled by User" 
+        cancelReason: isAdmin ? "Cancelled by Admin" : "Cancelled by User",
       },
     });
+    if (updatedDay.count !== 1) {
+      throw new Error("Already cancelled");
+    }
 
     const order = orderDay.order;
 
@@ -175,7 +181,12 @@ export async function adminCancelWholeOrder(
         throw new Error("ORDER_NOT_FOUND");
       }
 
-      if (order.status === "cancelled") {
+      const claimedOrder = await tx.order.updateMany({
+        where: { id: trimmedId, status: { not: "cancelled" } },
+        data: { status: "cancelled" },
+      });
+
+      if (claimedOrder.count !== 1) {
         return;
       }
 
@@ -208,7 +219,7 @@ export async function adminCancelWholeOrder(
           const [year, month, day] = kyivFormatted.split("-");
           dayTargets.push({ monthKey: `${month}.${year}`, tabName: `${day}.${month}` });
         }
-      } else if (order.balanceDaysUsed > 0) {
+      } else {
         daysToRefund = order.balanceDaysUsed;
         const kyivFormatted = new Intl.DateTimeFormat("en-CA", {
           timeZone: "Europe/Kyiv",
@@ -235,20 +246,19 @@ export async function adminCancelWholeOrder(
           });
         }
       }
-
-      await tx.order.update({
-        where: { id: trimmedId },
-        data: { status: "cancelled" },
-      });
     });
 
-    // Update CRM & monthly spreadsheets in background
-    syncOrderStatusInSheet(trimmedId, "Скасовано").catch((err) =>
-      console.error("syncOrderStatusInSheet failed in adminCancelWholeOrder:", err),
-    );
-    Promise.allSettled(
-      dayTargets.map((t) => markOrderCancelledInSheet(trimmedId, t.monthKey, t.tabName)),
-    ).catch((err) => console.error("markOrderCancelledInSheet batch error:", err));
+    // Update CRM & monthly spreadsheets via outbox/background safely
+    await Promise.allSettled([
+      syncOrderStatusInSheet(trimmedId, "Скасовано").catch((err) =>
+        console.error("syncOrderStatusInSheet failed in adminCancelWholeOrder:", err),
+      ),
+      ...dayTargets.map((t) =>
+        markOrderCancelledInSheet(trimmedId, t.monthKey, t.tabName).catch((err) =>
+          console.error("markOrderCancelledInSheet failed in adminCancelWholeOrder:", err),
+        ),
+      ),
+    ]);
 
     revalidatePath("/admin/orders");
     revalidatePath("/admin/today");

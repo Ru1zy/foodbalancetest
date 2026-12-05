@@ -1,5 +1,6 @@
 export const ORDER_STATUS_OPTIONS = [
   { label: "Нове", value: "new" },
+  { label: "📊 В обліку", value: "Передано в учёт" },
   { label: "Оплачено", value: "paid" },
   { label: "Готується", value: "cooking" },
   { label: "Доставлено", value: "delivered" },

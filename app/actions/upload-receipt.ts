@@ -10,20 +10,24 @@ const MAX_RECEIPT_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf"];
 
 export async function uploadReceiptAction(formData: FormData) {
-  // Rate limit uploads per user/IP
   const headerList = await headers();
   const cookieStore = await cookies();
   const authToken = cookieStore.get("auth_token")?.value;
-  const userId = authToken ? await verifyAuthToken(authToken) : null;
-  
-  if (!userId) {
-    return {
-      ok: false,
-      error: "Будь ласка, увійдіть в акаунт для завантаження квитанції.",
-    };
+  let userId: string | null = null;
+  if (authToken) {
+    try {
+      userId = await verifyAuthToken(authToken);
+    } catch {
+      userId = null;
+    }
   }
 
-  const rateLimitKey = `user:${userId}`;
+  // Allow guest IBAN checkouts to upload receipts too, rate-limited by client IP
+  const clientIp =
+    headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    headerList.get("x-real-ip")?.trim() ||
+    "unknown";
+  const rateLimitKey = userId ? `user:${userId}` : `ip:${clientIp}`;
 
   if (!receiptUploadLimiter.check(rateLimitKey)) {
     return {

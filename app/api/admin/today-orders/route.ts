@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { findDeliveryOrdersForRange } from "@/lib/delivery-orders";
-import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
+import { kyivDayRangeUtc, resolveNearestYearForDayMonth } from "@/lib/order-logic";
 
 export async function GET(request: NextRequest) {
   try {
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Parse date in DD.MM format
-    const match = dateStr.match(/^(\d{1,2})\.(\d{1,2})$/);
+    const match = dateStr.trim().match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/);
     if (!match) {
       return NextResponse.json(
         { error: "Invalid date format. Use DD.MM" },
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     const month = parseInt(match[2], 10);
 
     // Current year in the Kyiv calendar (the DD.MM input is implicitly "this year").
-    const { year } = kyivTodayParts();
+    const year = match[3] ? parseInt(match[3], 10) : resolveNearestYearForDayMonth(day, month);
 
     // DST-aware Kyiv calendar-day window in real UTC instants — correct on
     // Vercel's UTC runtime and across the +02:00/+03:00 switch.

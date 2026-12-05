@@ -8,6 +8,7 @@ import {
   isNextWeekOpen,
   isDaySelectable,
   getSelectableMenuDayNumbers,
+  resolveNearestYearForDayMonth,
 } from "./order-logic.ts";
 
 test("Sushka totals are derived from the trusted per-day tariff", () => {
@@ -132,5 +133,15 @@ test("subscription overage: discount must only evaluate paid days, not subscript
   // 5 * 610 = 3050 -> 3% discount = 2958.5 -> 2959
   assert.equal(fiveFiatPrice, 2959);
   assert.equal(getOrderDiscount("Slim", 5), 0.03);
+});
+
+test("resolveNearestYearForDayMonth crosses Dec -> Jan year boundary cleanly", () => {
+  const lateDec = new Date("2026-12-28T12:00:00Z");
+  assert.equal(resolveNearestYearForDayMonth(2, 1, lateDec), 2027);
+  assert.equal(resolveNearestYearForDayMonth(30, 12, lateDec), 2026);
+
+  const earlyJan = new Date("2027-01-03T12:00:00Z");
+  assert.equal(resolveNearestYearForDayMonth(30, 12, earlyJan), 2026);
+  assert.equal(resolveNearestYearForDayMonth(10, 1, earlyJan), 2027);
 });
 

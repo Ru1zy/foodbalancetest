@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { exportToKitchenSheet } from "@/app/actions/admin";
+import { resolveNearestYearForDayMonth } from "@/lib/order-logic";
 
 export default function KitchenExport() {
   // Initialize to tomorrow's date in DD.MM format
@@ -36,10 +37,12 @@ export default function KitchenExport() {
   };
 
   const handleExportCSV = () => {
-    // Convert DD.MM to YYYY-MM-DD for CSV export
-    const [day, month] = targetDate.split('.');
-    const year = new Date().getFullYear();
-    const isoDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+    const parts = targetDate.trim().split('.');
+    const dayNum = parseInt(parts[0] || "1", 10);
+    const monthNum = parseInt(parts[1] || "1", 10);
+    const explicitYear = parts[2] ? parseInt(parts[2], 10) : null;
+    const year = explicitYear || resolveNearestYearForDayMonth(dayNum, monthNum);
+    const isoDate = `${year}-${String(monthNum).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
     window.location.href = `/api/admin/export-kitchen?date=${isoDate}&format=csv`;
   };
 

@@ -6,7 +6,9 @@ import { cookies } from "next/headers";
 import { randomUUID } from "crypto";
 import prisma from "@/lib/prisma";
 import { AUTH_TOKEN_MAX_AGE, createAuthToken, verifyAuthToken } from "@/lib/auth-token";
-import { buildTelegramPlaceholderPhone, sanitizeTelegramPhone } from "@/lib/telegram-phone";
+import { upsertTelegramLoginUser } from "@/lib/telegram-deeplink-auth";
+import { parseCutleryCount } from "@/lib/checkout";
+import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { createPublicRedirectUrl } from "@/lib/site-config";
 
 const responseHeaders = {
@@ -54,14 +56,9 @@ export async function GET(request: Request) {
       const cleanToken = String(token).trim();
       const authData = await prisma.authToken.findUnique({ where: { token: cleanToken } });
       if (authData && authData.expiresAt >= new Date()) {
-        const user = await prisma.user.upsert({
-          where: { chatId: authData.chatId },
-          update: { name: authData.userName },
-          create: {
-            chatId: authData.chatId,
-            name: authData.userName,
-            phone: buildTelegramPlaceholderPhone(authData.chatId),
-          },
+        const user = await upsertTelegramLoginUser({
+          chatId: authData.chatId,
+          userName: authData.userName,
         });
         const sessionToken = await createAuthToken(user.id);
         const cookieStore = await cookies();
@@ -106,14 +103,9 @@ export async function POST(request: Request) {
         await prisma.authToken.delete({ where: { token: cleanToken } });
         return NextResponse.json({ status: "expired" }, { headers: responseHeaders });
       }
-      const user = await prisma.user.upsert({
-        where: { chatId: authData.chatId },
-        update: { name: authData.userName },
-        create: {
-          chatId: authData.chatId,
-          name: authData.userName,
-          phone: buildTelegramPlaceholderPhone(authData.chatId),
-        },
+      const user = await upsertTelegramLoginUser({
+        chatId: authData.chatId,
+        userName: authData.userName,
       });
       const sessionToken = await createAuthToken(user.id);
       const cookieStore = await cookies();
@@ -131,6 +123,9 @@ export async function POST(request: Request) {
           chatId: user.chatId,
           name: user.name,
           phone: sanitizeTelegramPhone(user.phone),
+          address: user.address || "",
+          notes: user.notes || "",
+          defaultCutlery: parseCutleryCount(user.defaultCutlery),
           userId: user.id,
         },
       }, { headers: responseHeaders });

@@ -33,21 +33,31 @@ function formatUnderpaymentAlert(params: {
 export async function POST(request: Request) {
   try {
     const signature = request.headers.get("X-Sign");
-    const rawBodyBuffer = await request.arrayBuffer();
-    const rawBody = Buffer.from(rawBodyBuffer);
-    const bodyText = rawBody.toString('utf-8');
-    const body = JSON.parse(bodyText);
-
-    // Basic verification - this can be expanded with ECDSA check
     if (!signature) {
       console.warn("Monobank webhook missing X-Sign header");
       return NextResponse.json({ error: "Missing signature" }, { status: 400 });
     }
 
+    const rawBodyBuffer = await request.arrayBuffer();
+    const rawBody = Buffer.from(rawBodyBuffer);
+    const bodyText = rawBody.toString("utf-8");
+
     const isValid = await verifyMonobankWebhook(signature, rawBody);
     if (!isValid) {
       console.warn("Monobank webhook signature invalid for body:", bodyText);
       return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+    }
+
+    let body: {
+      reference?: string;
+      status?: string;
+      ccy?: number;
+      amount?: number;
+    };
+    try {
+      body = JSON.parse(bodyText);
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     }
 
     const { reference, status, ccy, amount } = body;
@@ -61,49 +71,93 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid currency" }, { status: 400 });
     }
 
-    // Ignore non-final events but return 200 OK so Monobank doesn't retry
-    if (status !== "success" && status !== "failure" && status !== "cancel") {
+    if (status === "reversed") {
+      await sendAdminAlert(
+        [
+          "🔄 <b>Повернення коштів у Monobank Plata</b>",
+          `<b>Reference:</b> <code>${reference}</code>`,
+          typeof amount === "number" ? `<b>Сума:</b> ${(amount / 100).toFixed(2)} ₴` : null,
+          "⚠️ <i>Перевірте статус замовлення або абонемента в адмін-панелі та скоригуйте дні/таблицю вручну.</i>",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      ).catch((err) => console.error("Failed to send Monobank reversed alert:", err));
       return NextResponse.json({ received: true });
     }
 
+    // Ignore non-final events (e.g. "created", "processing", "hold") but return 200 OK
+    if (
+      status !== "success" &&
+      status !== "failure" &&
+      status !== "cancel" &&
+      status !== "expired"
+    ) {
+      return NextResponse.json({ received: true });
+    }
+
+    const isFailureLike = status === "failure" || status === "cancel" || status === "expired";
+    const isTestMode = process.env.MONOBANK_TEST_MODE === "true";
     const ordersToSyncSheets: string[] = [];
     const ordersToSyncMonthly: { orderId: string; outcome: MonthlyPaymentOutcome }[] = [];
+    const deferredAlerts: string[] = [];
 
-    // Process the payment in a transaction for idempotency
+    // Process payment in an atomic DB transaction (no external HTTP inside tx)
     await prisma.$transaction(async (tx) => {
-      // Check if reference is a SubscriptionPurchase
+      // 1. Check if reference is a SubscriptionPurchase
       const purchase = await tx.subscriptionPurchase.findUnique({
         where: { id: reference },
       });
 
       if (purchase) {
-        if (purchase.status === "PAID" || purchase.status === "CANCELLED" || purchase.status === "FAILED") {
-          console.log(`Monobank webhook: Subscription purchase ${reference} is already in final state ${purchase.status}. Idempotent return.`);
+        if (
+          purchase.status === "PAID" ||
+          purchase.status === "CANCELLED" ||
+          purchase.status === "FAILED"
+        ) {
+          console.log(
+            `Monobank webhook: Subscription purchase ${reference} is already in final state ${purchase.status}. Idempotent return.`,
+          );
           return;
         }
 
         if (status === "success") {
-          const expectedPennies = Math.round(calculateAmountWithFee(purchase.finalPrice) * 100);
+          const expectedPennies = isTestMode
+            ? 100
+            : Math.round(calculateAmountWithFee(purchase.finalPrice) * 100);
           if (typeof amount === "number" && amount < expectedPennies) {
             console.error(
-              `Monobank webhook underpayment for purchase ${reference}: expected ${expectedPennies}, got ${amount}`
+              `Monobank webhook underpayment for purchase ${reference}: expected ${expectedPennies}, got ${amount}`,
             );
-            await sendAdminAlert(
+            deferredAlerts.push(
               formatUnderpaymentAlert({
                 type: "Абонемент",
                 reference,
                 expectedPennies,
                 actualPennies: amount,
-              })
+              }),
             );
             return;
           }
 
-          // Mark as PAID
-          await tx.subscriptionPurchase.update({
-            where: { id: reference },
-            data: { status: "PAID" },
+          // Atomic guard so concurrent Monobank callbacks never double-credit days
+          const claimed = await tx.subscriptionPurchase.updateMany({
+            where: {
+              id: reference,
+              status: { notIn: ["PAID", "CANCELLED", "FAILED"] },
+            },
+            data: {
+              status: "PAID",
+              confirmedBy: "Monobank Plata",
+              confirmedAt: new Date(),
+            },
           });
+
+          if (claimed.count !== 1) {
+            console.log(
+              `Monobank webhook: Subscription purchase ${reference} already claimed concurrently.`,
+            );
+            return;
+          }
 
           // Credit balance
           await tx.userBalance.upsert({
@@ -120,16 +174,23 @@ export async function POST(request: Request) {
             },
           });
 
-          // Enqueue telegram notification for admin
           await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION", {
             purchaseId: purchase.id,
           });
+          await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", {
+            purchaseId: purchase.id,
+            approved: true,
+          });
 
-          console.log(`Monobank webhook: Subscription purchase ${reference} marked as paid and days credited.`);
-        } else {
-          // status is failure or cancel
-          await tx.subscriptionPurchase.update({
-            where: { id: reference },
+          console.log(
+            `Monobank webhook: Subscription purchase ${reference} marked as paid and days credited.`,
+          );
+        } else if (isFailureLike) {
+          await tx.subscriptionPurchase.updateMany({
+            where: {
+              id: reference,
+              status: { notIn: ["PAID", "CANCELLED", "FAILED"] },
+            },
             data: { status: status === "cancel" ? "CANCELLED" : "FAILED" },
           });
           console.log(`Monobank webhook: Subscription purchase ${reference} marked as ${status}.`);
@@ -137,68 +198,85 @@ export async function POST(request: Request) {
         return;
       }
 
-      // Check if reference is a CheckoutIdempotency key (for multi-order checkout)
+      // 2. Check if reference is a CheckoutIdempotency key (batch or admin payment link)
       const idempotency = await tx.checkoutIdempotency.findUnique({
         where: { key: reference },
       });
 
       if (idempotency && idempotency.orderIds.length > 0) {
         if (status === "success") {
-          // Check if orders are already paid
           const existingOrders = await tx.order.findMany({
             where: { id: { in: idempotency.orderIds } },
-            select: { id: true, price: true, isPaid: true },
+            select: { id: true, price: true, isPaid: true, status: true, paymentMethod: true },
           });
+
+          const unpaidOrders = existingOrders.filter((o) => !o.isPaid);
+          if (unpaidOrders.length === 0) {
+            console.log(`Monobank webhook: Checkout ${reference} is already paid. Idempotent return.`);
+            return;
+          }
 
           const isAdminInvoice = reference.startsWith("admin_inv_");
           if (!isAdminInvoice) {
             const totalUah = existingOrders.reduce((sum, o) => sum + (o.price || 0), 0);
-            const expectedPennies = Math.round(calculateAmountWithFee(totalUah) * 100);
+            const expectedPennies = isTestMode
+              ? 100
+              : Math.round(calculateAmountWithFee(totalUah) * 100);
             if (typeof amount === "number" && amount < expectedPennies) {
               console.error(
-                `Monobank webhook underpayment for checkout ${reference}: expected ${expectedPennies}, got ${amount}`
+                `Monobank webhook underpayment for checkout ${reference}: expected ${expectedPennies}, got ${amount}`,
               );
-              await sendAdminAlert(
+              deferredAlerts.push(
                 formatUnderpaymentAlert({
                   type: "Замовлення (корзина)",
                   reference,
                   expectedPennies,
                   actualPennies: amount,
-                })
+                }),
               );
               return;
             }
           }
 
-          const allPaid = existingOrders.length > 0 && existingOrders.every((o) => o.isPaid);
-          if (allPaid) {
-            console.log(`Monobank webhook: Checkout ${reference} is already paid. Idempotent return.`);
-            return;
+          const unpaidActiveIds = unpaidOrders
+            .filter((o) => o.status !== "cancelled" && o.status !== "Скасовано")
+            .map((o) => o.id);
+          const unpaidCancelledIds = unpaidOrders
+            .filter((o) => o.status === "cancelled" || o.status === "Скасовано")
+            .map((o) => o.id);
+
+          if (unpaidCancelledIds.length > 0) {
+            await tx.order.updateMany({
+              where: { id: { in: unpaidCancelledIds }, isPaid: false },
+              data: { isPaid: true, paymentMethod: "plata" },
+            });
+            deferredAlerts.push(
+              `⚠️ <b>Оплата Monobank надійшла на скасоване замовлення!</b>\nReference: <code>${reference}</code>\nID: <code>${unpaidCancelledIds.join(", ")}</code>\nПеревірте розділ «Оплати → До повернення».`,
+            );
           }
 
-          await tx.order.updateMany({
-            where: { id: { in: idempotency.orderIds } },
-            data: { isPaid: true, paymentMethod: "plata" },
-          });
+          if (unpaidActiveIds.length > 0) {
+            // Only mark unpaid active orders (never clobber balance-paid siblings in mixed carts)
+            const claimedOrders = await tx.order.updateMany({
+              where: { id: { in: unpaidActiveIds }, isPaid: false },
+              data: { isPaid: true, paymentMethod: "plata" },
+            });
 
-          // Queue order IDs for CRM & Google Sheets export (unpaid Plata orders stay out until paid)
-          for (const paidOrder of existingOrders) {
-            await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: paidOrder.id });
+            if (claimedOrders.count > 0) {
+              for (const paidOrderId of unpaidActiveIds) {
+                await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: paidOrderId });
+                ordersToSyncSheets.push(paidOrderId);
+                ordersToSyncMonthly.push({ orderId: paidOrderId, outcome: "paid" });
+              }
+
+              await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION", {
+                orderIds: unpaidActiveIds,
+              });
+            }
           }
-
-          // Queue order IDs for post-commit Google Sheets status update (if already present)
-          ordersToSyncSheets.push(...existingOrders.map((o) => o.id));
-          ordersToSyncMonthly.push(
-            ...existingOrders.map((o) => ({ orderId: o.id, outcome: "paid" as const })),
-          );
-
-          // Enqueue telegram notification for admin
-          await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION", {
-            orderIds: idempotency.orderIds,
-          });
 
           console.log(`Monobank webhook: Checkout ${reference} marked as paid.`);
-        } else {
+        } else if (isFailureLike) {
           const unpaidOrders = await tx.order.findMany({
             where: { id: { in: idempotency.orderIds }, isPaid: false },
             select: { id: true },
@@ -211,10 +289,10 @@ export async function POST(request: Request) {
         return;
       }
 
-      // Check if reference is directly an Order ID
+      // 3. Check if reference is directly an Order ID (single / profile retry payment)
       const singleOrder = await tx.order.findUnique({
         where: { id: reference },
-        select: { id: true, price: true, isPaid: true },
+        select: { id: true, price: true, isPaid: true, status: true },
       });
 
       if (singleOrder) {
@@ -225,81 +303,98 @@ export async function POST(request: Request) {
           }
 
           if (singleOrder.price != null && singleOrder.price > 0) {
-            const expectedPennies = Math.round(calculateAmountWithFee(singleOrder.price) * 100);
+            const expectedPennies = isTestMode
+              ? 100
+              : Math.round(calculateAmountWithFee(singleOrder.price) * 100);
             if (typeof amount === "number" && amount < expectedPennies) {
               console.error(
-                `Monobank webhook underpayment for single order ${reference}: expected ${expectedPennies}, got ${amount}`
+                `Monobank webhook underpayment for single order ${reference}: expected ${expectedPennies}, got ${amount}`,
               );
-              await sendAdminAlert(
+              deferredAlerts.push(
                 formatUnderpaymentAlert({
                   type: "Окреме замовлення",
                   reference,
                   expectedPennies,
                   actualPennies: amount,
-                })
+                }),
               );
               return;
             }
           }
 
-          await tx.order.update({
-            where: { id: reference },
+          const claimed = await tx.order.updateMany({
+            where: { id: reference, isPaid: false },
             data: { isPaid: true, paymentMethod: "plata" },
           });
 
-          await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: singleOrder.id });
+          if (claimed.count !== 1) {
+            return;
+          }
 
+          if (singleOrder.status === "cancelled" || singleOrder.status === "Скасовано") {
+            deferredAlerts.push(
+              `⚠️ <b>Оплата Monobank надійшла на скасоване замовлення!</b>\nID: <code>${singleOrder.id}</code>\nПеревірте повернення коштів.`,
+            );
+            return;
+          }
+
+          await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: singleOrder.id });
           ordersToSyncSheets.push(singleOrder.id);
           ordersToSyncMonthly.push({ orderId: singleOrder.id, outcome: "paid" });
-
           await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION", {
             orderIds: [singleOrder.id],
           });
 
           console.log(`Monobank webhook: Order ${reference} marked as paid.`);
-        } else if (!singleOrder.isPaid) {
+        } else if (isFailureLike && !singleOrder.isPaid) {
           ordersToSyncMonthly.push({ orderId: singleOrder.id, outcome: "failed" });
           console.log(`Monobank webhook: Order ${reference} payment ${status}.`);
         }
-        return;
       }
     });
 
-    // Execute Google Sheets sync outside the database transaction
-    for (const orderId of ordersToSyncSheets) {
-      syncOrderStatusInSheet(orderId, "Оплачено", true).catch((err) =>
-        console.error("syncOrderStatusInSheet failed in plata callback:", err)
-      );
+    if (deferredAlerts.length > 0) {
+      await Promise.allSettled(deferredAlerts.map((msg) => sendAdminAlert(msg)));
     }
 
-    if (ordersToSyncMonthly.length > 0) {
-      const outcomeByOrderId = new Map(
-        ordersToSyncMonthly.map((item) => [item.orderId, item.outcome]),
-      );
-      prisma.order
-        .findMany({
-          where: { id: { in: Array.from(outcomeByOrderId.keys()) } },
-        })
-        .then((orders) =>
-          Promise.allSettled(
+    // Run outbox (which writes new rows & sends notifications) BEFORE payment column M updates,
+    // avoiding a race where updateOrderPaymentInMonthlySheets runs before SYNC_CRM_ORDER appends the row.
+    (async () => {
+      try {
+        await processAllOutboxJobs();
+      } catch (err) {
+        console.error("processAllOutboxJobs error after Monobank webhook:", err);
+      }
+
+      for (const orderId of ordersToSyncSheets) {
+        await syncOrderStatusInSheet(orderId, "Оплачено", true).catch((err) =>
+          console.error("syncOrderStatusInSheet failed in plata callback:", err),
+        );
+      }
+
+      if (ordersToSyncMonthly.length > 0) {
+        try {
+          const outcomeByOrderId = new Map(
+            ordersToSyncMonthly.map((item) => [item.orderId, item.outcome]),
+          );
+          const orders = await prisma.order.findMany({
+            where: { id: { in: Array.from(outcomeByOrderId.keys()) } },
+          });
+          await Promise.allSettled(
             orders.map((order) =>
               updateOrderPaymentInMonthlySheets(order, outcomeByOrderId.get(order.id)),
             ),
-          ),
-        )
-        .catch((err) =>
-          console.error("updateOrderPaymentInMonthlySheets failed in plata callback:", err),
-        );
-    }
+          );
+        } catch (err) {
+          console.error("updateOrderPaymentInMonthlySheets failed in plata callback:", err);
+        }
+      }
+    })().catch((err) => console.error("Background post-webhook tasks error:", err));
 
-    // Fire outbox processing in background
-    processAllOutboxJobs().catch((err) => {
-      console.error("processAllOutboxJobs error after Monobank webhook:", err);
-    });
-
-    // Clear the cache so the UI updates
     revalidatePath("/admin/orders");
     revalidatePath("/admin/today");
+    revalidatePath("/admin/pending-payments");
+    revalidatePath("/profile");
     revalidatePath("/");
 
     return NextResponse.json({ success: true });

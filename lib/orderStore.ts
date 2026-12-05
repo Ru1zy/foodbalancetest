@@ -75,7 +75,11 @@ export interface OrderStore {
   /** Number of portions/copies for the current draft package in checkout (default 1). */
   draftQuantity: number;
   setDraftQuantity: (updater: number | ((prev: number) => number)) => void;
-  setCartItemExtraKcal: (cartItemId: string, extraKcal: number) => void;
+  setCartItemExtraKcal: (
+    cartItemId: string,
+    extraKcal: number,
+    tariffs?: { name: string; basePrice: number }[],
+  ) => void;
   incrementDish: (dayId: string, dishId: string) => void;
   decrementDish: (dayId: string, dishId: string) => void;
   setCustomerProfile: (profile: Partial<CustomerProfile>) => void;
@@ -139,7 +143,7 @@ export const useOrderStore = create<OrderStore>()(
           const clamped = Math.min(Math.max(1, Number(nextVal) || 1), MAX_CART_ITEM_QUANTITY);
           return { draftQuantity: clamped };
         }),
-      setCartItemExtraKcal: (cartItemId, extraKcal) =>
+      setCartItemExtraKcal: (cartItemId, extraKcal, tariffs) =>
         set((state) => ({
           cartItems: state.cartItems.map((item) => {
             if (item.id !== cartItemId) return item;
@@ -148,11 +152,19 @@ export const useOrderStore = create<OrderStore>()(
               ...item.cartData,
               extraKcal: newExtra,
             };
+            const itemDishesCount = item.cartData.days.reduce(
+              (sum, day) =>
+                sum +
+                (day.items && day.items.length > 0
+                  ? day.items.reduce((s, it) => s + it.quantity, 0)
+                  : day.selectedCount),
+              0,
+            );
             const newUnitPrice = getOrderTotalUah(
               item.packageType,
               item.dayCount,
-              undefined,
-              undefined,
+              tariffs,
+              itemDishesCount,
               newExtra,
             );
             return {

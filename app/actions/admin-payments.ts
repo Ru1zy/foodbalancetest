@@ -17,8 +17,11 @@ export async function confirmPaymentAction(purchaseId: string) {
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.subscriptionPurchase.update({
-        where: { id: purchaseId },
+      const updated = await tx.subscriptionPurchase.updateMany({
+        where: {
+          id: purchaseId,
+          status: "CREDITED_PENDING_CONFIRMATION",
+        },
         data: {
           status: "PAID",
           confirmedBy: adminName,
@@ -26,7 +29,14 @@ export async function confirmPaymentAction(purchaseId: string) {
         },
       });
 
-      await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", { purchaseId, approved: true });
+      if (updated.count !== 1) {
+        throw new Error("INVALID_STATUS");
+      }
+
+      await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", {
+        purchaseId,
+        approved: true,
+      });
     });
 
     revalidatePath("/admin/pending-payments");
@@ -36,6 +46,9 @@ export async function confirmPaymentAction(purchaseId: string) {
 
     return { ok: true };
   } catch (error: unknown) {
+    if (error instanceof Error && error.message === "INVALID_STATUS") {
+      return { ok: false, error: "Статус оплати вже змінився (підтверджено або скасовано)" };
+    }
     console.error("Failed to confirm payment:", error);
     return { ok: false, error: "Помилка при підтвердженні оплати" };
   }
@@ -49,22 +62,24 @@ export async function rejectPaymentAction(purchaseId: string, moneyReceived: boo
   const adminName = admin.name || "Admin";
 
   try {
-    const purchase = await prisma.subscriptionPurchase.findUnique({
-      where: { id: purchaseId }
-    });
-
-    if (!purchase) {
-      return { ok: false, error: "Покупка не знайдена" };
-    }
-
-    if (purchase.status === "PAID") {
-      return { ok: false, error: "Оплата вже підтверджена" };
-    }
-
     await prisma.$transaction(async (tx) => {
-      // 1. Змінюємо статус на CANCELLED
-      await tx.subscriptionPurchase.update({
+      const purchase = await tx.subscriptionPurchase.findUnique({
         where: { id: purchaseId },
+      });
+
+      if (!purchase) {
+        throw new Error("NOT_FOUND");
+      }
+
+      if (purchase.status === "PAID") {
+        throw new Error("ALREADY_PAID");
+      }
+
+      const claimed = await tx.subscriptionPurchase.updateMany({
+        where: {
+          id: purchaseId,
+          status: { in: ["PENDING", "CREDITED_PENDING_CONFIRMATION"] },
+        },
         data: {
           status: "CANCELLED",
           confirmedBy: moneyReceived
@@ -74,29 +89,37 @@ export async function rejectPaymentAction(purchaseId: string, moneyReceived: boo
         },
       });
 
-      // 2. Знімаємо дні з балансу, які були нараховані авансом
-      const balance = await tx.userBalance.findUnique({
-        where: {
-          userId_packageId: {
-            userId: purchase.userId,
-            packageId: purchase.packageId,
-          },
-        },
-      });
-      if (balance) {
-        const newTotal = Math.max(0, balance.totalDays - purchase.days);
-        const newUsed = Math.min(newTotal, balance.usedDays);
-        await tx.userBalance.update({
-          where: { id: balance.id },
-          data: {
-            totalDays: newTotal,
-            usedDays: newUsed,
-          },
-        });
+      if (claimed.count !== 1) {
+        throw new Error("ALREADY_PROCESSED");
       }
 
-      // 3. Notify user
-      await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", { purchaseId, approved: false });
+      // Only deduct days if this purchase actually credited advance balance days
+      if (purchase.status === "CREDITED_PENDING_CONFIRMATION") {
+        const balance = await tx.userBalance.findUnique({
+          where: {
+            userId_packageId: {
+              userId: purchase.userId,
+              packageId: purchase.packageId,
+            },
+          },
+        });
+        if (balance) {
+          const newTotal = Math.max(0, balance.totalDays - purchase.days);
+          const newUsed = Math.min(newTotal, balance.usedDays);
+          await tx.userBalance.update({
+            where: { id: balance.id },
+            data: {
+              totalDays: newTotal,
+              usedDays: newUsed,
+            },
+          });
+        }
+      }
+
+      await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", {
+        purchaseId,
+        approved: false,
+      });
 
       if (moneyReceived) {
         await enqueueOutboxJob(tx, "TELEGRAM_ALERT_SUBSCRIPTION_CANCELLATION", {
@@ -113,6 +136,13 @@ export async function rejectPaymentAction(purchaseId: string, moneyReceived: boo
 
     return { ok: true, moneyReceived };
   } catch (error: unknown) {
+    if (error instanceof Error) {
+      if (error.message === "NOT_FOUND") return { ok: false, error: "Покупка не знайдена" };
+      if (error.message === "ALREADY_PAID") return { ok: false, error: "Оплата вже підтверджена" };
+      if (error.message === "ALREADY_PROCESSED") {
+        return { ok: false, error: "Статус покупки вже змінився" };
+      }
+    }
     console.error("Failed to reject payment:", error);
     return { ok: false, error: "Помилка при скасуванні оплати" };
   }
@@ -280,27 +310,38 @@ export async function resolveRefundWithBalanceAction(orderId: string, daysToCred
   const adminName = admin.name || "Admin";
 
   try {
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-      include: { days: true, user: true },
-    });
+    const order = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order_refund:' || ${orderId}))`;
 
-    if (!order) {
-      return { ok: false, error: "Замовлення не знайдено" };
-    }
+      const freshOrder = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { days: true, user: true },
+      });
 
-    await prisma.$transaction(async (tx) => {
-      // 1. Credit days to userBalance
+      if (!freshOrder) {
+        throw new Error("NOT_FOUND");
+      }
+
+      const cancelledDays = freshOrder.days.filter((d) => d.status === "cancelled");
+      const alreadyResolved =
+        cancelledDays.length > 0
+          ? cancelledDays.every((d) => d.cancelReason?.includes("[RESOLVED"))
+          : Boolean(freshOrder.notes?.includes("[RESOLVED"));
+
+      if (alreadyResolved) {
+        throw new Error("ALREADY_RESOLVED");
+      }
+
       await tx.userBalance.upsert({
         where: {
           userId_packageId: {
-            userId: order.userId,
-            packageId: order.packageType,
+            userId: freshOrder.userId,
+            packageId: freshOrder.packageType,
           },
         },
         create: {
-          userId: order.userId,
-          packageId: order.packageType,
+          userId: freshOrder.userId,
+          packageId: freshOrder.packageType,
           totalDays: daysToCredit,
           usedDays: 0,
         },
@@ -309,10 +350,9 @@ export async function resolveRefundWithBalanceAction(orderId: string, daysToCred
         },
       });
 
-      // 2. Mark cancelled OrderDay records as resolved
       await tx.orderDay.updateMany({
         where: {
-          orderId: order.id,
+          orderId: freshOrder.id,
           status: "cancelled",
         },
         data: {
@@ -320,14 +360,15 @@ export async function resolveRefundWithBalanceAction(orderId: string, daysToCred
         },
       });
 
-      // 3. Mark Order as resolved in notes
-      const currentNotes = order.notes || "";
+      const currentNotes = freshOrder.notes || "";
       await tx.order.update({
-        where: { id: order.id },
+        where: { id: freshOrder.id },
         data: {
           notes: `${currentNotes} [RESOLVED: +${daysToCredit}d credited by ${adminName}]`.trim(),
         },
       });
+
+      return freshOrder;
     });
 
     if (order.user?.chatId) {
@@ -353,6 +394,12 @@ export async function resolveRefundWithBalanceAction(orderId: string, daysToCred
 
     return { ok: true };
   } catch (error: unknown) {
+    if (error instanceof Error) {
+      if (error.message === "NOT_FOUND") return { ok: false, error: "Замовлення не знайдено" };
+      if (error.message === "ALREADY_RESOLVED") {
+        return { ok: false, error: "Компенсація за цим замовленням вже була нарахована" };
+      }
+    }
     console.error("Failed to resolve refund with balance:", error);
     return { ok: false, error: "Помилка при нарахуванні днів на баланс" };
   }
@@ -527,44 +574,51 @@ export async function resolveSubscriptionRefundWithBalanceAction(purchaseId: str
   const adminName = admin.name || "Admin";
 
   try {
-    const purchase = await prisma.subscriptionPurchase.findUnique({
-      where: { id: purchaseId },
-      include: { user: true },
-    });
-
-    if (!purchase) {
-      return { ok: false, error: "Абонемент не знайдено" };
-    }
-
-    await prisma.$transaction(async (tx) => {
-      // 1. Credit days to user balance
-      await tx.userBalance.upsert({
-        where: {
-          userId_packageId: {
-            userId: purchase.userId,
-            packageId: purchase.packageId,
-          },
-        },
-        create: {
-          userId: purchase.userId,
-          packageId: purchase.packageId,
-          totalDays: purchase.days,
-          usedDays: 0,
-        },
-        update: {
-          totalDays: { increment: purchase.days },
-        },
+    const purchase = await prisma.$transaction(async (tx) => {
+      const freshPurchase = await tx.subscriptionPurchase.findUnique({
+        where: { id: purchaseId },
+        include: { user: true },
       });
 
-      // 2. Mark subscription as resolved & paid
-      await tx.subscriptionPurchase.update({
-        where: { id: purchaseId },
+      if (!freshPurchase) {
+        throw new Error("NOT_FOUND");
+      }
+
+      const claimed = await tx.subscriptionPurchase.updateMany({
+        where: {
+          id: purchaseId,
+          status: { not: "PAID" },
+        },
         data: {
           status: "PAID",
-          confirmedBy: `[RESOLVED: BALANCE_CREDITED (+${purchase.days}d) by ${adminName} at ${new Date().toISOString()}]`,
+          confirmedBy: `[RESOLVED: BALANCE_CREDITED (+${freshPurchase.days}d) by ${adminName} at ${new Date().toISOString()}]`,
           confirmedAt: new Date(),
         },
       });
+
+      if (claimed.count !== 1) {
+        throw new Error("ALREADY_RESOLVED");
+      }
+
+      await tx.userBalance.upsert({
+        where: {
+          userId_packageId: {
+            userId: freshPurchase.userId,
+            packageId: freshPurchase.packageId,
+          },
+        },
+        create: {
+          userId: freshPurchase.userId,
+          packageId: freshPurchase.packageId,
+          totalDays: freshPurchase.days,
+          usedDays: 0,
+        },
+        update: {
+          totalDays: { increment: freshPurchase.days },
+        },
+      });
+
+      return freshPurchase;
     });
 
     if (purchase.user?.chatId) {
@@ -589,6 +643,12 @@ export async function resolveSubscriptionRefundWithBalanceAction(purchaseId: str
 
     return { ok: true };
   } catch (error: unknown) {
+    if (error instanceof Error) {
+      if (error.message === "NOT_FOUND") return { ok: false, error: "Абонемент не знайдено" };
+      if (error.message === "ALREADY_RESOLVED") {
+        return { ok: false, error: "Цей абонемент вже активовано/підтверджено" };
+      }
+    }
     console.error("Failed to resolve subscription refund with balance:", error);
     return { ok: false, error: "Помилка при нарахуванні днів на баланс" };
   }
@@ -669,15 +729,23 @@ export async function generateOrderPaymentLinkAction(params: {
 
     const finalOrderIds = unpaidOrders.map((o) => o.id);
 
-    // If only one order and it was Indiv or price 0, update its price to the agreed amount
-    if (
-      finalOrderIds.length === 1 &&
-      (order.price === null || order.price === 0 || order.packageType.toLowerCase().includes("ind"))
-    ) {
+    // Persist the agreed amount cleanly (supports Indiv price assignment & admin discounts)
+    if (finalOrderIds.length === 1) {
       await prisma.order.update({
-        where: { id: order.id },
+        where: { id: finalOrderIds[0] },
         data: { price: Math.round(amountUah) },
       });
+    } else {
+      const zeroPricedOrders = unpaidOrders.filter((o) => !o.price || o.price <= 0);
+      if (zeroPricedOrders.length > 0) {
+        const pricedSum = unpaidOrders.reduce((s, o) => s + (o.price && o.price > 0 ? o.price : 0), 0);
+        const remaining = Math.max(0, Math.round(amountUah) - pricedSum);
+        const perZeroPrice = remaining > 0 ? Math.max(1, Math.round(remaining / zeroPricedOrders.length)) : 1;
+        await prisma.order.updateMany({
+          where: { id: { in: zeroPricedOrders.map((o) => o.id) } },
+          data: { price: perZeroPrice },
+        });
+      }
     }
 
     // Create a CheckoutIdempotency record to track all orders linked to this payment link

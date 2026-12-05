@@ -3,6 +3,8 @@
 import { verifyAuthToken } from "@/lib/auth-token";
 import prisma from "@/lib/prisma";
 import { calculateSubscriptionPrice } from "@/lib/subscription-logic";
+import { isOrderablePackageType } from "@/lib/order-logic";
+import { isIndivPackage } from "@/lib/order-selection";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
@@ -24,7 +26,12 @@ export async function createSubscriptionPurchaseAction(
     return { ok: false, error: "Unauthorized" };
   }
 
-  const userId = await verifyAuthToken(token);
+  let userId: string | null = null;
+  try {
+    userId = await verifyAuthToken(token);
+  } catch {
+    userId = null;
+  }
   if (!userId) {
     return { ok: false, error: "Invalid token" };
   }
@@ -34,41 +41,25 @@ export async function createSubscriptionPurchaseAction(
     where: { name: packageId }
   });
 
-  if (!tariff) {
-    return { ok: false, error: "Тариф не знайдено" };
+  const pkgLower = packageId.trim().toLowerCase();
+  const isIndivPkg = isIndivPackage(packageId);
+
+  if (!tariff || tariff.basePrice <= 0 || !isOrderablePackageType(packageId) || isIndivPkg) {
+    return { ok: false, error: "Для цього тарифу абонемент недоступний" };
   }
   
   const basePrice = tariff.basePrice;
 
-  // Validate the days
-  if (days < 2) {
+  // Validate integer days
+  if (!Number.isInteger(days) || days < 2) {
     return { ok: false, error: "Мінімальна кількість днів: 2" };
   }
   if (days > 30) {
     return { ok: false, error: "Максимальна кількість днів: 30" };
   }
 
-  // Trial restriction: max once per user, and ONLY for new clients
-  if (days === 2) {
-    const existingOrder = await prisma.order.findFirst({
-      where: {
-        userId,
-        status: { not: "CANCELLED" },
-      },
-    });
-    const existingSubscription = await prisma.subscriptionPurchase.findFirst({
-      where: {
-        userId,
-        status: { not: "CANCELLED" },
-      },
-    });
-    if (existingOrder || existingSubscription) {
-      return { ok: false, error: "Пробний тариф на 2 дні доступний лише один раз для нових клієнтів." };
-    }
-  }
-
   // Sushka restriction: max 14 days
-  if (packageId.toLowerCase().includes("sushka") && days > 14) {
+  if (pkgLower.includes("sushka") && days > 14) {
     return { ok: false, error: "Для програми Сушка максимальна кількість днів: 14" };
   }
 
@@ -87,6 +78,43 @@ export async function createSubscriptionPurchaseAction(
     let pageUrl: string | undefined;
 
     const purchase = await prisma.$transaction(async (tx) => {
+      // Serialize concurrent clicks / trial checks per customer
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('sub_purchase:' || ${userId}))`;
+
+      const duplicateRecent = await tx.subscriptionPurchase.findFirst({
+        where: {
+          userId,
+          packageId,
+          days,
+          paymentMethod,
+          status: { in: ["PENDING", "CREDITED_PENDING_CONFIRMATION"] },
+          createdAt: { gte: new Date(Date.now() - 10_000) },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (duplicateRecent) {
+        throw new Error("DUPLICATE_SUBMISSION");
+      }
+
+      // Trial restriction: max once per user, and ONLY for new clients
+      if (days === 2) {
+        const existingOrder = await tx.order.findFirst({
+          where: {
+            userId,
+            status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+          },
+        });
+        const existingSubscription = await tx.subscriptionPurchase.findFirst({
+          where: {
+            userId,
+            status: { notIn: ["CANCELLED", "FAILED"] },
+          },
+        });
+        if (existingOrder || existingSubscription) {
+          throw new Error("TRIAL_NOT_ELIGIBLE");
+        }
+      }
+
       const p = await tx.subscriptionPurchase.create({
         data: {
           userId: userId,
@@ -166,50 +194,63 @@ export async function createSubscriptionPurchaseAction(
       }
     };
   } catch (error: unknown) {
+    if (error instanceof Error && error.message === "TRIAL_NOT_ELIGIBLE") {
+      return { ok: false, error: "Пробний тариф на 2 дні доступний лише один раз для нових клієнтів." };
+    }
+    if (error instanceof Error && error.message === "DUPLICATE_SUBMISSION") {
+      return { ok: false, error: "Запит вже обробляється, зачекайте кілька секунд." };
+    }
     console.error("Failed to create subscription purchase:", error);
     const message = error instanceof Error ? error.message : "Internal Server Error";
     return { ok: false, error: message };
   }
 }
 
-
 export async function cancelSubscriptionPurchaseAction(purchaseId: string) {
   const cookieStore = await cookies();
   const token = cookieStore.get("auth_token")?.value;
-  
+
   if (!token) {
     return { ok: false, error: "Unauthorized" };
   }
 
-  const userId = await verifyAuthToken(token);
+  let userId: string | null = null;
+  try {
+    userId = await verifyAuthToken(token);
+  } catch {
+    userId = null;
+  }
   if (!userId) {
     return { ok: false, error: "Invalid token" };
   }
 
   try {
-    const purchase = await prisma.subscriptionPurchase.findUnique({
-      where: { id: purchaseId }
-    });
-
-    if (!purchase || purchase.userId !== userId) {
-      return { ok: false, error: "Покупку не знайдено" };
-    }
-
-    if (purchase.status === "PAID" || purchase.status === "CANCELLED") {
-      return { ok: false, error: "Цю покупку вже не можна скасувати" };
-    }
-
     await prisma.$transaction(async (tx) => {
-      // 1. Оновити статус на CANCELLED
-      await tx.subscriptionPurchase.update({
+      const purchase = await tx.subscriptionPurchase.findUnique({
         where: { id: purchaseId },
-        data: {
-          status: "CANCELLED",
-        },
       });
 
-      // 2. Повернути дні з балансу, якщо вони вже були зараховані
-      // (тільки якщо статус був CREDITED_PENDING_CONFIRMATION)
+      if (!purchase || purchase.userId !== userId) {
+        throw new Error("NOT_FOUND");
+      }
+
+      if (purchase.status === "PAID" || purchase.status === "CANCELLED") {
+        throw new Error("NOT_CANCELLABLE");
+      }
+
+      const updated = await tx.subscriptionPurchase.updateMany({
+        where: {
+          id: purchaseId,
+          userId,
+          status: { in: ["PENDING", "FAILED", "CREDITED_PENDING_CONFIRMATION"] },
+        },
+        data: { status: "CANCELLED" },
+      });
+
+      if (updated.count !== 1) {
+        throw new Error("NOT_CANCELLABLE");
+      }
+
       if (purchase.status === "CREDITED_PENDING_CONFIRMATION") {
         const balance = await tx.userBalance.findUnique({
           where: {
@@ -220,20 +261,20 @@ export async function cancelSubscriptionPurchaseAction(purchaseId: string) {
           },
         });
         if (balance) {
-          const newTotal = Math.max(0, balance.totalDays - purchase.days);
-          const newUsed = Math.min(newTotal, balance.usedDays);
+          const unusedDays = Math.max(0, balance.totalDays - balance.usedDays);
+          if (unusedDays < purchase.days) {
+            throw new Error("DAYS_ALREADY_SPENT");
+          }
           await tx.userBalance.update({
             where: { id: balance.id },
             data: {
-              totalDays: newTotal,
-              usedDays: newUsed,
+              totalDays: Math.max(balance.usedDays, balance.totalDays - purchase.days),
             },
           });
         }
       }
 
-      // 3. If there is potential payment (receipt attached or bank transfer), notify admin about cancellation
-      const hasPotentialPayment = Boolean(purchase.receiptUrl) || purchase.paymentMethod === "bank_transfer" || purchase.status === "PAID";
+      const hasPotentialPayment = Boolean(purchase.receiptUrl) || purchase.paymentMethod === "bank_transfer";
       if (hasPotentialPayment && purchase.finalPrice > 0) {
         await enqueueOutboxJob(tx, "TELEGRAM_ALERT_SUBSCRIPTION_CANCELLATION", {
           purchaseId: purchase.id,
@@ -242,13 +283,25 @@ export async function cancelSubscriptionPurchaseAction(purchaseId: string) {
       }
     });
 
-    processAllOutboxJobs().catch(err => console.error("Async outbox error after cancelSubscriptionPurchase:", err));
+    processAllOutboxJobs().catch((err) =>
+      console.error("Async outbox error after cancelSubscriptionPurchase:", err),
+    );
 
     revalidatePath("/profile");
     revalidatePath("/admin/pending-payments");
 
     return { ok: true };
   } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "NOT_FOUND") return { ok: false, error: "Покупку не знайдено" };
+      if (error.message === "NOT_CANCELLABLE") return { ok: false, error: "Цю покупку вже не можна скасувати" };
+      if (error.message === "DAYS_ALREADY_SPENT") {
+        return {
+          ok: false,
+          error: "Частину днів цього авансового абонемента вже використано у замовленнях. Зверніться до адміністратора.",
+        };
+      }
+    }
     console.error("Failed to cancel subscription purchase:", error);
     return { ok: false, error: "Internal Server Error" };
   }

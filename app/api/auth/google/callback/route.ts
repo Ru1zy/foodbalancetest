@@ -57,13 +57,15 @@ export async function GET(request: Request) {
     });
 
     if (user) {
-      // Update existing user with Google data
+      const hasCustomName =
+        Boolean(user.name?.trim()) && user.name.trim() !== "Google User";
+      // Update existing user without clobbering their saved full name
       user = await prisma.user.update({
         where: { id: user.id },
         data: {
           googleId: googleUser.sub,
           email: googleUser.email,
-          name: googleUser.name || user.name,
+          name: hasCustomName ? user.name : (googleUser.name || user.name),
           avatarUrl: googleUser.picture || user.avatarUrl,
         },
       });

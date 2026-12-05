@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getOrderPaymentBadgeLabel } from "./order-status.ts";
+import { getOrderPaymentBadgeLabel, isOrderStatus } from "./order-status.ts";
 
 test("getOrderPaymentBadgeLabel formats subscription, fiat, and mixed orders", () => {
   assert.equal(
@@ -35,4 +35,5 @@ test("getOrderPaymentBadgeLabel formats subscription, fiat, and mixed orders", (
     getOrderPaymentBadgeLabel({ paymentMethod: "", balanceDaysUsed: 0, price: 0 }),
     "—",
   );
+  assert.equal(isOrderStatus("Передано в учёт"), true);
 });

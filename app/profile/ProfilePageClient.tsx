@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { updateUserProfile } from "../actions/profile";
 import { cancelSubscriptionPurchaseAction } from "../actions/subscription";
+import { retryOrderMonobankPayment } from "../actions/order-impl";
 import { isIndivPackage } from "@/lib/order-selection";
 import { isDeliveryDayCancellable } from "@/lib/order-logic";
 import SubscriptionOptions from "@/components/SubscriptionOptions";
@@ -49,6 +50,7 @@ export type OrderWithResolvedDishes = {
   price: number | null;
   balanceDaysUsed: number;
   isPaid: boolean;
+  paymentMethod?: string;
   resolvedDays: ResolvedDay[];
   status?: string; // Optional if not always present
 };
@@ -179,7 +181,24 @@ function OrderCard({
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [cancellingDayId, setCancellingDayId] = useState<string | null>(null);
+  const [retryingPayment, setRetryingPayment] = useState(false);
   const router = useRouter();
+
+  const handleRetryPayment = async () => {
+    setRetryingPayment(true);
+    try {
+      const res = await retryOrderMonobankPayment(order.id);
+      if (res.ok) {
+        window.location.href = res.pageUrl;
+      } else {
+        alert(res.message);
+        setRetryingPayment(false);
+      }
+    } catch {
+      alert("Не вдалося перейти до оплати.");
+      setRetryingPayment(false);
+    }
+  };
 
   const handleCancelDay = async (dayId: string) => {
     if (!confirm("Ви впевнені, що хочете скасувати цей день?")) return;
@@ -307,7 +326,19 @@ function OrderCard({
             )}
           </button>
           
-          {cancellableDaysCount > 1 && (
+          <div className="flex flex-wrap items-center gap-3">
+            {order.paymentMethod === "plata" && !order.isPaid && (order.price ?? 0) > 0 && !isWholeOrderCancelled && (
+              <button
+                type="button"
+                onClick={handleRetryPayment}
+                disabled={retryingPayment}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition active:scale-95 disabled:opacity-50"
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>{retryingPayment ? "Перехід..." : "Оплатити карткою"}</span>
+              </button>
+            )}
+            {cancellableDaysCount > 1 && (
             <button
               onClick={handleCancelAllDays}
               disabled={cancellingDayId !== null}
@@ -315,7 +346,8 @@ function OrderCard({
             >
               {cancellingDayId === "all" ? "Скасування..." : "❌ Скасувати всі дні"}
             </button>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
@@ -561,6 +593,18 @@ export default function ProfilePageClient({
           </h1>
           <p className="text-gray-500 dark:text-slate-400 mt-2 font-medium">Керування вашими даними та замовленнями</p>
         </header>
+
+        {searchParams?.get("payment_retry") === "true" && (
+          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-amber-900 dark:text-amber-200 shadow-sm">
+            <AlertCircle className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <div>
+              <p className="font-bold">Оплату карткою ще не завершено</p>
+              <p className="text-xs mt-1">
+                Ваше замовлення збережено нижче в історії. Натисніть «Оплатити карткою» на картці замовлення, щоб завершити оплату через Plata by mono.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Settings Section */}
         <div className="mb-6 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm transition-all">

@@ -1,12 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
 import {
   AUTH_TOKEN_MAX_AGE,
-  buildTelegramPlaceholderPhone,
   createAuthToken,
 } from "@/lib/auth-token";
+import { upsertTelegramLoginUser } from "@/lib/telegram-deeplink-auth";
 import { parseCutleryCount } from "@/lib/checkout";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 
@@ -114,18 +113,9 @@ export async function POST(request: Request) {
   const nextName = telegramUser.first_name?.trim() || telegramUser.username?.trim() || "Telegram User";
 
   try {
-    const user = await prisma.user.upsert({
-      where: {
-        chatId,
-      },
-      update: {
-        name: nextName,
-      },
-      create: {
-        chatId,
-        name: nextName,
-        phone: buildTelegramPlaceholderPhone(chatId),
-      },
+    const user = await upsertTelegramLoginUser({
+      chatId,
+      userName: nextName,
     });
 
     const token = await createAuthToken(user.id);

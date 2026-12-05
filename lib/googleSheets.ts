@@ -40,7 +40,10 @@ export type ClientProfileSyncData = {
 /**
  * Synchronizes client profile to the "Info" tab of the CRM Google Sheet.
  */
-export async function syncClientToSheet(profileData: ClientProfileSyncData): Promise<void> {
+export async function syncClientToSheet(
+  profileData: ClientProfileSyncData,
+  options?: { throwOnError?: boolean },
+): Promise<void> {
   const spreadsheetId = process.env.GOOGLE_SHEET_ID;
   const sheets = createGoogleSheetsClient();
 
@@ -100,6 +103,9 @@ export async function syncClientToSheet(profileData: ClientProfileSyncData): Pro
     }
   } catch (error) {
     console.error("syncClientToSheet failed:", error);
+    if (options?.throwOnError) {
+      throw error;
+    }
   }
 }
 
@@ -162,7 +168,11 @@ type Dish = {
  * Appends order to the "Orders" tab of the CRM Google Sheet.
  * Bypasses legacy scripts and appends one row per delivery day.
  */
-export async function appendOrderToSheet(order: Order, user: User): Promise<void> {
+export async function appendOrderToSheet(
+  order: Order,
+  user: User,
+  options?: { throwOnError?: boolean },
+): Promise<void> {
   const spreadsheetId = process.env.GOOGLE_SHEET_ID;
   const sheets = createGoogleSheetsClient();
 
@@ -283,6 +293,9 @@ export async function appendOrderToSheet(order: Order, user: User): Promise<void
     console.log(`appendOrderToSheet: Appended ${rows.length} rows for order ${order.id}`);
   } catch (error) {
     console.error("appendOrderToSheet failed:", error);
+    if (options?.throwOnError) {
+      throw error;
+    }
   }
 }
 

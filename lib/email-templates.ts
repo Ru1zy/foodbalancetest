@@ -1,3 +1,12 @@
+function escapeEmailHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function BaseEmailLayout({
   subject,
   title,
@@ -120,11 +129,12 @@ export function generateOrderReceiptHtml({
       const trimmed = line.trim();
       if (!trimmed) return "";
 
-      // Day Title Header
-      if (trimmed.startsWith("<b>") && trimmed.includes("-")) {
+      // Day Title Header (matches both legacy "<b>Day - ...</b>" and "• <b>Day (DD.MM)</b> — N страв")
+      const headerCandidate = trimmed.replace(/^•\s*/, "");
+      if (headerCandidate.startsWith("<b>") && headerCandidate.includes("</b>")) {
         const prefix = inDayBlock ? "</div>" : "";
         inDayBlock = true;
-        return `${prefix}<div style="margin-bottom: 20px;"><div style="background-color: #047857; color: white; padding: 8px 12px; border-radius: 6px; font-weight: 600; margin-bottom: 10px; display: inline-block;">📅 ${trimmed.replace(/<b>|<\/b>/g, "")}</div>`;
+        return `${prefix}<div style="margin-bottom: 20px;"><div style="background-color: #047857; color: white; padding: 8px 12px; border-radius: 6px; font-weight: 600; margin-bottom: 10px; display: inline-block;">📅 ${headerCandidate.replace(/<b>|<\/b>/g, "")}</div>`;
       }
       
       // Box header (if any)
@@ -152,11 +162,11 @@ export function generateOrderReceiptHtml({
       <tr>
         <td class="stack-column" style="padding-bottom: 15px; vertical-align: top;">
           <p style="margin: 0; color: #6b7280; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Деталі клієнта</p>
-          <p style="margin: 5px 0 0 0; color: #111827; font-size: 16px; font-weight: 500;">${name} (${phone})</p>
-          ${address ? `<p style="margin: 5px 0 0 0; color: #374151; font-size: 15px;">📍 ${address}</p>` : ''}
+          <p style="margin: 5px 0 0 0; color: #111827; font-size: 16px; font-weight: 500;">${escapeEmailHtml(name)} (${escapeEmailHtml(phone)})</p>
+          ${address ? `<p style="margin: 5px 0 0 0; color: #374151; font-size: 15px;">📍 ${escapeEmailHtml(address)}</p>` : ''}
         </td>
         <td class="stack-column mobile-text-left" align="right" style="padding-bottom: 15px; vertical-align: top;">
-          ${orderId ? `<p style="margin: 0; color: #6b7280; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Замовлення #</p><p style="margin: 5px 0 0 0; color: #111827; font-size: 16px; font-weight: 500;">${orderId.slice(0, 8)}</p>` : ''}
+          ${orderId ? `<p style="margin: 0; color: #6b7280; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Замовлення #</p><p style="margin: 5px 0 0 0; color: #111827; font-size: 16px; font-weight: 500;">${escapeEmailHtml(orderId.slice(0, 8))}</p>` : ''}
         </td>
       </tr>
     </table>
@@ -167,7 +177,7 @@ export function generateOrderReceiptHtml({
       <tr>
         <td class="stack-column" style="vertical-align: middle;">
           <p style="margin: 0; color: #6b7280; font-size: 14px;">Раціон</p>
-          <p style="margin: 5px 0 0 0; color: #111827; font-size: 18px; font-weight: 600;">${packageType}</p>
+          <p style="margin: 5px 0 0 0; color: #111827; font-size: 18px; font-weight: 600;">${escapeEmailHtml(packageType)}</p>
         </td>
         <td class="stack-column mobile-text-left" align="right" style="vertical-align: middle;">
           <p style="margin: 0; color: #6b7280; font-size: 14px;">Сума до сплати</p>
@@ -189,7 +199,7 @@ export function generateOrderReceiptHtml({
       <tr>
         <td>
           <p style="margin: 0 0 5px 0; color: #374151; font-size: 15px;">🍴 <strong>Прибори:</strong> ${cutlery || 0} шт.</p>
-          ${notes ? `<p style="margin: 5px 0 0 0; color: #374151; font-size: 15px;">📝 <strong>Коментар:</strong> ${notes}</p>` : ''}
+          ${notes ? `<p style="margin: 5px 0 0 0; color: #374151; font-size: 15px;">📝 <strong>Коментар:</strong> ${escapeEmailHtml(notes)}</p>` : ''}
         </td>
       </tr>
     </table>
@@ -233,10 +243,10 @@ export function generateSubscriptionReceiptHtml({
       <tr>
         <td class="stack-column" style="padding-bottom: 15px; vertical-align: top;">
           <p style="margin: 0; color: #6b7280; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Деталі клієнта</p>
-          <p style="margin: 5px 0 0 0; color: #111827; font-size: 16px; font-weight: 500;">${name} (${phone})</p>
+          <p style="margin: 5px 0 0 0; color: #111827; font-size: 16px; font-weight: 500;">${escapeEmailHtml(name)} (${escapeEmailHtml(phone)})</p>
         </td>
         <td class="stack-column mobile-text-left" align="right" style="padding-bottom: 15px; vertical-align: top;">
-          ${purchaseId ? `<p style="margin: 0; color: #6b7280; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Оплата #</p><p style="margin: 5px 0 0 0; color: #111827; font-size: 16px; font-weight: 500;">${purchaseId.slice(0, 8)}</p>` : ''}
+          ${purchaseId ? `<p style="margin: 0; color: #6b7280; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Оплата #</p><p style="margin: 5px 0 0 0; color: #111827; font-size: 16px; font-weight: 500;">${escapeEmailHtml(purchaseId.slice(0, 8))}</p>` : ''}
         </td>
       </tr>
     </table>
@@ -247,7 +257,7 @@ export function generateSubscriptionReceiptHtml({
       <tr>
         <td class="stack-column" style="vertical-align: middle;">
           <p style="margin: 0; color: #6b7280; font-size: 14px;">Тариф</p>
-          <p style="margin: 5px 0 0 0; color: #111827; font-size: 18px; font-weight: 600;">${packageId} (${days} днів)</p>
+          <p style="margin: 5px 0 0 0; color: #111827; font-size: 18px; font-weight: 600;">${escapeEmailHtml(packageId)} (${days} днів)</p>
         </td>
         <td class="stack-column mobile-text-left" align="right" style="vertical-align: middle;">
           <p style="margin: 0; color: #6b7280; font-size: 14px;">Сума до сплати</p>
@@ -260,7 +270,7 @@ export function generateSubscriptionReceiptHtml({
     <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 20px;">
       <tr>
         <td>
-          <p style="margin: 0 0 5px 0; color: #374151; font-size: 15px;">💳 <strong>Спосіб оплати:</strong> ${method}</p>
+          <p style="margin: 0 0 5px 0; color: #374151; font-size: 15px;">💳 <strong>Спосіб оплати:</strong> ${escapeEmailHtml(method)}</p>
           <p style="margin: 15px 0 0 0; color: #4b5563; font-size: 14px; line-height: 1.5;">${message}</p>
         </td>
       </tr>

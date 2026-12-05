@@ -27,7 +27,10 @@ export async function getAuthenticatedAdminUser() {
     return null;
   }
 
-  const adminIds = adminChatId.split(",").map((id) => id.trim());
+  const adminIds = adminChatId
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
 
   // LOCAL DEV BYPASS:
   // Requires both NODE_ENV === "development" and explicit ENABLE_LOCAL_DEV_ADMIN === "true".
