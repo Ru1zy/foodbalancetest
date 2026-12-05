@@ -155,6 +155,8 @@ test("checkoutSchema rejects out-of-city addresses while accepting Zaporizhzhia 
     "вул. Одеська, буд. 3",
     "вул. Харків-Сімферополь, 1",
     "м. Запоріжжя, пр. Соборний 142",
+    "с-ще Сонячне, вул. Будівельників 5",
+    "с. Володимирівське, вул. Шкільна 18",
   ];
 
   for (const address of validAddresses) {

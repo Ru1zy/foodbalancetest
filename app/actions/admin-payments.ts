@@ -5,6 +5,8 @@ import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
+import { syncOrderStatusInSheet } from "@/lib/googleSheets";
+import { updateOrderPaymentInMonthlySheets } from "@/lib/monthlySheets";
 
 export async function confirmPaymentAction(purchaseId: string) {
   const admin = await getAuthenticatedAdminUser();
@@ -151,6 +153,13 @@ export async function confirmOrderPaymentAction(orderId: string) {
     revalidatePath("/admin/pending-payments");
     revalidatePath("/admin/orders");
     revalidatePath("/admin/today");
+
+    syncOrderStatusInSheet(orderId, "Оплачено", true).catch((err) =>
+      console.error("syncOrderStatusInSheet failed in confirmOrderPaymentAction:", err),
+    );
+    updateOrderPaymentInMonthlySheets(order).catch((err) =>
+      console.error("updateOrderPaymentInMonthlySheets failed in confirmOrderPaymentAction:", err),
+    );
 
     return { ok: true };
   } catch (error: unknown) {

@@ -72,7 +72,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         }).addTo(map);
 
-        // Draw clean dissolved Zaporizhzhia (+ Soniachne) delivery zone outlines
+        // Draw clean dissolved Zaporizhzhia (+ Soniachne, Volodymyrivske) delivery zone outlines
         for (const outline of ZAPORIZHZHIA_ZONE_OUTLINES) {
           L.polygon(outline, {
             color: "#10b981",
@@ -272,7 +272,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
           {/* Delivery Zone Badge / Frame Indicator */}
           <div className="absolute top-3 left-14 z-[400] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-lg border border-emerald-500/40 flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 pointer-events-none">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20" />
-            <span>Зона доставки: м. Запоріжжя + Сонячне</span>
+            <span>Зона доставки: м. Запоріжжя, Сонячне, Володимирівське</span>
           </div>
 
           {/* Quick Locate Me Button */}

@@ -370,7 +370,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
               setManualAddress(val);
               triggerChange({ isManualMode: true, manualAddress: val });
             }}
-            placeholder="Введіть адресу у вільному форматі (наприклад: с-ще Сонячне / вул. Європейська 14, кв. 25, під'їзд 2, орієнтир)"
+            placeholder="Введіть адресу у вільному форматі (наприклад: с. Володимирівське / с-ще Сонячне / вул. Європейська 14, кв. 25, під'їзд 2, орієнтир)"
             rows={3}
             className={`w-full rounded-2xl border bg-white dark:bg-slate-900 px-4 py-3 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:ring-4 scroll-mt-32 ${
               error
@@ -379,7 +379,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
             }`}
           />
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            ✏️ Режим вільного вводу — кур&apos;єр опрацює будь-яку адресу в межах <strong>м. Запоріжжя та с-ща Сонячне</strong> (орієнтири, корпус, шлагбаум тощо).
+            ✏️ Режим вільного вводу — кур&apos;єр опрацює будь-яку адресу в межах <strong>м. Запоріжжя, с-ща Сонячне та с. Володимирівське</strong> (орієнтири, корпус, шлагбаум тощо).
           </p>
         </div>
       ) : (

@@ -4,6 +4,7 @@ import { useState, useTransition, useRef } from "react";
 import { updateOrderDeliveryInfo, notifyTodayOrders, notifySingleTodayOrder, exportToKitchenSheet } from "@/app/actions/admin";
 import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
+import { ALL_DELIVERY_TIME_SLOTS, DELIVERY_TIME_GROUPS } from "@/lib/delivery-time-slots";
 
 type Order = {
   id: string;
@@ -28,33 +29,6 @@ type Order = {
   };
 };
 
-const DELIVERY_TIME_GROUPS = [
-  {
-    label: "Вечір",
-    slots: [
-      "17:00-17:30", "17:30-18:00", "18:00-18:30", "18:30-19:00",
-      "19:00-19:30", "19:30-20:00", "20:00-20:30", "20:30-21:00",
-      "21:00-21:30", "21:30-22:00", "22:00-22:30", "22:30-23:00"
-    ]
-  },
-  {
-    label: "Ранок",
-    slots: [
-      "06:00-06:30", "06:30-07:00", "07:00-07:30", "07:30-08:00",
-      "08:00-08:30", "08:30-09:00", "09:00-09:30", "09:30-10:00",
-      "10:00-10:30", "10:30-11:00", "11:00-11:30", "11:30-12:00"
-    ]
-  },
-  {
-    label: "День",
-    slots: [
-      "12:00-12:30", "12:30-13:00", "13:00-13:30", "13:30-14:00",
-      "14:00-14:30", "14:30-15:00", "15:00-15:30", "15:30-16:00",
-      "16:00-16:30", "16:30-17:00"
-    ]
-  }
-];
-
 type Props = {
   initialOrders: Order[];
   initialDate: string;
@@ -63,6 +37,8 @@ type Props = {
 export default function TodayPageClient({ initialOrders, initialDate }: Props) {
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [orders, setOrders] = useState(initialOrders);
+  const latestOrdersRef = useRef(initialOrders);
+  latestOrdersRef.current = orders;
   const [isPending, startTransition] = useTransition();
   const [isSendingId, setIsSendingId] = useState<string | null>(null);
   const [notifyMessage, setNotifyMessage] = useState<{
@@ -92,13 +68,15 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
     value: string
   ) => {
     // Optimistic update
-    setOrders((prev) =>
-      prev.map((order) =>
+    setOrders((prev) => {
+      const next = prev.map((order) =>
         (orderDayId ? order.orderDayId === orderDayId : order.id === orderId)
           ? { ...order, [field]: value }
           : order
-      )
-    );
+      );
+      latestOrdersRef.current = next;
+      return next;
+    });
 
     // Clear existing timer for this field
     const timerKey = `${orderDayId ?? orderId}-${field}`;
@@ -109,7 +87,7 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
     // Set new debounced save
     debounceTimers.current[timerKey] = setTimeout(() => {
       startTransition(async () => {
-        const order = orders.find((o) =>
+        const order = latestOrdersRef.current.find((o) =>
           orderDayId ? o.orderDayId === orderDayId : o.id === orderId
         );
         if (!order) return;
@@ -415,6 +393,9 @@ const handleExportToKitchen = () => {
                           className="w-full rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-gray-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
                         >
                           <option value="">Не обрано</option>
+                          {order.deliveryTime && !ALL_DELIVERY_TIME_SLOTS.includes(order.deliveryTime) && (
+                            <option value={order.deliveryTime}>{order.deliveryTime}</option>
+                          )}
                           {DELIVERY_TIME_GROUPS.map((group) => (
                             <optgroup key={group.label} label={group.label}>
                               {group.slots.map((slot) => (
@@ -553,6 +534,9 @@ const handleExportToKitchen = () => {
                             className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-gray-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
                           >
                             <option value="">Не обрано</option>
+                            {order.deliveryTime && !ALL_DELIVERY_TIME_SLOTS.includes(order.deliveryTime) && (
+                              <option value={order.deliveryTime}>{order.deliveryTime}</option>
+                            )}
                             {DELIVERY_TIME_GROUPS.map((group) => (
                               <optgroup key={group.label} label={group.label}>
                                 {group.slots.map((slot) => (

@@ -59,22 +59,41 @@ export async function getAllMenuItems(): Promise<MenuItem[]> {
   }
 }
 
-export async function updateMenuDishes(menuId: string, dishes: JsonValue) {
+export async function updateMenuDishes(
+  menuId: string,
+  dishes: JsonValue,
+  options?: { copyToSunday?: boolean },
+) {
   const adminUser = await getAuthenticatedAdminUser();
   if (!adminUser) {
     return { ok: false, message: "Доступ заборонено: потрібні права адміністратора." };
   }
 
   try {
-    await prisma.menu.update({
+    const updated = await prisma.menu.update({
       where: { id: menuId },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       data: { dishes: dishes as any },
+      select: { id: true, dayOfWeek: true, packageType: true },
     });
+
+    let copiedToSunday = false;
+    if (options?.copyToSunday && updated.dayOfWeek === 6) {
+      const sundayUpdate = await prisma.menu.updateMany({
+        where: {
+          packageType: updated.packageType,
+          dayOfWeek: { in: [0, 7] },
+        },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        data: { dishes: dishes as any },
+      });
+      copiedToSunday = sundayUpdate.count > 0;
+    }
+
     updateTag("menus");
     revalidatePath("/admin/menu");
     revalidatePath("/");
-    return { ok: true };
+    return { ok: true, copiedToSunday };
   } catch (error) {
     console.error("updateMenuDishes failed", error);
     return { ok: false, message: "Помилка при оновленні страв" };

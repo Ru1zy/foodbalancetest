@@ -47,8 +47,14 @@ export async function GET(request: NextRequest) {
   // 2. Fetch external OpenStreetMap Nominatim results
   const externalResults: AddressSearchResult[] = [];
   try {
+    const lowerQuery = query.toLowerCase();
+    const isSatelliteSettlement =
+      lowerQuery.includes("сонячн") || lowerQuery.includes("володимирівськ");
+    const nominatimQuery = isSatelliteSettlement
+      ? `${query} Запорізька область`
+      : `${query} Запоріжжя`;
     const osmUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-      query + " Запоріжжя"
+      nominatimQuery
     )}&format=json&addressdetails=1&countrycodes=ua&limit=6`;
 
     const res = await fetch(osmUrl, {
@@ -80,7 +86,7 @@ export async function GET(request: NextRequest) {
 
           if (isExcluded) continue;
 
-          // Only accept results inside Zaporizhzhia delivery zone (including Soniachne)
+          // Only accept results inside Zaporizhzhia delivery zone (including Soniachne & Volodymyrivske)
           const hasCoords = Boolean(item.lat && item.lon);
           const inZoneByCoords =
             hasCoords && isWithinZaporizhzhiaZone(parseFloat(item.lat), parseFloat(item.lon));

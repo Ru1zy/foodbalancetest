@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { updateMenuDishes } from "@/app/actions/menu-impl";
 
 type DishVariant = {
@@ -20,6 +21,8 @@ type Props = {
   currentDishes: unknown;
   packageType: string;
   dayOfWeek: number;
+  hasSundayPair?: boolean;
+  saturdayDishes?: unknown;
 };
 
 const CATEGORY_LABELS: Record<keyof DishesStructure, string> = {
@@ -29,39 +32,64 @@ const CATEGORY_LABELS: Record<keyof DishesStructure, string> = {
   snack: "Перекус",
 };
 
-const DAY_NAMES = ["Неділя", "Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота"];
+const DAY_NAMES: Record<number, string> = {
+  0: "Неділя",
+  1: "Понеділок",
+  2: "Вівторок",
+  3: "Середа",
+  4: "Четвер",
+  5: "П'ятниця",
+  6: "Субота",
+  7: "Неділя",
+};
 
-export default function MenuDishesEditor({ menuId, currentDishes, packageType, dayOfWeek }: Props) {
+function normalizeDishesObject(raw: unknown): DishesStructure {
+  if (!raw || typeof raw !== "object") {
+    return {
+      breakfast: [],
+      lunch: [],
+      dinner: [],
+      snack: [],
+    };
+  }
+
+  const parsed = raw as Record<string, unknown>;
+  return {
+    breakfast: Array.isArray(parsed.breakfast) ? parsed.breakfast : [],
+    lunch: Array.isArray(parsed.lunch) ? parsed.lunch : [],
+    dinner: Array.isArray(parsed.dinner) ? parsed.dinner : [],
+    snack: Array.isArray(parsed.snack) ? parsed.snack : [],
+  };
+}
+
+export default function MenuDishesEditor({
+  menuId,
+  currentDishes,
+  packageType,
+  dayOfWeek,
+  hasSundayPair = false,
+  saturdayDishes,
+}: Props) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Parse current dishes or initialize empty structure
-  const parseDishes = (): DishesStructure => {
-    if (!currentDishes || typeof currentDishes !== "object") {
-      return {
-        breakfast: [],
-        lunch: [],
-        dinner: [],
-        snack: [],
-      };
-    }
-
-    const parsed = currentDishes as Record<string, unknown>;
-    return {
-      breakfast: Array.isArray(parsed.breakfast) ? parsed.breakfast : [],
-      lunch: Array.isArray(parsed.lunch) ? parsed.lunch : [],
-      dinner: Array.isArray(parsed.dinner) ? parsed.dinner : [],
-      snack: Array.isArray(parsed.snack) ? parsed.snack : [],
-    };
-  };
-
-  const [dishes, setDishes] = useState<DishesStructure>(parseDishes());
+  const [dishes, setDishes] = useState<DishesStructure>(() => normalizeDishesObject(currentDishes));
 
   const handleOpen = () => {
-    setDishes(parseDishes());
+    setDishes(normalizeDishesObject(currentDishes));
     setMessage(null);
     setIsOpen(true);
+  };
+
+  const handleCopyFromSaturday = () => {
+    if (!saturdayDishes) return;
+    setDishes(normalizeDishesObject(saturdayDishes));
+    setMessage({
+      type: "success",
+      text: "✓ Страви підтягнуто з Суботи! Перевірте та натисніть «Зберегти».",
+    });
   };
 
   const handleClose = () => {
@@ -96,7 +124,7 @@ export default function MenuDishesEditor({ menuId, currentDishes, packageType, d
     }));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = (copyToSunday = false) => {
     setMessage(null);
 
     // Filter out empty variants
@@ -108,13 +136,19 @@ export default function MenuDishesEditor({ menuId, currentDishes, packageType, d
     };
 
     startTransition(async () => {
-      const result = await updateMenuDishes(menuId, cleanedDishes);
+      const result = await updateMenuDishes(menuId, cleanedDishes, { copyToSunday });
 
       if (result.ok) {
-        setMessage({ type: "success", text: "✓ Меню успішно оновлено!" });
+        router.refresh();
+        setMessage({
+          type: "success",
+          text: result.copiedToSunday
+            ? "✓ Меню Суботи та Неділі успішно оновлено!"
+            : "✓ Меню успішно оновлено!",
+        });
         setTimeout(() => {
           handleClose();
-        }, 1500);
+        }, 1200);
       } else {
         setMessage({ type: "error", text: `✗ ${result.message}` });
       }
@@ -155,15 +189,27 @@ export default function MenuDishesEditor({ menuId, currentDishes, packageType, d
                   Редагування страв
                 </h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  {DAY_NAMES[dayOfWeek]} • {packageType}
+                  {DAY_NAMES[dayOfWeek] || `День ${dayOfWeek}`} • {packageType}
                 </p>
               </div>
-              <button
-                onClick={handleClose}
-                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 dark:bg-slate-800 hover:text-slate-600 dark:text-slate-400"
-              >
-                <span className="text-2xl">×</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {(dayOfWeek === 7 || dayOfWeek === 0) && saturdayDishes !== undefined && (
+                  <button
+                    type="button"
+                    onClick={handleCopyFromSaturday}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600"
+                  >
+                    <span>📋</span>
+                    <span>Скопіювати з Суботи</span>
+                  </button>
+                )}
+                <button
+                  onClick={handleClose}
+                  className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 dark:bg-slate-800 hover:text-slate-600 dark:text-slate-400"
+                >
+                  <span className="text-2xl">×</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -252,7 +298,7 @@ export default function MenuDishesEditor({ menuId, currentDishes, packageType, d
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <button
                 onClick={handleClose}
                 disabled={isPending}
@@ -261,13 +307,27 @@ export default function MenuDishesEditor({ menuId, currentDishes, packageType, d
                 Скасувати
               </button>
               <button
-                onClick={handleSubmit}
+                onClick={() => handleSubmit(false)}
                 disabled={isPending}
-                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:shadow-xl disabled:opacity-50"
+                className={`inline-flex items-center gap-2 rounded-lg px-6 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                  hasSundayPair
+                    ? "border border-blue-600 bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800"
+                    : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg hover:shadow-xl"
+                }`}
               >
                 <span>{isPending ? "⏳" : "💾"}</span>
-                <span>{isPending ? "Збереження..." : "Зберегти"}</span>
+                <span>{isPending ? "Збереження..." : hasSundayPair ? "Зберегти тільки Суботу" : "Зберегти"}</span>
               </button>
+              {hasSundayPair && (
+                <button
+                  onClick={() => handleSubmit(true)}
+                  disabled={isPending}
+                  className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:shadow-xl disabled:opacity-50"
+                >
+                  <span>{isPending ? "⏳" : "📅"}</span>
+                  <span>{isPending ? "Збереження..." : "Зберегти і дублювати в Неділю"}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

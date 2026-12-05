@@ -3,6 +3,8 @@ import prisma from "@/lib/prisma";
 import { verifyMonobankWebhook, calculateAmountWithFee } from "@/lib/monobank";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { syncOrderStatusInSheet } from "@/lib/googleSheets";
+import { updateOrderPaymentInMonthlySheets } from "@/lib/monthlySheets";
+import type { MonthlyPaymentOutcome } from "@/lib/monthly-sheets-format";
 import { revalidatePath } from "next/cache";
 import { sendAdminAlert } from "@/lib/telegram";
 
@@ -65,6 +67,7 @@ export async function POST(request: Request) {
     }
 
     const ordersToSyncSheets: string[] = [];
+    const ordersToSyncMonthly: { orderId: string; outcome: MonthlyPaymentOutcome }[] = [];
 
     // Process the payment in a transaction for idempotency
     await prisma.$transaction(async (tx) => {
@@ -180,6 +183,9 @@ export async function POST(request: Request) {
 
           // Queue order IDs for post-commit Google Sheets sync
           ordersToSyncSheets.push(...existingOrders.map((o) => o.id));
+          ordersToSyncMonthly.push(
+            ...existingOrders.map((o) => ({ orderId: o.id, outcome: "paid" as const })),
+          );
 
           // Enqueue telegram notification for admin
           await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION", {
@@ -188,6 +194,13 @@ export async function POST(request: Request) {
 
           console.log(`Monobank webhook: Checkout ${reference} marked as paid.`);
         } else {
+          const unpaidOrders = await tx.order.findMany({
+            where: { id: { in: idempotency.orderIds }, isPaid: false },
+            select: { id: true },
+          });
+          ordersToSyncMonthly.push(
+            ...unpaidOrders.map((o) => ({ orderId: o.id, outcome: "failed" as const })),
+          );
           console.log(`Monobank webhook: Checkout ${reference} payment ${status}.`);
         }
         return;
@@ -230,12 +243,16 @@ export async function POST(request: Request) {
           });
 
           ordersToSyncSheets.push(singleOrder.id);
+          ordersToSyncMonthly.push({ orderId: singleOrder.id, outcome: "paid" });
 
           await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION", {
             orderIds: [singleOrder.id],
           });
 
           console.log(`Monobank webhook: Order ${reference} marked as paid.`);
+        } else if (!singleOrder.isPaid) {
+          ordersToSyncMonthly.push({ orderId: singleOrder.id, outcome: "failed" });
+          console.log(`Monobank webhook: Order ${reference} payment ${status}.`);
         }
         return;
       }
@@ -246,6 +263,26 @@ export async function POST(request: Request) {
       syncOrderStatusInSheet(orderId, "Оплачено", true).catch((err) =>
         console.error("syncOrderStatusInSheet failed in plata callback:", err)
       );
+    }
+
+    if (ordersToSyncMonthly.length > 0) {
+      const outcomeByOrderId = new Map(
+        ordersToSyncMonthly.map((item) => [item.orderId, item.outcome]),
+      );
+      prisma.order
+        .findMany({
+          where: { id: { in: Array.from(outcomeByOrderId.keys()) } },
+        })
+        .then((orders) =>
+          Promise.allSettled(
+            orders.map((order) =>
+              updateOrderPaymentInMonthlySheets(order, outcomeByOrderId.get(order.id)),
+            ),
+          ),
+        )
+        .catch((err) =>
+          console.error("updateOrderPaymentInMonthlySheets failed in plata callback:", err),
+        );
     }
 
     // Fire outbox processing in background

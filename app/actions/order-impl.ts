@@ -21,6 +21,7 @@ import { isGooglePlaceholderPhone } from "@/lib/google-auth";
 import { normalizePhone } from "@/lib/phone-utils";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
+import { findRememberedDeliveryTimeForUser } from "@/lib/delivery-orders";
 
 export type StandardSelections = Record<string, number>;
 
@@ -647,12 +648,13 @@ async function persistOrderInTransaction(
           : "";
       const finalNotes =
         [validatedData.comment, extraKcalNote].filter(Boolean).join(" ").trim() || null;
+      const rememberedDeliveryTime = await findRememberedDeliveryTimeForUser(userId, tx);
 
       const order = await tx.order.create({
         data: {
           deliveryAddress: validatedData.address || null,
           deliveryDate: resolvedDeliveryDate,
-          deliveryTime: null,
+          deliveryTime: rememberedDeliveryTime,
           cutlery: validatedData.cutlery,
           sendEmailReceipt: validatedData.sendEmailReceipt ?? false,
           receiptEmail: validatedData.receiptEmail || null,
@@ -669,6 +671,7 @@ async function persistOrderInTransaction(
           days: {
             create: deliveryDays.map((day) => ({
               deliveryDate: day.deliveryDate,
+              deliveryTime: rememberedDeliveryTime,
               weekday: day.weekday,
               menuId: day.menuId,
               items: day.items as unknown as Prisma.InputJsonValue,
@@ -729,12 +732,15 @@ async function persistOrderInTransaction(
       : "";
   const guestFinalNotes =
     [validatedData.comment, guestExtraKcalNote].filter(Boolean).join(" ").trim() || null;
+  const rememberedDeliveryTime = existingUser
+    ? await findRememberedDeliveryTimeForUser(user.id, tx)
+    : null;
 
   const order = await tx.order.create({
     data: {
       deliveryAddress: validatedData.address || null,
       deliveryDate: resolvedDeliveryDate,
-      deliveryTime: null,
+      deliveryTime: rememberedDeliveryTime,
       cutlery: validatedData.cutlery,
       sendEmailReceipt: validatedData.sendEmailReceipt ?? false,
       receiptEmail: validatedData.receiptEmail || null,
@@ -751,6 +757,7 @@ async function persistOrderInTransaction(
       days: {
         create: deliveryDays.map((day) => ({
           deliveryDate: day.deliveryDate,
+          deliveryTime: rememberedDeliveryTime,
           weekday: day.weekday,
           menuId: day.menuId,
           items: day.items as unknown as Prisma.InputJsonValue,

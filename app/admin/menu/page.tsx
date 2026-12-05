@@ -83,30 +83,50 @@ export default async function AdminMenuPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-slate-800">
-                {menuItems.map((item: MenuItem) => (
-                  <tr key={item.id} className="hover:bg-gray-50 dark:bg-slate-950">
-                    <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-slate-100">
-                      {dayNames[item.dayOfWeek] || `День ${item.dayOfWeek}`}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-gray-600 dark:text-slate-400">
-                      {item.packageType}
-                    </td>
-                    <td className="px-6 py-4">
-                      <MenuPhotoUpload
-                        menuId={item.id}
-                        currentPhotoUrl={item.photoUrl || null}
-                      />
-                    </td>
-                    <td className="px-6 py-4">
-                      <MenuDishesEditor
-                        menuId={item.id}
-                        currentDishes={item.dishes}
-                        packageType={item.packageType}
-                        dayOfWeek={item.dayOfWeek}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                {menuItems.map((item: MenuItem) => {
+                  const isSunday = item.dayOfWeek === 7 || item.dayOfWeek === 0;
+                  const saturdayMenu = isSunday
+                    ? menuItems.find(
+                        (candidate: MenuItem) =>
+                          candidate.packageType === item.packageType &&
+                          candidate.dayOfWeek === 6,
+                      )
+                    : undefined;
+                  const hasSundayPair =
+                    item.dayOfWeek === 6 &&
+                    menuItems.some(
+                      (candidate: MenuItem) =>
+                        candidate.packageType === item.packageType &&
+                        (candidate.dayOfWeek === 7 || candidate.dayOfWeek === 0),
+                    );
+
+                  return (
+                    <tr key={item.id} className="hover:bg-gray-50 dark:bg-slate-950">
+                      <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-slate-100">
+                        {dayNames[item.dayOfWeek] || `День ${item.dayOfWeek}`}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-600 dark:text-slate-400">
+                        {item.packageType}
+                      </td>
+                      <td className="px-6 py-4">
+                        <MenuPhotoUpload
+                          menuId={item.id}
+                          currentPhotoUrl={item.photoUrl || null}
+                        />
+                      </td>
+                      <td className="px-6 py-4">
+                        <MenuDishesEditor
+                          menuId={item.id}
+                          currentDishes={item.dishes}
+                          packageType={item.packageType}
+                          dayOfWeek={item.dayOfWeek}
+                          hasSundayPair={hasSundayPair}
+                          saturdayDishes={saturdayMenu?.dishes}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

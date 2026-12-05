@@ -3,6 +3,14 @@ import prisma from "./prisma";
 import { parseIndivDishId, isIndivPackage } from "./order-selection";
 import { normalizePhoneForLegacy } from "./googleSheets";
 import { createGoogleSheetsClient } from "./google-sheets-auth";
+import {
+  accumulateDishesFromCell,
+  formatMonthlyPaymentCell,
+  formatMonthlyPriceCell,
+  joinDishesCompact,
+  sortDishSummaryRows,
+  type MonthlyPaymentOutcome,
+} from "./monthly-sheets-format";
 import type { Menu, Order, User } from "@prisma/client";
 import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
 
@@ -38,7 +46,10 @@ import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
 const TEMPLATE_TAB = "_Template";
 const DATA_START_ROW = 5;
 const FIRST_COL = "B";
-const LAST_COL = "L";
+const LAST_COL = "N";
+const SUMMARY_START_COL_IDX = 15; // Column P
+const SUMMARY_END_COL_IDX = 17; // Column Q + 1
+const SUMMARY_MAX_ROWS = 250;
 
 const UA_MONTHS_GENITIVE = [
   "січня",
@@ -136,7 +147,7 @@ function dishLabel(dish: string | Dish | null | undefined): string {
   return dish.short || dish.full || dish.name || "";
 }
 
-/** Build the "Name (xN) + Name (xN)" dishes string for a single cart day. */
+/** Build compact "тортик+суп+суп+кіш" dishes string (no spaces around '+', repeats repeated items). */
 function formatDayDishes(day: OrderCartDay, menu: Menu | undefined): string {
   if (!menu) return "";
 
@@ -144,7 +155,7 @@ function formatDayDishes(day: OrderCartDay, menu: Menu | undefined): string {
     ? JSON.parse(menu.dishes)
     : menu.dishes) as Record<string, (string | Dish)[]>;
 
-  const parts: string[] = [];
+  const picked: Array<{ name: string; quantity: number }> = [];
 
   // Custom / Individual assembly: explicit portion items with quantities.
   if (Array.isArray(day.items) && day.items.length > 0) {
@@ -153,9 +164,11 @@ function formatDayDishes(day: OrderCartDay, menu: Menu | undefined): string {
       if (!parsed) continue;
       const catDishes = dishesJson[parsed.category];
       const name = dishLabel(Array.isArray(catDishes) ? catDishes[parsed.index] : null);
-      if (name) parts.push(`${name} (x${item.quantity})`);
+      if (name) {
+        picked.push({ name, quantity: item.quantity });
+      }
     }
-    return parts.join(" + ");
+    return joinDishesCompact(picked);
   }
 
   // Standard mode: one pick per category (qty 1).
@@ -165,11 +178,13 @@ function formatDayDishes(day: OrderCartDay, menu: Menu | undefined): string {
       if (index === undefined) continue;
       const catDishes = dishesJson[category];
       const name = dishLabel(Array.isArray(catDishes) ? catDishes[index] : null);
-      if (name) parts.push(`${name} (x1)`);
+      if (name) {
+        picked.push({ name, quantity: 1 });
+      }
     }
   }
 
-  return parts.join(" + ");
+  return joinDishesCompact(picked);
 }
 
 /**
@@ -225,18 +240,20 @@ async function resolveOrderDays(order: Order): Promise<OrderDay[]> {
  *   - otherwise the actual numeric total price
  */
 function priceCell(order: Order, isCustom: boolean): string {
-  if (order.balanceDaysUsed > 0) return "Абонемент";
-  if (order.price != null && order.price > 0) return String(order.price);
-  if (isCustom || isIndivPackage(order.packageType)) return "Індивідуально";
-  return order.price != null ? String(order.price) : "";
+  return formatMonthlyPriceCell(order, isCustom, isIndivPackage);
 }
 
 function singleLineCell(value: string | null | undefined): string {
   return String(value ?? "").replace(/\s+/g, " ").trim();
 }
 
-/** Build columns B–L for one order/day. Column B derives its number from the appended row. */
-function buildRow(order: Order, user: User, orderDay: OrderDay): string[] {
+/** Build columns B–N for one order/day. Column B derives its number from the appended row. */
+function buildRow(
+  order: Order,
+  user: User,
+  orderDay: OrderDay,
+  deliveryTime?: string | null,
+): string[] {
   const normalizedPhone = normalizePhoneForLegacy(user.phone || "");
   const extraKcal = (order.items as { extraKcal?: number } | null)?.extraKcal;
   const packageLabel =
@@ -256,6 +273,8 @@ function buildRow(order: Order, user: User, orderDay: OrderDay): string[] {
     (order.notes || user.notes || "").trim(), // J: Comments / Notes
     priceCell(order, orderDay.isCustom), // K: Price
     order.id, // L: OrderId (Idempotency Key)
+    formatMonthlyPaymentCell(order), // M: Payment method & status
+    singleLineCell(deliveryTime ?? order.deliveryTime), // N: Delivery time window
   ];
 }
 
@@ -398,6 +417,292 @@ function appendedRowNumber(updatedRange: string | null | undefined): number | nu
 }
 
 /**
+ * Recompute and format the daily kitchen dish totals ("📊 ПІДСУМОК ДНЯ") in P:Q
+ * from all active (non-strikethrough) dish cells in `H5:H`.
+ */
+export async function syncDailyDishSummary(
+  sheets: sheets_v4.Sheets,
+  spreadsheetId: string,
+  sheetId: number,
+  tabName: string,
+): Promise<void> {
+  const gridResp = await sheets.spreadsheets.get({
+    spreadsheetId,
+    ranges: [`'${tabName}'!H${DATA_START_ROW}:H500`],
+    fields: "sheets.data.rowData.values(formattedValue,effectiveFormat.textFormat.strikethrough)",
+  });
+
+  const rowData = gridResp.data.sheets?.[0]?.data?.[0]?.rowData || [];
+  const totals = new Map<string, number>();
+
+  for (const row of rowData) {
+    const cell = row.values?.[0];
+    if (!cell?.formattedValue) continue;
+    if (cell.effectiveFormat?.textFormat?.strikethrough) continue;
+    accumulateDishesFromCell(cell.formattedValue, totals);
+  }
+
+  const summaryRows = sortDishSummaryRows(totals);
+
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId,
+    range: `'${tabName}'!P${DATA_START_ROW}:Q${SUMMARY_MAX_ROWS}`,
+  });
+
+  const valueUpdates: sheets_v4.Schema$ValueRange[] = [
+    { range: `'${tabName}'!P2`, values: [["📊 ПІДСУМОК ДНЯ"]] },
+    { range: `'${tabName}'!P4:Q4`, values: [["Страва", "К-сть"]] },
+  ];
+
+  const dataEndRow = DATA_START_ROW + summaryRows.length - 1;
+  const totalRow = DATA_START_ROW + summaryRows.length;
+
+  if (summaryRows.length > 0) {
+    valueUpdates.push({
+      range: `'${tabName}'!P${DATA_START_ROW}:Q${dataEndRow}`,
+      values: summaryRows.map((entry) => [entry.dish, entry.count]),
+    });
+    valueUpdates.push({
+      range: `'${tabName}'!P${totalRow}:Q${totalRow}`,
+      values: [["РАЗОМ СТРАВ", `=SUM(Q${DATA_START_ROW}:Q${dataEndRow})`]],
+    });
+  }
+
+  await sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      valueInputOption: "USER_ENTERED",
+      data: valueUpdates,
+    },
+  });
+
+  const thinBorder = {
+    style: "SOLID",
+    color: { red: 0.85, green: 0.88, blue: 0.92 },
+  };
+  const headerNavy = { red: 0.06, green: 0.09, blue: 0.16 };
+  const requests: sheets_v4.Schema$Request[] = [
+    {
+      updateDimensionProperties: {
+        range: {
+          sheetId,
+          dimension: "COLUMNS",
+          startIndex: 14, // Column O spacer
+          endIndex: 15,
+        },
+        properties: { pixelSize: 24 },
+        fields: "pixelSize",
+      },
+    },
+    {
+      updateDimensionProperties: {
+        range: {
+          sheetId,
+          dimension: "COLUMNS",
+          startIndex: SUMMARY_START_COL_IDX,
+          endIndex: SUMMARY_START_COL_IDX + 1,
+        },
+        properties: { pixelSize: 240 },
+        fields: "pixelSize",
+      },
+    },
+    {
+      updateDimensionProperties: {
+        range: {
+          sheetId,
+          dimension: "COLUMNS",
+          startIndex: SUMMARY_START_COL_IDX + 1,
+          endIndex: SUMMARY_END_COL_IDX,
+        },
+        properties: { pixelSize: 85 },
+        fields: "pixelSize",
+      },
+    },
+    // Reset previous summary body formatting in P5:Q250
+    {
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: DATA_START_ROW - 1,
+          endRowIndex: SUMMARY_MAX_ROWS,
+          startColumnIndex: SUMMARY_START_COL_IDX,
+          endColumnIndex: SUMMARY_END_COL_IDX,
+        },
+        cell: {
+          userEnteredFormat: {},
+        },
+        fields: "userEnteredFormat",
+      },
+    },
+    // Merge & style title P2:Q2
+    {
+      mergeCells: {
+        range: {
+          sheetId,
+          startRowIndex: 1,
+          endRowIndex: 2,
+          startColumnIndex: SUMMARY_START_COL_IDX,
+          endColumnIndex: SUMMARY_END_COL_IDX,
+        },
+        mergeType: "MERGE_ALL",
+      },
+    },
+    {
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 1,
+          endRowIndex: 2,
+          startColumnIndex: SUMMARY_START_COL_IDX,
+          endColumnIndex: SUMMARY_END_COL_IDX,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 0.93, green: 0.99, blue: 0.96 },
+            horizontalAlignment: "CENTER",
+            verticalAlignment: "MIDDLE",
+            textFormat: {
+              bold: true,
+              fontSize: 12,
+              foregroundColor: { red: 0.02, green: 0.37, blue: 0.27 },
+            },
+          },
+        },
+        fields: "userEnteredFormat",
+      },
+    },
+    // Style table header P4:Q4 matching main table header
+    {
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 3,
+          endRowIndex: 4,
+          startColumnIndex: SUMMARY_START_COL_IDX,
+          endColumnIndex: SUMMARY_END_COL_IDX,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: headerNavy,
+            horizontalAlignment: "CENTER",
+            verticalAlignment: "MIDDLE",
+            textFormat: {
+              bold: true,
+              foregroundColor: { red: 1, green: 1, blue: 1 },
+            },
+          },
+        },
+        fields: "userEnteredFormat",
+      },
+    },
+  ];
+
+  if (summaryRows.length > 0) {
+    // Alternating row styling + borders for dishes
+    for (let i = 0; i < summaryRows.length; i++) {
+      const rowIdx = DATA_START_ROW - 1 + i;
+      const bg =
+        i % 2 === 1
+          ? { red: 0.97, green: 0.98, blue: 0.99 }
+          : { red: 1, green: 1, blue: 1 };
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId,
+            startRowIndex: rowIdx,
+            endRowIndex: rowIdx + 1,
+            startColumnIndex: SUMMARY_START_COL_IDX,
+            endColumnIndex: SUMMARY_START_COL_IDX + 1,
+          },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: bg,
+              horizontalAlignment: "LEFT",
+              verticalAlignment: "MIDDLE",
+              wrapStrategy: "WRAP",
+              borders: {
+                top: thinBorder,
+                bottom: thinBorder,
+                left: thinBorder,
+                right: thinBorder,
+              },
+            },
+          },
+          fields: "userEnteredFormat",
+        },
+      });
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId,
+            startRowIndex: rowIdx,
+            endRowIndex: rowIdx + 1,
+            startColumnIndex: SUMMARY_START_COL_IDX + 1,
+            endColumnIndex: SUMMARY_END_COL_IDX,
+          },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: bg,
+              horizontalAlignment: "CENTER",
+              verticalAlignment: "MIDDLE",
+              textFormat: { bold: true },
+              borders: {
+                top: thinBorder,
+                bottom: thinBorder,
+                left: thinBorder,
+                right: thinBorder,
+              },
+            },
+          },
+          fields: "userEnteredFormat",
+        },
+      });
+    }
+
+    // Total footer row P{totalRow}:Q{totalRow}
+    const totalIdx = totalRow - 1;
+    const totalBorder = {
+      style: "SOLID",
+      color: { red: 0.06, green: 0.72, blue: 0.51 },
+    };
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: totalIdx,
+          endRowIndex: totalIdx + 1,
+          startColumnIndex: SUMMARY_START_COL_IDX,
+          endColumnIndex: SUMMARY_END_COL_IDX,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 0.93, green: 0.99, blue: 0.96 },
+            horizontalAlignment: "CENTER",
+            verticalAlignment: "MIDDLE",
+            textFormat: {
+              bold: true,
+              foregroundColor: { red: 0.02, green: 0.37, blue: 0.27 },
+            },
+            borders: {
+              top: totalBorder,
+              bottom: totalBorder,
+              left: totalBorder,
+              right: totalBorder,
+            },
+          },
+        },
+        fields: "userEnteredFormat",
+      },
+    });
+  }
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: { requests },
+  });
+}
+
+/**
  * Main side-effect: export every delivery day of an order into the correct
  * month spreadsheet / `DD.MM` tab. Months without a configured spreadsheet are
  * skipped silently (the Telegram warning + cron alert cover that case). Never
@@ -410,6 +715,16 @@ export async function syncOrderToMonthlySheets(order: Order, user: User): Promis
 
     const days = await resolveOrderDays(order);
     if (days.length === 0) return;
+
+    // Fetch per-day deliveryTime from OrderDay so remembered/day-specific times appear in col N
+    const dbDays = await prisma.orderDay.findMany({
+      where: { orderId: order.id },
+      select: { deliveryDate: true, deliveryTime: true },
+    });
+    const timeByTab = new Map<string, string | null>();
+    for (const d of dbDays) {
+      timeByTab.set(tabNameFromYmd(kyivYmd(d.deliveryDate)), d.deliveryTime);
+    }
 
     // Group days by month so each spreadsheet is touched once.
     const byMonth = new Map<string, OrderDay[]>();
@@ -449,7 +764,12 @@ export async function syncOrderToMonthlySheets(order: Order, user: User): Promis
             continue;
           }
 
-          const row = buildRow(order, user, day);
+          const row = buildRow(
+            order,
+            user,
+            day,
+            timeByTab.get(day.tabName) ?? order.deliveryTime,
+          );
 
           // `append` asks Sheets to resolve the next table row server-side. The
           // former count-then-update sequence allowed simultaneous checkouts to
@@ -488,6 +808,8 @@ export async function syncOrderToMonthlySheets(order: Order, user: User): Promis
             });
           }
 
+          await syncDailyDishSummary(sheets, spreadsheetId, sheetId, day.tabName);
+
           console.log(
             `syncOrderToMonthlySheets: order ${order.id} → ${monthKey}/${day.tabName} row ${targetRow ?? "appended"}.`,
           );
@@ -501,6 +823,130 @@ export async function syncOrderToMonthlySheets(order: Order, user: User): Promis
     }
   } catch (error) {
     console.error("syncOrderToMonthlySheets failed:", error);
+  }
+}
+
+async function updateOrderColumnCellsInTab(
+  sheets: sheets_v4.Sheets,
+  spreadsheetId: string,
+  tabName: string,
+  orderId: string,
+  columnLetter: string,
+  value: string,
+): Promise<boolean> {
+  const resp = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `${tabName}!L:L`,
+  });
+  const values = resp.data.values || [];
+  const rowNumbers: number[] = [];
+  for (let i = 0; i < values.length; i++) {
+    if (values[i]?.[0] === orderId) {
+      rowNumbers.push(i + 1);
+    }
+  }
+  if (rowNumbers.length === 0) return false;
+
+  await Promise.all(
+    rowNumbers.map((rowNum) =>
+      sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range: `${tabName}!${columnLetter}${rowNum}`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: [[value]] },
+      }),
+    ),
+  );
+  return true;
+}
+
+/**
+ * Updates the delivery time cell (column N) for `orderId` on `deliveryDate`
+ * inside the matching monthly spreadsheet.
+ */
+export async function updateOrderDeliveryTimeInMonthlySheets(
+  orderId: string,
+  deliveryDate: Date,
+  deliveryTime: string | null,
+): Promise<void> {
+  try {
+    const sheets = getSheetsClient();
+    if (!sheets) return;
+
+    const ymd = kyivYmd(new Date(deliveryDate));
+    const monthKey = monthKeyFromYmd(ymd);
+    const tabName = tabNameFromYmd(ymd);
+    const spreadsheetId = await getSheetIdForMonth(monthKey);
+    if (!spreadsheetId) return;
+
+    await updateOrderColumnCellsInTab(
+      sheets,
+      spreadsheetId,
+      tabName,
+      orderId,
+      "N",
+      singleLineCell(deliveryTime),
+    );
+  } catch (error) {
+    console.warn(`updateOrderDeliveryTimeInMonthlySheets failed for ${orderId}:`, error);
+  }
+}
+
+/**
+ * Updates the payment cell (column M) for all existing rows of `order`
+ * across monthly spreadsheets when payment succeeds or fails later.
+ */
+export async function updateOrderPaymentInMonthlySheets(
+  order: Order,
+  outcome?: MonthlyPaymentOutcome,
+): Promise<void> {
+  try {
+    const sheets = getSheetsClient();
+    if (!sheets) return;
+
+    const days = await resolveOrderDays(order);
+    if (days.length === 0) return;
+
+    const paymentValue = formatMonthlyPaymentCell(order, outcome);
+    const byMonth = new Map<string, Set<string>>();
+    for (const day of days) {
+      let tabs = byMonth.get(day.monthKey);
+      if (!tabs) {
+        tabs = new Set<string>();
+        byMonth.set(day.monthKey, tabs);
+      }
+      tabs.add(day.tabName);
+    }
+
+    for (const [monthKey, tabs] of byMonth) {
+      const spreadsheetId = await getSheetIdForMonth(monthKey);
+      if (!spreadsheetId) continue;
+
+      for (const tabName of tabs) {
+        try {
+          const updated = await updateOrderColumnCellsInTab(
+            sheets,
+            spreadsheetId,
+            tabName,
+            order.id,
+            "M",
+            paymentValue,
+          );
+          if (updated) {
+            console.log(
+              `updateOrderPaymentInMonthlySheets: order ${order.id} → ${monthKey}/${tabName} (${paymentValue}).`,
+            );
+          }
+        } catch (tabError) {
+          console.warn(
+            `updateOrderPaymentInMonthlySheets failed for ${monthKey}/${tabName} (order ${order.id}):`,
+            tabError,
+          );
+        }
+      }
+    }
+  } catch (error) {
+    console.error("updateOrderPaymentInMonthlySheets failed:", error);
   }
 }
 
@@ -569,7 +1015,7 @@ export async function markOrderCancelledInSheet(
                 startRowIndex: rowIndex,
                 endRowIndex: rowIndex + 1,
                 startColumnIndex: 1, // Column B (index 1)
-                endColumnIndex: 12, // Column L (index 11 + 1)
+                endColumnIndex: 14, // Column N (index 13 + 1)
               },
               cell: {
                 userEnteredFormat: {
@@ -583,6 +1029,8 @@ export async function markOrderCancelledInSheet(
         ],
       },
     });
+
+    await syncDailyDishSummary(sheets, spreadsheetId, sheetId, tabName);
 
     console.log(`markOrderCancelledInSheet: marked order ${orderId} in ${tabName} row ${rowIndex + 1}.`);
   } catch (error) {

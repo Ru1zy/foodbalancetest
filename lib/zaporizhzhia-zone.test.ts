@@ -7,8 +7,8 @@ import {
   ZAPORIZHZHIA_ZONE_OUTLINES,
 } from "./zaporizhzhia-zone.ts";
 
-test("Zaporizhzhia delivery sectors cover all city districts, Doslidna, Krynychky, Baburka, Borodok, and Soniachne", () => {
-  assert.equal(ZAPORIZHZHIA_DELIVERY_SECTORS.length, 27);
+test("Zaporizhzhia delivery sectors cover all city districts, Doslidna, Krynychky, Baburka, Borodok, Soniachne, and Volodymyrivske", () => {
+  assert.equal(ZAPORIZHZHIA_DELIVERY_SECTORS.length, 28);
   assert.equal(ZAPORIZHZHIA_ZONE_OUTLINES.length, 4);
 
   const inZonePoints: [string, number, number][] = [
@@ -22,6 +22,10 @@ test("Zaporizhzhia delivery sectors cover all city districts, Doslidna, Krynychk
     ["Pivkolo (Tyrazhna, filled seam)", 47.8905, 35.0470],
     ["Soniachne 1 (near Dnipro)", 47.9010, 35.0800],
     ["Soniachne 2-3 (Budivelnykiv)", 47.8940, 35.0150],
+    ["Volodymyrivske (center)", 47.9269, 35.0719],
+    ["Volodymyrivske (vul. Shkilna 18)", 47.9260, 35.0820],
+    ["Volodymyrivske (vul. Vasylia Stusa south)", 47.9135, 35.0700],
+    ["Volodymyrivske (vul. Vyshneva west)", 47.9250, 35.0620],
     ["Velykyi Luh", 47.9250, 35.0950],
     ["Pavlo-Kichkas", 47.8850, 35.1400],
     ["Baburka 17 mkr (Rubana)", 47.8215, 35.0250],
@@ -56,6 +60,9 @@ test("Zaporizhzhia delivery sectors cover all city districts, Doslidna, Krynychk
     if (!label.startsWith("Soniachne")) {
       assert.equal(sector.includes("Сонячне"), false, `${label} should not be tagged as Soniachne`);
     }
+    if (!label.startsWith("Volodymyrivske")) {
+      assert.equal(sector.includes("Володимирівське"), false, `${label} should not be tagged as Volodymyrivske`);
+    }
   }
 });
 
@@ -73,6 +80,8 @@ test("Zaporizhzhia delivery sectors exclude selo Baburka, Airport runways, Matvi
     ["Matviivka", 47.8950, 35.2750],
     ["Stepne", 47.7980, 35.3100],
     ["Natalivka", 47.8380, 35.3450],
+    ["Shyrokivske (north of Volodymyrivske)", 47.9430, 35.0600],
+    ["Fields west of Volodymyrivske", 47.9260, 35.0400],
     ["Kyiv", 50.4501, 30.5234],
   ];
 

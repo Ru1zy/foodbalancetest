@@ -16,12 +16,12 @@ export async function GET(request: NextRequest) {
   const sectorName =
     !isNaN(numLat) && !isNaN(numLon) ? getZaporizhzhiaDeliverySector(numLat, numLon) : null;
 
-  // Restrict strictly to the verified Zaporizhzhia (+ Soniachne) delivery sectors
+  // Restrict strictly to the verified Zaporizhzhia (+ Soniachne, Volodymyrivske) delivery sectors
   if (!sectorName) {
     return NextResponse.json({
       outOfZone: true,
       error: "OUT_OF_DELIVERY_ZONE",
-      message: "Доставка здійснюється тільки по м. Запоріжжя та с-ще Сонячне (с. Бабурка, Кушугум, Балабине поза зоною)",
+      message: "Доставка здійснюється тільки по м. Запоріжжя, с-ще Сонячне та с. Володимирівське (с. Бабурка, Кушугум, Балабине поза зоною)",
     });
   }
 
@@ -73,15 +73,21 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         outOfZone: true,
         error: "OUT_OF_DELIVERY_ZONE",
-        message: "Доставка здійснюється тільки по м. Запоріжжя та с-ще Сонячне",
+        message: "Доставка здійснюється тільки по м. Запоріжжя, с-ще Сонячне та с. Володимирівське",
       });
     }
 
+    const isVolodymyrivske =
+      villageOrTown.includes("володимирівське") || sectorName.includes("Володимирівське");
     const isSoniachne = villageOrTown.includes("сонячне") || sectorName.includes("Сонячне");
     const road = addr.road || addr.pedestrian || addr.street || "";
     const houseNumber = addr.house_number || "";
     const quarter = addr.quarter || addr.suburb || addr.city_district || sectorName;
-    const settlement = isSoniachne ? "с-ще Сонячне" : "Запоріжжя";
+    const settlement = isVolodymyrivske
+      ? "с. Володимирівське"
+      : isSoniachne
+        ? "с-ще Сонячне"
+        : "Запоріжжя";
 
     const fullStreet = houseNumber && road ? `${road}, ${houseNumber}` : road || data.name || "";
 

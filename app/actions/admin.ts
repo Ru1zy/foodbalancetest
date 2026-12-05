@@ -16,7 +16,11 @@ import {
 } from "@/lib/googleSheets";
 import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
-import { syncOrderToMonthlySheets } from "@/lib/monthlySheets";
+import {
+  syncOrderToMonthlySheets,
+  updateOrderDeliveryTimeInMonthlySheets,
+  updateOrderPaymentInMonthlySheets,
+} from "@/lib/monthlySheets";
 import type { Prisma } from "@prisma/client";
 
 // Explicit shapes so callbacks over Prisma results never collapse to implicit
@@ -173,9 +177,12 @@ export async function confirmOrderPayment(orderId: string): Promise<ConfirmPayme
 
     revalidatePath("/admin/orders");
 
-    // Sync to Google Sheets CRM in background
+    // Sync to Google Sheets CRM and monthly sheets in background
     syncOrderStatusInSheet(nextOrderId, "Оплачено", true).catch((err) =>
       console.error("syncOrderStatusInSheet failed in confirmOrderPayment:", err)
+    );
+    updateOrderPaymentInMonthlySheets(order).catch((err) =>
+      console.error("updateOrderPaymentInMonthlySheets failed in confirmOrderPayment:", err)
     );
 
     return {
@@ -825,6 +832,9 @@ export async function updateOrderDeliveryInfo(
       deliveryNote: deliveryNote || null,
     };
 
+    let targetDeliveryDate: Date | null = null;
+    let targetUserId: string | null = null;
+
     if (orderDayId) {
       const updated = await prisma.orderDay.updateMany({
         where: { id: orderDayId, orderId },
@@ -833,12 +843,57 @@ export async function updateOrderDeliveryInfo(
       if (updated.count !== 1) {
         return { ok: false, message: "День доставки не знайдено" };
       }
+      const dayRecord = await prisma.orderDay.findUnique({
+        where: { id: orderDayId },
+        select: { deliveryDate: true, order: { select: { userId: true } } },
+      });
+      targetDeliveryDate = dayRecord?.deliveryDate ?? null;
+      targetUserId = dayRecord?.order.userId ?? null;
     } else {
       // Compatibility path for an order that has not been backfilled yet.
-      await prisma.order.update({ where: { id: orderId }, data });
+      const updatedOrder = await prisma.order.update({
+        where: { id: orderId },
+        data,
+        select: { deliveryDate: true, userId: true },
+      });
+      targetDeliveryDate = updatedOrder.deliveryDate;
+      targetUserId = updatedOrder.userId;
     }
 
     revalidatePath("/admin/today");
+
+    if (targetDeliveryDate) {
+      updateOrderDeliveryTimeInMonthlySheets(orderId, targetDeliveryDate, data.deliveryTime).catch(
+        (err) => console.error("updateOrderDeliveryTimeInMonthlySheets failed:", err),
+      );
+    }
+
+    // Propagate newly saved time to future upcoming days of this client that still have no time
+    if (data.deliveryTime && targetUserId && targetDeliveryDate) {
+      prisma.orderDay
+        .findMany({
+          where: {
+            deliveryDate: { gt: targetDeliveryDate },
+            deliveryTime: null,
+            status: { not: "cancelled" },
+            order: { userId: targetUserId, status: { not: "cancelled" } },
+          },
+          select: { id: true, orderId: true, deliveryDate: true },
+        })
+        .then(async (futureDays) => {
+          if (futureDays.length === 0) return;
+          await prisma.orderDay.updateMany({
+            where: { id: { in: futureDays.map((d) => d.id) }, deliveryTime: null },
+            data: { deliveryTime: data.deliveryTime },
+          });
+          await Promise.allSettled(
+            futureDays.map((d) =>
+              updateOrderDeliveryTimeInMonthlySheets(d.orderId, d.deliveryDate, data.deliveryTime),
+            ),
+          );
+        })
+        .catch((err) => console.error("Failed to propagate deliveryTime to future days:", err));
+    }
 
     let notified = false;
     if (autoNotify && data.deliveryTime) {
@@ -1018,11 +1073,32 @@ export async function notifySingleTodayOrder(
           where: { id: orderDayId, orderId },
           data: dataToUpdate,
         });
+        if (deliveryTimeOverride !== undefined) {
+          const dayRecord = await prisma.orderDay.findUnique({
+            where: { id: orderDayId },
+            select: { deliveryDate: true },
+          });
+          if (dayRecord) {
+            updateOrderDeliveryTimeInMonthlySheets(
+              orderId,
+              dayRecord.deliveryDate,
+              deliveryTimeOverride || null,
+            ).catch((err) => console.error("updateOrderDeliveryTimeInMonthlySheets failed:", err));
+          }
+        }
       } else {
-        await prisma.order.update({
+        const updatedOrder = await prisma.order.update({
           where: { id: orderId },
           data: dataToUpdate,
+          select: { deliveryDate: true },
         });
+        if (deliveryTimeOverride !== undefined) {
+          updateOrderDeliveryTimeInMonthlySheets(
+            orderId,
+            updatedOrder.deliveryDate,
+            deliveryTimeOverride || null,
+          ).catch((err) => console.error("updateOrderDeliveryTimeInMonthlySheets failed:", err));
+        }
       }
 
       revalidatePath("/admin/today");
