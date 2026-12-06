@@ -201,6 +201,7 @@ export async function updateAdminSettingsAction(data: Partial<AdminSettingsFormD
       )
     );
 
+    revalidatePath("/", "layout");
     revalidatePath("/");
     revalidatePath("/checkout");
     revalidatePath("/profile");

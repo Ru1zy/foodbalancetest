@@ -10,6 +10,7 @@ import SupportWidget from "@/components/SupportWidget";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "react-hot-toast";
 import GlobalAuthModal from "@/components/GlobalAuthModal";
+import { getPublicSettings } from "@/app/actions/settings";
 import "./globals.css";
 
 const comfortaa = Comfortaa({
@@ -107,11 +108,13 @@ const organizationJsonLd = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const publicSettings = await getPublicSettings();
+
   return (
     <html
       lang="uk"
@@ -144,7 +147,10 @@ export default function RootLayout({
 
           <ConditionalWrapper>
             <Footer />
-            <SupportWidget />
+            <SupportWidget
+              telegramUrl={publicSettings.telegramUrl}
+              contactPhone={publicSettings.contactPhone}
+            />
           </ConditionalWrapper>
           <Toaster 
             position="bottom-center"

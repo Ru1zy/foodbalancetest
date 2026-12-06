@@ -1,12 +1,16 @@
 import { Phone, Code2 } from "lucide-react";
 import { FaInstagram, FaTiktok, FaTelegram } from "react-icons/fa";
 import { getPublicSettings } from "@/app/actions/settings";
+import { extractSocialHandle } from "@/lib/telegram-auto-reply";
 import FooterSupportButton from "./FooterSupportButton";
 
 export default async function Footer() {
   const settings = await getPublicSettings();
   const currentYear = new Date().getFullYear();
   const yearText = currentYear > 2025 ? `2025–${currentYear}` : "2025";
+  const instagramLabel = extractSocialHandle(settings.instagramUrl) ?? settings.instagramUrl;
+  const telegramLabel = extractSocialHandle(settings.telegramUrl) ?? settings.telegramUrl;
+  const tiktokLabel = extractSocialHandle(settings.tiktokUrl) ?? settings.tiktokUrl;
 
   return (
     <footer className="bg-slate-900 dark:bg-slate-950 border-t border-slate-800">
@@ -55,7 +59,7 @@ export default async function Footer() {
               rel="noopener noreferrer" 
               className="flex items-center gap-2 hover:text-emerald-400 transition-colors"
             >
-              <FaInstagram className="w-4 h-4" /> Instagram: @food.balance.zp
+              <FaInstagram className="w-4 h-4 shrink-0" /> <span>Instagram: {instagramLabel}</span>
             </a>
             <a 
               href={settings.telegramUrl} 
@@ -63,7 +67,7 @@ export default async function Footer() {
               rel="noopener noreferrer" 
               className="flex items-center gap-2 hover:text-emerald-400 transition-colors"
             >
-              <FaTelegram className="w-4 h-4" /> Telegram: @foodbalancezp
+              <FaTelegram className="w-4 h-4 shrink-0" /> <span>Telegram: {telegramLabel}</span>
             </a>
             <a 
               href={settings.tiktokUrl} 
@@ -71,7 +75,7 @@ export default async function Footer() {
               rel="noopener noreferrer" 
               className="flex items-center gap-2 hover:text-emerald-400 transition-colors"
             >
-              <FaTiktok className="w-4 h-4" /> TikTok: @food.balance.zp
+              <FaTiktok className="w-4 h-4 shrink-0" /> <span>TikTok: {tiktokLabel}</span>
             </a>
           </div>
         </div>

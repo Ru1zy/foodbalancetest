@@ -9,7 +9,18 @@ import toast from "react-hot-toast";
 
 const STORAGE_KEY = "fb_support_widget_hidden";
 
-export default function SupportWidget({ initialMessage = "" }: { initialMessage?: string }) {
+export default function SupportWidget({
+  initialMessage = "",
+  telegramUrl,
+  contactPhone,
+}: {
+  initialMessage?: string;
+  telegramUrl?: string;
+  contactPhone?: string | null;
+}) {
+  const effectiveTelegramUrl = telegramUrl?.trim() || SITE_CONFIG.telegram;
+  const effectivePhone = contactPhone?.trim() || SITE_CONFIG.phoneDisplay;
+  const effectiveTelHref = `tel:${effectivePhone.replace(/[^\d+]/g, "")}`;
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
@@ -206,7 +217,7 @@ export default function SupportWidget({ initialMessage = "" }: { initialMessage?
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
                   <a
-                    href={SITE_CONFIG.telegram}
+                    href={effectiveTelegramUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2.5 sm:px-3 rounded-xl bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-xs font-bold transition cursor-pointer"
@@ -214,20 +225,20 @@ export default function SupportWidget({ initialMessage = "" }: { initialMessage?
                     <FaTelegram className="h-4 w-4 shrink-0" /> Telegram
                   </a>
                   <a
-                    href={`tel:${SITE_CONFIG.phone.replace(/[^\d+]/g, "")}`}
+                    href={effectiveTelHref}
                     className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2.5 sm:px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition cursor-pointer"
-                    title={`Зателефонувати: ${SITE_CONFIG.phoneDisplay}`}
+                    title={`Зателефонувати: ${effectivePhone}`}
                   >
                     <Phone className="h-4 w-4 shrink-0" /> Зателефонувати
                   </a>
                 </div>
                 <div className="mt-2 text-center">
                   <a
-                    href={`tel:${SITE_CONFIG.phone.replace(/[^\d+]/g, "")}`}
+                    href={effectiveTelHref}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 hover:underline transition-colors"
                   >
-                    <Phone className="h-3 w-3" />
-                    <span>{SITE_CONFIG.phoneDisplay}</span>
+                    <Phone className="h-3 w-3 shrink-0" />
+                    <span>{effectivePhone}</span>
                   </a>
                 </div>
               </div>

@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildTelegramAutoReplyPayload, extractSocialHandle } from "./telegram-auto-reply.ts";
 
-test("extractSocialHandle parses Instagram and Telegram handles cleanly", () => {
+test("extractSocialHandle parses Instagram, Telegram, and TikTok handles cleanly", () => {
   assert.equal(extractSocialHandle("https://t.me/balancefoodzp"), "@balancefoodzp");
   assert.equal(extractSocialHandle("https://www.instagram.com/food.balance.zp/"), "@food.balance.zp");
   assert.equal(extractSocialHandle("https://instagram.com/food.balance.zp"), "@food.balance.zp");
+  assert.equal(extractSocialHandle("https://www.tiktok.com/@food.balance.zp"), "@food.balance.zp");
   assert.equal(extractSocialHandle("not-a-url"), null);
 });
 
