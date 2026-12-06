@@ -180,19 +180,19 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
         </div>
       )}
 
-      <div className="max-w-md mx-auto relative flex flex-col rounded-xl border-2 border-emerald-500 dark:border-emerald-400 bg-white dark:bg-slate-900 p-6 shadow-sm">
+      <div className="max-w-md mx-auto relative flex flex-col rounded-xl border-2 border-emerald-500 dark:border-emerald-400 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm">
         {discountPercent > 0 && (
-          <div className="absolute -right-3 -top-3 rounded-full bg-red-500 px-4 py-1.5 text-sm font-bold text-white shadow-md">
+          <div className="absolute right-2 sm:-right-3 -top-3 rounded-full bg-red-500 px-3 sm:px-4 py-1 sm:py-1.5 text-xs sm:text-sm font-bold text-white shadow-md">
             -{discountPercent}%
           </div>
         )}
         
-        <div className="flex items-center justify-between mb-6">
-          <span className="text-gray-700 dark:text-slate-300 font-bold">Кількість днів:</span>
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-2 mb-6">
+          <span className="text-gray-700 dark:text-slate-300 font-bold text-sm sm:text-base">Кількість днів:</span>
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               onClick={() => handleDaysChange(days - 1)}
-              className="w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:bg-slate-700 font-bold text-xl transition-colors"
+              className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200 font-bold text-xl transition-colors"
             >
               -
             </button>
@@ -202,11 +202,11 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
               max={pkg.name.toLowerCase().includes("sushka") ? 14 : 30}
               value={days}
               onChange={(e) => handleDaysChange(parseInt(e.target.value) || 2)}
-              className="w-16 text-center text-xl font-bold rounded-lg border border-gray-200 dark:border-slate-700 py-1 bg-transparent text-gray-900 dark:text-slate-100"
+              className="w-14 sm:w-16 text-center text-lg sm:text-xl font-bold rounded-lg border border-gray-200 dark:border-slate-700 py-1 bg-transparent text-gray-900 dark:text-slate-100"
             />
             <button
               onClick={() => handleDaysChange(days + 1)}
-              className="w-10 h-10 flex items-center justify-center rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200 font-bold text-xl transition-colors"
+              className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200 font-bold text-xl transition-colors"
             >
               +
             </button>
@@ -278,7 +278,7 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
             <div className="space-y-3">
               <IbanPaymentDetails ibanDetails={ibanDetails} amount={totalDiscounted} />
 
-              <div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 text-sm">
+              <div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 sm:p-4 text-sm">
                 <label className="block text-sm font-semibold text-gray-900 dark:text-slate-100 mb-1">
                   Завантажте квитанцію про оплату
                 </label>
@@ -289,13 +289,13 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
                   type="file" 
                   accept="image/*,application/pdf,.pdf"
                   onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  className="block w-full text-sm text-gray-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 dark:file:bg-emerald-950/60 dark:file:text-emerald-400 cursor-pointer"
+                  className="block w-full max-w-full overflow-hidden text-xs sm:text-sm text-gray-500 dark:text-slate-400 file:mr-3 sm:file:mr-4 file:py-2 file:px-3 sm:file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 dark:file:bg-emerald-950/60 dark:file:text-emerald-400 cursor-pointer"
                 />
               </div>
             </div>
           )}
           
-          <div className="mt-6 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
+          <div className="mt-6 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 sm:p-4">
             <label className="flex items-start gap-3 cursor-pointer">
               <div className="flex h-6 items-center">
                 <input
@@ -305,7 +305,7 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
                   className="h-5 w-5 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-600"
                 />
               </div>
-              <div className="flex flex-col">
+              <div className="flex flex-col min-w-0">
                 <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
                   Відправити квитанцію про оплату на Email
                 </span>
@@ -315,13 +315,13 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
               </div>
             </label>
             {sendEmailReceipt && (
-              <div className="mt-4 pl-8">
+              <div className="mt-4 sm:pl-8">
                 <input
                   type="email"
                   value={receiptEmail}
                   onChange={(e) => setReceiptEmail(e.target.value)}
                   placeholder="Введіть ваш Email..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:border-emerald-500 dark:border-emerald-400 focus:bg-white dark:bg-slate-900 focus:ring-4 focus:ring-emerald-100"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:border-emerald-500 dark:border-emerald-400 focus:bg-white dark:focus:bg-slate-900 focus:ring-4 focus:ring-emerald-100"
                 />
               </div>
             )}

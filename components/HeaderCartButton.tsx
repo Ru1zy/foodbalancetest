@@ -71,19 +71,19 @@ export default function HeaderCartButton() {
   return (
     <Link
       href="/checkout"
-      className={`group relative flex items-center gap-1.5 sm:gap-2.5 rounded-2xl px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold transition-all duration-300 active:scale-95 shadow-sm ${
+      className={`group relative flex items-center gap-1.5 sm:gap-2.5 rounded-2xl px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold transition-all duration-300 active:scale-95 shadow-sm shrink-0 whitespace-nowrap ${
         isCheckoutPage
           ? "bg-emerald-600 text-white shadow-emerald-500/25"
           : "bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/30 dark:border-emerald-400/30 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 hover:border-emerald-500/50 backdrop-blur-md"
       }`}
       title="Перейти до кошика та оплати"
     >
-      <span className="text-base sm:text-lg leading-none transition-transform duration-300 group-hover:scale-115">
+      <span className="text-base sm:text-lg leading-none transition-transform duration-300 group-hover:scale-115 shrink-0">
         🛒
       </span>
       <span className="hidden sm:inline font-black">Кошик</span>
       <span
-        className={`rounded-full px-2 py-0.5 text-[11px] font-black tracking-tight ${
+        className={`rounded-full px-2 py-0.5 text-[11px] font-black tracking-tight whitespace-nowrap shrink-0 ${
           isCheckoutPage
             ? "bg-emerald-700 text-white"
             : "bg-emerald-600 text-white shadow-xs"

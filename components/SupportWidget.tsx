@@ -154,9 +154,9 @@ export default function SupportWidget({ initialMessage = "" }: { initialMessage?
 
       {/* Slide-in Modal / Drawer */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:justify-end p-0 sm:p-6 bg-slate-950/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:justify-end p-0 sm:p-6 bg-slate-950/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
           <div
-            className="w-full sm:w-[420px] max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-6 sm:slide-in-from-right-6 duration-300"
+            className="w-full sm:w-[420px] max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-6 sm:slide-in-from-right-6 duration-300"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -184,7 +184,7 @@ export default function SupportWidget({ initialMessage = "" }: { initialMessage?
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-5">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
               {/* Notice when floating button is hidden */}
               {isFloatingHidden && (
                 <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/60 text-xs text-slate-700 dark:text-slate-300">
@@ -209,16 +209,16 @@ export default function SupportWidget({ initialMessage = "" }: { initialMessage?
                     href={SITE_CONFIG.telegram}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-xs font-bold transition cursor-pointer"
+                    className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2.5 sm:px-3 rounded-xl bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-xs font-bold transition cursor-pointer"
                   >
-                    <FaTelegram className="h-4 w-4" /> Telegram
+                    <FaTelegram className="h-4 w-4 shrink-0" /> Telegram
                   </a>
                   <a
                     href={`tel:${SITE_CONFIG.phone.replace(/[^\d+]/g, "")}`}
-                    className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition cursor-pointer"
+                    className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2.5 sm:px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition cursor-pointer"
                     title={`Зателефонувати: ${SITE_CONFIG.phoneDisplay}`}
                   >
-                    <Phone className="h-4 w-4" /> Зателефонувати
+                    <Phone className="h-4 w-4 shrink-0" /> Зателефонувати
                   </a>
                 </div>
                 <div className="mt-2 text-center">

@@ -282,15 +282,15 @@ export default function OrderWizard({
   switch (step) {
     case 1:
       return (
-        <div className="w-full max-w-6xl mx-auto flex flex-col items-center gap-6 px-4 sm:px-6 md:px-8">
+        <div className="w-full max-w-6xl mx-auto flex flex-col items-center gap-6 px-0 sm:px-4 md:px-8">
           {/* Hero Section - Visible only on Step 1 when NOT in Sushka Light program presentation */}
           {!isSushkaView && (
             <>
               <div className="mb-4 text-center relative w-full flex flex-col items-center">
                 {/* Brand Badge */}
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 dark:border-emerald-400/20 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-bold mb-4 backdrop-blur-sm shadow-xs">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
-                  <span>Свіже харчування щоранку • 📍 Доставка лише по м. Запоріжжя</span>
+                <div className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 dark:border-emerald-400/20 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-bold mb-4 backdrop-blur-sm shadow-xs max-w-full">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-ping" />
+                  <span className="leading-snug">Свіже харчування щоранку • 📍 Доставка лише по м. Запоріжжя</span>
                 </div>
 
                 <div className="mb-3 flex justify-center">
@@ -316,23 +316,23 @@ export default function OrderWizard({
 
                 {/* Bento Stats */}
                 <div className="mb-8 grid grid-cols-3 gap-2 sm:gap-4 max-w-2xl mx-auto w-full">
-                  <div className="rounded-2xl p-2.5 sm:p-5 border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md text-center shadow-sm hover:border-emerald-400/40 transition-all duration-300">
-                    <div className="text-xl sm:text-3xl md:text-4xl font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap tracking-tight">
+                  <div className="min-w-0 rounded-2xl p-2 sm:p-5 border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md text-center shadow-sm hover:border-emerald-400/40 transition-all duration-300">
+                    <div className="text-lg sm:text-3xl md:text-4xl font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap tracking-tight">
                       1 000+
                     </div>
-                    <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Клієнтів на місяць</div>
+                    <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium mt-1 leading-tight">Клієнтів на місяць</div>
                   </div>
-                  <div className="rounded-2xl p-2.5 sm:p-5 border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md text-center shadow-sm hover:border-orange-400/40 transition-all duration-300">
-                    <div className="text-xl sm:text-3xl md:text-4xl font-black text-orange-600 dark:text-orange-400 whitespace-nowrap tracking-tight">
+                  <div className="min-w-0 rounded-2xl p-2 sm:p-5 border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md text-center shadow-sm hover:border-orange-400/40 transition-all duration-300">
+                    <div className="text-lg sm:text-3xl md:text-4xl font-black text-orange-600 dark:text-orange-400 whitespace-nowrap tracking-tight">
                       75 000+
                     </div>
-                    <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Доставлених страв</div>
+                    <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium mt-1 leading-tight">Доставлених страв</div>
                   </div>
-                  <div className="rounded-2xl p-2.5 sm:p-5 border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md text-center shadow-sm hover:border-emerald-400/40 transition-all duration-300">
-                    <div className="text-xl sm:text-3xl md:text-4xl font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap tracking-tight">
+                  <div className="min-w-0 rounded-2xl p-2 sm:p-5 border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md text-center shadow-sm hover:border-emerald-400/40 transition-all duration-300">
+                    <div className="text-lg sm:text-3xl md:text-4xl font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap tracking-tight">
                       100%
                     </div>
-                    <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Свіжі продукти</div>
+                    <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium mt-1 leading-tight">Свіжі продукти</div>
                   </div>
                 </div>
               </div>
@@ -414,7 +414,7 @@ export default function OrderWizard({
       );
     case 2:
       return (
-        <div className="w-full max-w-6xl mx-auto flex flex-col items-center gap-6 px-4 sm:px-6 md:px-8">
+        <div className="w-full max-w-6xl mx-auto flex flex-col items-center gap-6 px-0 sm:px-4 md:px-8">
           {renderStepper()}
           <DateSelector menuItems={menuItems} orderingMode={orderingMode} tariffs={tariffs} />
           {renderFloatingCart()}
@@ -422,7 +422,7 @@ export default function OrderWizard({
       );
     case 3:
       return (
-        <div className="w-full max-w-6xl mx-auto flex flex-col items-center text-center gap-6 px-4 sm:px-6 md:px-8">
+        <div className="w-full max-w-6xl mx-auto flex flex-col items-center text-center gap-6 px-0 sm:px-4 md:px-8">
           {renderStepper()}
           <MenuGridClient menuItems={menuItems} orderingMode={orderingMode} />
           {renderFloatingCart()}

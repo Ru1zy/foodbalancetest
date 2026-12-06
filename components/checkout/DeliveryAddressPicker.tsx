@@ -312,21 +312,21 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
   };
 
   return (
-    <div ref={containerRef} className="space-y-4">
+    <div ref={containerRef} className="space-y-4 min-w-0 max-w-full">
       {/* Header with Map Button and Clear Manual Fallback Switch */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center whitespace-nowrap shrink-0">
-          <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
+        <div className="flex items-center min-w-0">
+          <span className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
             Адреса доставки <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">(м. Запоріжжя)</span><span className="text-emerald-500 font-bold ml-1">*</span>
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center sm:justify-end gap-1.5 min-w-0 max-w-full">
           {!isManualMode && (
             <button
               type="button"
               onClick={() => setIsMapOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 font-bold text-xs transition active:scale-95 shadow-2xs whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 font-bold text-xs transition active:scale-95 shadow-2xs shrink-0 whitespace-nowrap cursor-pointer"
             >
               <span>📍</span>
               <span>На карті</span>
@@ -348,10 +348,10 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
             <button
               type="button"
               onClick={() => switchToManualMode()}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-bold text-xs transition active:scale-95 shadow-2xs whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-bold text-xs transition active:scale-95 shadow-2xs text-left max-w-full sm:whitespace-nowrap cursor-pointer"
             >
-              <span>✏️</span>
-              <span>Не можете знайти? Ввести вручну</span>
+              <span className="shrink-0">✏️</span>
+              <span className="leading-tight">Не можете знайти? Ввести вручну</span>
             </button>
           )}
         </div>
@@ -402,7 +402,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
                     onFocus={() => {
                       if (suggestions.length > 0) setShowDropdown(true);
                     }}
-                    placeholder="Почніть вводити вулицю у м. Запоріжжя..."
+                    placeholder="Введіть вулицю (Запоріжжя)..."
                     className={`w-full rounded-2xl border bg-white dark:bg-slate-900 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:ring-4 pr-10 ${
                       error && !street.trim()
                         ? "border-red-300 focus:border-red-500 focus:ring-red-100"
@@ -499,12 +499,12 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
 
           {/* Conditional Multi-apartment Fields */}
           {!isPrivateHouse && (
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
+            <div className="grid grid-cols-2 items-end gap-2.5 sm:gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
               {/* Apartment */}
-              <div>
+              <div className="min-w-0">
                 <label className="block">
-                  <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Квартира <span className="text-slate-400 font-normal text-[11px]">(за наявності)</span>
+                  <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                    Квартира <span className="text-slate-400 font-normal text-[11px] hidden sm:inline">(за наявності)</span>
                   </span>
                   <input
                     type="text"
@@ -522,7 +522,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
               </div>
 
               {/* Entrance */}
-              <div>
+              <div className="min-w-0">
                 <label className="block">
                   <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Під&apos;їзд
@@ -543,7 +543,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
               </div>
 
               {/* Floor */}
-              <div>
+              <div className="min-w-0">
                 <label className="block">
                   <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Поверх
@@ -564,7 +564,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
               </div>
 
               {/* Intercom Code */}
-              <div>
+              <div className="min-w-0">
                 <label className="block">
                   <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Код домофона
@@ -578,7 +578,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
                       setIntercom(val);
                       triggerChange({ intercom: val });
                     }}
-                    placeholder="Напр. 1234 або К45"
+                    placeholder="Напр. 1234"
                     className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:border-emerald-500 dark:border-emerald-400 focus:ring-4 focus:ring-emerald-100"
                   />
                 </label>
@@ -587,10 +587,10 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
           )}
 
           {/* "Це приватний будинок" Toggle Switch */}
-          <div className="pt-2 flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
-            <div className="flex items-center gap-2.5">
-              <span className="text-lg">🏡</span>
-              <div>
+          <div className="pt-2 flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-lg shrink-0">🏡</span>
+              <div className="min-w-0">
                 <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
                   Це приватний будинок
                 </div>

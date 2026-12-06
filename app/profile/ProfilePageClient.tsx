@@ -610,21 +610,21 @@ export default function ProfilePageClient({
         <div className="mb-6 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm transition-all">
           <button 
             onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-            className="flex w-full items-center justify-between p-6 sm:p-8"
+            className="flex w-full items-center justify-between p-4 sm:p-8"
           >
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 transition-colors group-hover:bg-slate-200">
                 <Settings className="w-5 h-5" />
               </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">Налаштування</h2>
+              <h2 className="text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100">Налаштування</h2>
             </div>
-            <div className="flex items-center justify-center h-10 w-10 rounded-full bg-slate-50 dark:bg-slate-800 transition">
+            <div className="flex items-center justify-center h-10 w-10 rounded-full bg-slate-50 dark:bg-slate-800 transition shrink-0">
               {isSettingsOpen ? <ChevronUp className="w-5 h-5 text-slate-500" /> : <ChevronDown className="w-5 h-5 text-slate-500" />}
             </div>
           </button>
           
           {isSettingsOpen && (
-            <div className="px-6 pb-6 sm:px-8 sm:pb-8 pt-6 sm:pt-8 border-t border-slate-100 dark:border-slate-800">
+            <div className="px-4 pb-5 sm:px-8 sm:pb-8 pt-4 sm:pt-8 border-t border-slate-100 dark:border-slate-800">
               <div className="mb-8 flex justify-end">
                 <button
                   onClick={() => setIsEditing(!isEditing)}
@@ -651,7 +651,7 @@ export default function ProfilePageClient({
                       <input
                         name="name"
                         defaultValue={user.name}
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-500 transition focus:bg-white dark:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-500 transition focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                         required
                       />
                     </div>
@@ -663,7 +663,7 @@ export default function ProfilePageClient({
                       <input
                         name="phone"
                         defaultValue={user.phone || ""}
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-500 transition focus:bg-white dark:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-500 transition focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                       />
                     </div>
                   </div>
@@ -677,7 +677,7 @@ export default function ProfilePageClient({
                         name="address"
                         defaultValue={user.address || ""}
                         placeholder="Вулиця, будинок, квартира у м. Запоріжжя..."
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 transition focus:bg-white dark:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 transition focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                       />
                     </div>
                   </div>
@@ -688,7 +688,7 @@ export default function ProfilePageClient({
                       <select
                         name="cutlery"
                         defaultValue={user.defaultCutlery || 0}
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 appearance-none transition focus:bg-white dark:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 appearance-none transition focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                       >
                         <option value={0}>0</option>
                         <option value={1}>1</option>
@@ -706,7 +706,7 @@ export default function ProfilePageClient({
                         name="notes"
                         defaultValue={user.notes || ""}
                         placeholder="Код домофону, поверх, примітки..."
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 transition focus:bg-white dark:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 transition focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                       />
                     </div>
                   </div>
@@ -752,21 +752,21 @@ export default function ProfilePageClient({
         <div id="purchase-subscription" className="mb-6 rounded-xl border border-blue-100 dark:border-blue-800/50 bg-blue-50/50 dark:bg-blue-900/20 shadow-sm transition-all">
           <button 
             onClick={() => setIsPurchaseOpen(!isPurchaseOpen)}
-            className="flex w-full items-center justify-between p-6 sm:p-8"
+            className="flex w-full items-center justify-between p-4 sm:p-8"
           >
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-800/50 text-blue-600 dark:text-blue-400">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-800/50 text-blue-600 dark:text-blue-400 shrink-0">
                 <RefreshCw className="w-5 h-5" />
               </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-blue-900 dark:text-blue-100">Придбати абонемент</h2>
+              <h2 className="text-lg sm:text-2xl font-bold text-blue-900 dark:text-blue-100 text-left">Придбати абонемент</h2>
             </div>
-            <div className="flex items-center justify-center h-10 w-10 rounded-full bg-blue-100/50 dark:bg-blue-900/50 transition">
+            <div className="flex items-center justify-center h-10 w-10 rounded-full bg-blue-100/50 dark:bg-blue-900/50 transition shrink-0">
               {isPurchaseOpen ? <ChevronUp className="w-5 h-5 text-blue-500" /> : <ChevronDown className="w-5 h-5 text-blue-500" />}
             </div>
           </button>
           
           {isPurchaseOpen && (
-            <div className="px-6 pb-6 sm:px-8 sm:pb-8 pt-6 sm:pt-8 border-t border-blue-100/50 dark:border-blue-800/30">
+            <div className="px-4 pb-5 sm:px-8 sm:pb-8 pt-4 sm:pt-8 border-t border-blue-100/50 dark:border-blue-800/30">
               <div className="mb-8 flex flex-wrap gap-2">
                 {tariffs
                   .filter(t => t.name !== "Template" && !t.name.toLowerCase().includes("indiv"))
@@ -802,21 +802,21 @@ export default function ProfilePageClient({
           <div className="mb-10 rounded-xl border border-emerald-100 dark:border-emerald-800/50 bg-emerald-50/50 dark:bg-emerald-900/20 shadow-sm transition-all">
             <button 
               onClick={() => setIsBalancesOpen(!isBalancesOpen)}
-              className="flex w-full items-center justify-between p-6 sm:p-8"
+              className="flex w-full items-center justify-between p-4 sm:p-8"
             >
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-800/50 text-emerald-600 dark:text-emerald-400">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-800/50 text-emerald-600 dark:text-emerald-400 shrink-0">
                   <CreditCard className="w-5 h-5" />
                 </div>
-                <h2 className="text-xl sm:text-2xl font-bold text-emerald-900 dark:text-emerald-100">Мої абонементи</h2>
+                <h2 className="text-lg sm:text-2xl font-bold text-emerald-900 dark:text-emerald-100 text-left">Мої абонементи</h2>
               </div>
-              <div className="flex items-center justify-center h-10 w-10 rounded-full bg-emerald-100/50 dark:bg-emerald-900/50 transition">
+              <div className="flex items-center justify-center h-10 w-10 rounded-full bg-emerald-100/50 dark:bg-emerald-900/50 transition shrink-0">
                 {isBalancesOpen ? <ChevronUp className="w-5 h-5 text-emerald-600" /> : <ChevronDown className="w-5 h-5 text-emerald-600" />}
               </div>
             </button>
             
             {isBalancesOpen && (
-              <div className="px-6 pb-6 sm:px-8 sm:pb-8 pt-6 sm:pt-8 border-t border-emerald-100/50 dark:border-emerald-800/30">
+              <div className="px-4 pb-5 sm:px-8 sm:pb-8 pt-4 sm:pt-8 border-t border-emerald-100/50 dark:border-emerald-800/30">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {balanceList.map((balance) => (
                     <div key={balance.packageId} className="rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-sm ring-1 ring-emerald-100 dark:ring-emerald-800/50 transition hover:shadow-md">

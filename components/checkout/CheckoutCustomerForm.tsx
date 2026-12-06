@@ -94,12 +94,12 @@ export function CheckoutCustomerForm({
   const orderAmount = Math.max(0, grandGrossTotal);
 
   return (
-    <section className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-sm sm:p-8">
-      <div className="mb-8">
+    <section className="min-w-0 max-w-full rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm sm:p-8">
+      <div className="mb-6 sm:mb-8">
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Контактні дані</p>
         <h2 className="mt-2 text-2xl font-bold text-slate-950 dark:text-slate-50">Куди і кому доставляти</h2>
-        <div className="mt-3 inline-flex items-center gap-2 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/30 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
-          <span>📍</span>
+        <div className="mt-3 inline-flex items-start sm:items-center gap-2 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/30 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
+          <span className="shrink-0">📍</span>
           <span>Наразі доставка здійснюється лише в межах <strong>м. Запоріжжя</strong></span>
         </div>
         <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-400">
@@ -109,7 +109,7 @@ export function CheckoutCustomerForm({
 
 
 
-      <div className="mb-8 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-6">
+      <div className="mb-6 sm:mb-8 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-4 sm:p-6">
         <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">Спосіб оплати</h3>
 
         {hasIndivInCart || isIndivCurrent ? (
@@ -221,10 +221,10 @@ export function CheckoutCustomerForm({
             </div>
 
             {paymentMethod === "bank_transfer" && orderAmount > 0 && (
-              <div className="mt-2 space-y-3">
+              <div className="mt-2 space-y-3 min-w-0">
                 <IbanPaymentDetails ibanDetails={ibanDetails} amount={orderAmount} />
                 
-                <div className="p-4 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <div className="p-3.5 sm:p-4 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                   <label className="block text-sm font-semibold text-gray-900 dark:text-slate-100 mb-1">
                     Завантажте квитанцію про оплату
                   </label>
@@ -235,7 +235,7 @@ export function CheckoutCustomerForm({
                     type="file" 
                     accept="image/*,application/pdf,.pdf"
                     onChange={(e) => setFile?.(e.target.files?.[0] || null)}
-                    className="block w-full text-sm text-gray-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 dark:file:bg-emerald-950/60 dark:file:text-emerald-400 cursor-pointer"
+                    className="block w-full max-w-full overflow-hidden text-xs sm:text-sm text-gray-500 dark:text-slate-400 file:mr-3 sm:file:mr-4 file:py-2 file:px-3 sm:file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 dark:file:bg-emerald-950/60 dark:file:text-emerald-400 cursor-pointer"
                   />
                 </div>
               </div>
@@ -356,12 +356,12 @@ export function CheckoutCustomerForm({
             </div>
           </label>
           {watch("sendEmailReceipt") && (
-            <div className="mt-4 pl-8">
+            <div className="mt-4 sm:pl-8">
               <input
                 type="email"
                 {...register("receiptEmail")}
                 placeholder="Введіть ваш Email..."
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:border-emerald-500 dark:border-emerald-400 focus:bg-white dark:bg-slate-900 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:border-emerald-500 dark:border-emerald-400 focus:bg-white dark:focus:bg-slate-900 focus:ring-4 focus:ring-emerald-100"
                 aria-invalid={errors.receiptEmail ? "true" : "false"}
               />
               {errors.receiptEmail && (

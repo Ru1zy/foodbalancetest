@@ -121,6 +121,33 @@ body {
   animation-delay: 4s;
 }
 
+@keyframes bubble-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0;
+  }
+  15% {
+    opacity: var(--bubble-opacity, 0.35);
+  }
+  50% {
+    transform: translate3d(var(--bubble-drift, 24px), -55vh, 0) scale(1);
+    opacity: var(--bubble-opacity, 0.35);
+  }
+  85% {
+    opacity: var(--bubble-opacity, 0.35);
+  }
+  100% {
+    transform: translate3d(calc(var(--bubble-drift, 24px) * -0.5), -115vh, 0) scale(1.12);
+    opacity: 0;
+  }
+}
+
+.animate-bubble-rise {
+  animation: bubble-rise var(--bubble-duration, 18s) linear infinite;
+  animation-delay: var(--bubble-delay, 0s);
+  will-change: transform, opacity;
+}
+
 @keyframes pulse-subtle {
   0%, 100% {
     transform: scale(1);

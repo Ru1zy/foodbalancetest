@@ -256,19 +256,19 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
       {/* Lightbox Modal for Flyer in Step 2 */}
       {showFlyerModal && flyerUrl && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-200"
           onClick={() => setShowFlyerModal(false)}
         >
           <div
-            className="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center justify-center"
+            className="relative max-w-4xl w-full max-h-[90dvh] flex flex-col items-center justify-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative overflow-hidden rounded-2xl max-h-[80vh] flex items-center justify-center">
+            <div className="relative overflow-hidden rounded-2xl max-h-[78dvh] flex items-center justify-center">
               <img
                 src={flyerUrl}
                 alt="Таблиця цін та знижок"
                 style={{ transform: `scale(${zoomScale})` }}
-                className="max-h-[80vh] w-auto object-contain rounded-xl shadow-2xl transition-transform duration-200 cursor-zoom-in"
+                className="max-h-[78dvh] w-auto max-w-full object-contain rounded-xl shadow-2xl transition-transform duration-200 cursor-zoom-in"
                 onClick={() => setZoomScale((s) => (s >= 2 ? 1 : +(s + 0.5).toFixed(1)))}
               />
             </div>
@@ -310,8 +310,9 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
             <button
               type="button"
               onClick={() => setShowFlyerModal(false)}
-              className="absolute -top-3 -right-3 sm:top-0 sm:right-0 h-10 w-10 flex items-center justify-center rounded-full bg-white/20 text-white text-2xl hover:bg-white/40 transition-colors z-50 backdrop-blur-md border border-white/30"
+              className="fixed top-3 right-3 sm:top-5 sm:right-5 h-10 w-10 flex items-center justify-center rounded-full bg-white/20 text-white text-2xl hover:bg-white/40 transition-colors z-[110] backdrop-blur-md border border-white/30 cursor-pointer"
               title="Закрити"
+              aria-label="Закрити"
             >
               &times;
             </button>

@@ -546,14 +546,15 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
               </div>
 
               {/* Slide Navigation Buttons */}
-              <div className="flex items-center justify-between gap-3 pt-2">
+              <div className="flex items-center justify-between gap-2 sm:gap-3 pt-2">
                 <button
                   type="button"
                   disabled={activeSlideIndex === 0}
                   onClick={() => setActiveSlideIndex(prev => Math.max(0, prev - 1))}
-                  className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-300 transition hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-30 active:scale-95"
+                  className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-300 transition hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-30 active:scale-95 whitespace-nowrap"
                 >
-                  ← Попередній слайд
+                  <span className="sm:hidden">← Назад</span>
+                  <span className="hidden sm:inline">← Попередній слайд</span>
                 </button>
 
                 <div className="flex items-center gap-1.5">
@@ -574,9 +575,10 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                   type="button"
                   disabled={activeSlideIndex === sushkaSlides.length - 1}
                   onClick={() => setActiveSlideIndex(prev => Math.min(sushkaSlides.length - 1, prev + 1))}
-                  className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-300 transition hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-30 active:scale-95"
+                  className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-300 transition hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-30 active:scale-95 whitespace-nowrap"
                 >
-                  Наступний слайд →
+                  <span className="sm:hidden">Далі →</span>
+                  <span className="hidden sm:inline">Наступний слайд →</span>
                 </button>
               </div>
             </div>

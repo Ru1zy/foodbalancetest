@@ -50,28 +50,29 @@ export default function IbanPaymentDetails({
 
   return (
     <div
-      className={`rounded-2xl border border-emerald-200/90 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 sm:p-5 shadow-xs ${className}`}
+      className={`rounded-2xl border border-emerald-200/90 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-3.5 sm:p-5 shadow-xs min-w-0 max-w-full ${className}`}
     >
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+      <div className="flex items-start sm:items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
             <CreditCard className="w-5 h-5" />
           </div>
-          <div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-              Оплата за реквізитами <span>💚</span>
+          <div className="min-w-0">
+            <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
+              <span>Оплата за реквізитами</span>
+              <span>💚</span>
             </h4>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Переказ за номером рахунку (IBAN)
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-700/60">
+        <span className="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-700/60">
           IBAN
         </span>
       </div>
 
-      <div className="mb-3 rounded-xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 px-3.5 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center gap-2">
+      <div className="mb-3 rounded-xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 px-3 sm:px-3.5 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-start sm:items-center gap-2">
         <span className="shrink-0">📍</span>
         <span>
           Зверніть увагу: наразі доставка працює лише по <strong>м. Запоріжжя</strong>.
@@ -80,7 +81,7 @@ export default function IbanPaymentDetails({
 
       {typeof amount === "number" && amount > 0 && (
         <div className="mb-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/80 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mb-1">
             <span className="font-semibold uppercase tracking-wider text-[10px] text-emerald-700 dark:text-emerald-400">
               Сума до сплати
             </span>

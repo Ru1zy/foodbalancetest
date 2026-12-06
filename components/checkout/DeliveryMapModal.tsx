@@ -241,17 +241,17 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col h-[85vh] max-h-[680px]">
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="relative w-full max-w-[calc(100vw-1rem)] sm:max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col h-[88dvh] sm:h-[85dvh] max-h-[680px]">
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xl">📍</span>
-            <div>
-              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base sm:text-lg">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-lg sm:text-xl shrink-0">📍</span>
+            <div className="min-w-0">
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-lg leading-tight">
                 Вкажіть адресу на карті Запоріжжя
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-snug">
                 Перетягніть маркер або торкніться потрібного будинку
               </p>
             </div>
@@ -259,37 +259,43 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
           <button
             type="button"
             onClick={onClose}
-            className="h-8 w-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-lg"
+            aria-label="Закрити карту"
+            className="h-8 w-8 shrink-0 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-lg cursor-pointer"
           >
             ✕
           </button>
         </div>
 
         {/* Map Canvas Area */}
-        <div className="relative flex-1 w-full bg-slate-100 dark:bg-slate-950">
+        <div className="relative flex-1 min-h-0 w-full bg-slate-100 dark:bg-slate-950">
           <div ref={mapContainerRef} className="h-full w-full" />
 
-          {/* Delivery Zone Badge / Frame Indicator */}
-          <div className="absolute top-3 left-14 z-[400] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-lg border border-emerald-500/40 flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 pointer-events-none">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20" />
-            <span>Зона доставки: м. Запоріжжя, Сонячне, Володимирівське</span>
-          </div>
+          {/* Top Bar: Zone Badge + Locate Me arranged in flex row so they never overlap */}
+          <div className="pointer-events-none absolute top-2.5 left-12 right-2.5 sm:top-3 sm:left-14 sm:right-3 z-[400] flex items-start justify-between gap-2">
+            <div className="min-w-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-2.5 py-1.5 sm:px-3 rounded-xl shadow-lg border border-emerald-500/40 flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight">
+              <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 shrink-0 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20" />
+              <span className="break-words">
+                <span className="sm:hidden">Зона: Запоріжжя, Сонячне, Володимирівське</span>
+                <span className="hidden sm:inline">Зона доставки: м. Запоріжжя, Сонячне, Володимирівське</span>
+              </span>
+            </div>
 
-          {/* Quick Locate Me Button */}
-          <button
-            type="button"
-            disabled={locating}
-            onClick={handleLocateMe}
-            className="absolute top-3 right-3 z-[400] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 disabled:opacity-70 transition flex items-center gap-1.5 text-xs font-bold cursor-pointer"
-            title="Знайти мене"
-          >
-            {locating ? (
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
-            ) : (
-              <span>🎯</span>
-            )}
-            <span className="hidden sm:inline">{locating ? "Пошук..." : "Моє розташування"}</span>
-          </button>
+            <button
+              type="button"
+              disabled={locating}
+              onClick={handleLocateMe}
+              className="pointer-events-auto shrink-0 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 p-2 sm:px-3 sm:py-2 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 disabled:opacity-70 transition flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+              title="Знайти мене"
+              aria-label="Моє розташування"
+            >
+              {locating ? (
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+              ) : (
+                <span>🎯</span>
+              )}
+              <span className="hidden sm:inline">{locating ? "Пошук..." : "Моє розташування"}</span>
+            </button>
+          </div>
 
           {geoError && (
             <div className="absolute bottom-3 left-3 right-3 z-[400] rounded-xl bg-red-600/95 text-white px-3.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md flex items-center justify-between gap-2">
@@ -307,12 +313,12 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
         </div>
 
         {/* Modal Bottom Card */}
-        <div className="p-4 sm:p-5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="p-3.5 sm:p-5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="min-w-0 flex-1 w-full">
             <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
               Визначена адреса
             </span>
-            <div className="font-extrabold text-slate-900 dark:text-slate-100 text-sm sm:text-base truncate">
+            <div className="font-extrabold text-slate-900 dark:text-slate-100 text-sm sm:text-base break-words leading-snug">
               {loading ? (
                 <span className="inline-flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
@@ -330,7 +336,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
               )}
             </div>
             {!isOutOfZone && (addressData?.quarter || addressData?.settlement) && (
-              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              <div className="text-xs text-slate-500 dark:text-slate-400 break-words">
                 {addressData.settlement && addressData.settlement !== "Запоріжжя"
                   ? addressData.quarter && addressData.quarter !== addressData.settlement
                     ? `${addressData.quarter}, ${addressData.settlement}`
@@ -352,19 +358,19 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
                   onClose();
                   onSwitchToManual();
                 }}
-                className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400 hover:text-amber-500 underline underline-offset-2 cursor-pointer"
+                className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400 hover:text-amber-500 underline underline-offset-2 text-left leading-snug cursor-pointer"
               >
-                <span>✏️</span>
+                <span className="shrink-0">✏️</span>
                 <span>Не можете знайти на карті? Ввести вручну</span>
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs sm:text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              className="px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs sm:text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
             >
               Скасувати
             </button>
@@ -372,9 +378,10 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
               type="button"
               disabled={loading || isOutOfZone || !addressData?.fullStreet}
               onClick={handleConfirm}
-              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+              className="px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
             >
-              Підтвердити адресу
+              <span className="sm:hidden">Підтвердити</span>
+              <span className="hidden sm:inline">Підтвердити адресу</span>
             </button>
           </div>
         </div>
