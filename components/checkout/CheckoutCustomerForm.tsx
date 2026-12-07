@@ -1,10 +1,11 @@
 import { useFormContext, type FieldErrors } from "react-hook-form";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { isIndivPackage } from "@/lib/order-selection";
 import { CartItem } from "@/lib/orderStore";
 import { CheckoutSchema } from "@/lib/validations";
-import { SITE_CONFIG } from "@/lib/site-config";
 import IbanPaymentDetails from "@/components/payment/IbanPaymentDetails";
+import IbanReceiptUpload, { IbanReceiptSubmitNotice } from "@/components/payment/IbanReceiptUpload";
 import DeliveryAddressPicker from "./DeliveryAddressPicker";
 
 type Props = {
@@ -69,6 +70,8 @@ export function CheckoutCustomerForm({
   const prevCutleryRef = useRef<number | null>(null);
 
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const receiptBoxRef = useRef<HTMLDivElement>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
 
   useEffect(() => {
     register("address");
@@ -80,7 +83,22 @@ export function CheckoutCustomerForm({
     }
   }, [feedback]);
 
+  const orderAmount = Math.max(0, grandGrossTotal);
+  const requiresIbanReceipt =
+    paymentMethod === "bank_transfer" &&
+    orderAmount > 0 &&
+    !hasIndivInCart &&
+    !isIndivCurrent;
+
+  const activeReceiptError = requiresIbanReceipt && !file ? receiptError : null;
+
+  const missingReceiptMessage =
+    "Ви не можете підтвердити замовлення без квитанції про оплату. Завантажте скріншот або PDF-чек вище.";
+
   const onInvalid = (fieldErrors: FieldErrors<CheckoutSchema>) => {
+    if (requiresIbanReceipt && !file) {
+      setReceiptError(missingReceiptMessage);
+    }
     const firstKey = Object.keys(fieldErrors)[0];
     if (firstKey) {
       const el = document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null;
@@ -91,7 +109,21 @@ export function CheckoutCustomerForm({
     }
   };
 
-  const orderAmount = Math.max(0, grandGrossTotal);
+  const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    if (requiresIbanReceipt && !file) {
+      setReceiptError(missingReceiptMessage);
+    }
+    return handleSubmit((data) => {
+      if (requiresIbanReceipt && !file) {
+        setReceiptError(missingReceiptMessage);
+        toast.error(missingReceiptMessage);
+        receiptBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      setReceiptError(null);
+      onValidSubmit(data);
+    }, onInvalid)(e);
+  };
 
   return (
     <section className="min-w-0 max-w-full rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm sm:p-8">
@@ -223,21 +255,16 @@ export function CheckoutCustomerForm({
             {paymentMethod === "bank_transfer" && orderAmount > 0 && (
               <div className="mt-2 space-y-3 min-w-0">
                 <IbanPaymentDetails ibanDetails={ibanDetails} amount={orderAmount} />
-                
-                <div className="p-3.5 sm:p-4 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-                  <label className="block text-sm font-semibold text-gray-900 dark:text-slate-100 mb-1">
-                    Завантажте квитанцію про оплату
-                  </label>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-                    Прикріпіть файл або скріншот (PNG, JPG або PDF-квитанція з банку)
-                  </p>
-                  <input 
-                    type="file" 
-                    accept="image/*,application/pdf,.pdf"
-                    onChange={(e) => setFile?.(e.target.files?.[0] || null)}
-                    className="block w-full max-w-full overflow-hidden text-xs sm:text-sm text-gray-500 dark:text-slate-400 file:mr-3 sm:file:mr-4 file:py-2 file:px-3 sm:file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 dark:file:bg-emerald-950/60 dark:file:text-emerald-400 cursor-pointer"
-                  />
-                </div>
+
+                <IbanReceiptUpload
+                  file={file}
+                  onFileChange={(nextFile) => {
+                    setFile?.(nextFile);
+                    if (nextFile) setReceiptError(null);
+                  }}
+                  error={activeReceiptError}
+                  containerRef={receiptBoxRef}
+                />
               </div>
             )}
           </div>
@@ -257,7 +284,7 @@ export function CheckoutCustomerForm({
         </div>
       )}
 
-      <form className="space-y-6" onSubmit={handleSubmit(onValidSubmit, onInvalid)}>
+      <form className="space-y-6" onSubmit={handleFormSubmit}>
         <div className="grid gap-4 md:grid-cols-2 md:gap-5">
           <label className="block">
             <span className="mb-2 block text-sm font-semibold text-slate-900 dark:text-slate-100">ПІБ</span>
@@ -389,25 +416,35 @@ export function CheckoutCustomerForm({
                 Натискаючи кнопку, ви передаєте замовлення менеджеру в обробку.
               </p>
             </div>
-            <button
-              type="submit"
-              disabled={isPending || (cartTotalDays === 0 && cartItems.length === 0) || (paymentMethod === "bank_transfer" && !file && grandGrossTotal > 0)}
-              className={`inline-flex w-full items-center justify-center rounded-2xl px-6 py-4 text-base font-bold transition-all duration-200 ease-out active:scale-95 sm:w-full ${
-                isPending || (cartTotalDays === 0 && cartItems.length === 0) || (paymentMethod === "bank_transfer" && !file && grandGrossTotal > 0)
-                  ? "cursor-not-allowed bg-slate-200 text-slate-400"
-                  : "bg-emerald-600 text-white hover:bg-emerald-700 shadow-md hover:shadow-lg"
-              }`}
-            >
-              {isPending
-                ? "Надсилаємо..."
-                : grandGrossTotal === 0
-                ? "Оформити з абонемента (0 ₴)"
-                : totalBalanceDaysUsedAcrossCart > 0
-                ? `Підтвердити замовлення (${grandGrossTotal} ₴)`
-                : isIndivPackage(selectedPackageRaw ?? undefined) && orderTotalUah === 0
-                ? "Надіслати заявку"
-                : `Підтвердити замовлення (${grandGrossTotal} ₴)`}
-            </button>
+            <div className="w-full space-y-3">
+              <IbanReceiptSubmitNotice
+                visible={requiresIbanReceipt && !file}
+                error={activeReceiptError}
+                onScrollToUpload={() =>
+                  receiptBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+                }
+              />
+
+              <button
+                type="submit"
+                disabled={isPending || (cartTotalDays === 0 && cartItems.length === 0)}
+                className={`inline-flex w-full items-center justify-center rounded-2xl px-6 py-4 text-base font-bold transition-all duration-200 ease-out active:scale-95 sm:w-full ${
+                  isPending || (cartTotalDays === 0 && cartItems.length === 0)
+                    ? "cursor-not-allowed bg-slate-200 text-slate-400"
+                    : "bg-emerald-600 text-white hover:bg-emerald-700 shadow-md hover:shadow-lg cursor-pointer"
+                }`}
+              >
+                {isPending
+                  ? "Надсилаємо..."
+                  : grandGrossTotal === 0
+                  ? "Оформити з абонемента (0 ₴)"
+                  : totalBalanceDaysUsedAcrossCart > 0
+                  ? `Підтвердити замовлення (${grandGrossTotal} ₴)`
+                  : isIndivPackage(selectedPackageRaw ?? undefined) && orderTotalUah === 0
+                  ? "Надіслати заявку"
+                  : `Підтвердити замовлення (${grandGrossTotal} ₴)`}
+              </button>
+            </div>
           </div>
         </div>
       </form>

@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import { AlertCircle } from "lucide-react";
 import { 
   calculateSubscriptionPrice, 
   getDiscountForPackage
 } from "@/lib/subscription-logic";
 import { createSubscriptionPurchaseAction } from "@/app/actions/subscription";
 import { uploadReceiptAction } from "@/app/actions/upload-receipt";
-import { SITE_CONFIG } from "@/lib/site-config";
 import IbanPaymentDetails from "@/components/payment/IbanPaymentDetails";
-import type { SubscriptionPurchase } from "@prisma/client";
+import IbanReceiptUpload, { IbanReceiptSubmitNotice } from "@/components/payment/IbanReceiptUpload";
 
 type Pkg = {
   id: string;
@@ -44,6 +45,11 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
   const [isProcessing, setIsProcessing] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+  const receiptBoxRef = useRef<HTMLDivElement>(null);
+
+  const activeReceiptError =
+    paymentMethod === "bank_transfer" && !file ? receiptError : null;
 
   // Validate day input boundaries
   const handleDaysChange = (newDays: number) => {
@@ -59,7 +65,11 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
     setSuccess(null);
 
     if (paymentMethod === "bank_transfer" && !file) {
-      setError("Будь ласка, завантажте скріншот квитанції про оплату.");
+      const msg = "Ви не можете оформити покупку без квитанції про оплату. Будь ласка, завантажте скріншот або PDF-чек вище.";
+      setReceiptError(msg);
+      setError(msg);
+      toast.error(msg);
+      receiptBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       setIsProcessing(false);
       return;
     }
@@ -278,20 +288,18 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
             <div className="space-y-3">
               <IbanPaymentDetails ibanDetails={ibanDetails} amount={totalDiscounted} />
 
-              <div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 sm:p-4 text-sm">
-                <label className="block text-sm font-semibold text-gray-900 dark:text-slate-100 mb-1">
-                  Завантажте квитанцію про оплату
-                </label>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-                  Прикріпіть файл або скріншот (PNG, JPG або PDF-квитанція з банку)
-                </p>
-                <input 
-                  type="file" 
-                  accept="image/*,application/pdf,.pdf"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  className="block w-full max-w-full overflow-hidden text-xs sm:text-sm text-gray-500 dark:text-slate-400 file:mr-3 sm:file:mr-4 file:py-2 file:px-3 sm:file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 dark:file:bg-emerald-950/60 dark:file:text-emerald-400 cursor-pointer"
-                />
-              </div>
+              <IbanReceiptUpload
+                file={file}
+                onFileChange={(nextFile) => {
+                  setFile(nextFile);
+                  if (nextFile) {
+                    setReceiptError(null);
+                    setError(null);
+                  }
+                }}
+                error={activeReceiptError}
+                containerRef={receiptBoxRef}
+              />
             </div>
           )}
           
@@ -328,11 +336,27 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
           </div>
         </div>
 
+        <IbanReceiptSubmitNotice
+          visible={paymentMethod === "bank_transfer" && !file}
+          error={activeReceiptError}
+          onScrollToUpload={() =>
+            receiptBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+          }
+          className="mb-3"
+        />
+
+        {error && !activeReceiptError && (
+          <div className="mb-3 flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-red-700 dark:text-red-300">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
         <button
           type="button"
           disabled={isProcessing}
           onClick={handlePurchase}
-          className="w-full rounded-2xl bg-emerald-600 py-4 text-lg font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+          className="w-full rounded-2xl bg-emerald-600 py-4 text-lg font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
         >
           {isProcessing ? "Обробка..." : "Оформити покупку"}
         </button>

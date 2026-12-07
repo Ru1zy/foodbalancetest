@@ -21,7 +21,7 @@ export default function Logo() {
 
   return (
     <Link href="/" onClick={handleLogoClick} className="flex items-center gap-3 group">
-        <div className="relative flex h-11 w-11 items-center justify-center">
+        <div className="relative flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center shrink-0">
           <img src="/foodbalancelogo.png" alt="Food Balance" className="h-full w-full object-contain drop-shadow-sm" />
         </div>
       <div className="hidden sm:block">

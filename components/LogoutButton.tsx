@@ -31,11 +31,12 @@ export default function LogoutButton() {
   return (
     <button
       onClick={handleLogout}
-      className="flex items-center justify-center rounded-xl bg-red-600 p-2 sm:px-4 sm:py-2 text-sm font-semibold text-white transition hover:bg-red-700"
+      className="flex h-8 w-8 sm:h-9 sm:w-9 xl:w-auto items-center justify-center rounded-xl bg-red-600 xl:px-3.5 text-xs sm:text-sm font-semibold text-white transition hover:bg-red-700 shrink-0 cursor-pointer"
       title="Вийти"
+      aria-label="Вийти"
     >
-      <LogOut className="h-5 w-5 sm:hidden" />
-      <span className="hidden sm:inline">Вийти</span>
+      <LogOut className="h-4 w-4 xl:hidden" />
+      <span className="hidden xl:inline">Вийти</span>
     </button>
   );
 }

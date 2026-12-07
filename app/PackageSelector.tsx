@@ -170,11 +170,11 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
   const dragStartRef = useRef({ x: 0, y: 0 });
   const lastTouchTimeRef = useRef(0);
 
-  // Sorting and reconstruction logic
+  // Sorting and reconstruction logic (Indiv card stays hidden on the landing grid,
+  // while per-day individual selection remains enabled inside standard packages)
   const { sortedMainItems, sushkaOptions } = useMemo(() => {
     const standards = tariffs.filter(t => ["Slim", "Balance", "Active", "Sport"].includes(t.name));
     const sushkas = tariffs.filter(t => t.name.includes("Sushka"));
-    const indivs = tariffs.filter(t => t.name.includes("Indiv"));
     
     // 1. Sort standard packages by basePrice
     standards.sort((a, b) => a.basePrice - b.basePrice);
@@ -188,11 +188,6 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
     // Insert "Sushka" at exact index 4 (5th position)
     if (sushkas.length > 0) {
       result.splice(4, 0, { type: "sushka-folder" });
-    }
-    
-    // Insert "Indiv" at exact index 5 (6th position)
-    if (indivs.length > 0) {
-      result.splice(5, 0, ...indivs);
     }
 
     return { 
@@ -834,13 +829,13 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
         </div>
       </div>
 
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="flex flex-wrap justify-center gap-6">
         {sortedMainItems.map((item) => {
           if ("type" in item && item.type === "sushka-folder") {
             return (
               <div
                 key="sushka-folder"
-                className="w-full flex flex-col rounded-3xl border border-emerald-200/80 dark:border-emerald-900/60 bg-white dark:bg-slate-900 overflow-hidden shadow-sm hover:shadow-2xl hover:border-emerald-500/60 transition-all duration-300 hover:-translate-y-1.5"
+                className="w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc((100%-3rem)/3)] flex flex-col rounded-3xl border border-emerald-200/80 dark:border-emerald-900/60 bg-white dark:bg-slate-900 overflow-hidden shadow-sm hover:shadow-2xl hover:border-emerald-500/60 transition-all duration-300 hover:-translate-y-1.5"
               >
                 {/* Top visual banner */}
                 <div
@@ -1047,7 +1042,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
           return (
             <div
               key={pkg.id}
-              className="w-full flex flex-col rounded-3xl border border-gray-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm hover:shadow-2xl hover:border-emerald-500/60 transition-all duration-300 hover:-translate-y-1.5"
+              className="w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc((100%-3rem)/3)] flex flex-col rounded-3xl border border-gray-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm hover:shadow-2xl hover:border-emerald-500/60 transition-all duration-300 hover:-translate-y-1.5"
             >
               {/* Top visual banner */}
               {previewUrl && (

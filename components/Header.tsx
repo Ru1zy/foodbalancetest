@@ -7,6 +7,7 @@ import prisma from "@/lib/prisma";
 import { verifyAuthToken } from "@/lib/auth-token";
 import { ThemeToggle } from "./ThemeToggle";
 import HeaderCartButton from "./HeaderCartButton";
+import HeaderSubscriptionsButton from "./HeaderSubscriptionsButton";
 import HeaderSupportButton from "./HeaderSupportButton";
 import { Phone } from "lucide-react";
 import { SITE_CONFIG } from "@/lib/site-config";
@@ -47,33 +48,37 @@ export default async function Header() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-gray-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-sm">
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
-        <div className="flex h-16 sm:h-20 items-center justify-between gap-2">
+      <div className="mx-auto max-w-7xl px-2.5 sm:px-6 lg:px-8">
+        <div className="flex h-16 sm:h-20 items-center justify-between gap-1.5 sm:gap-2">
           <div className="shrink-0">
             <Logo />
           </div>
 
-          <nav className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink-0">
+          <nav className="flex items-center gap-1 sm:gap-2 xl:gap-2.5 min-w-0 shrink-0">
             {/* Corporate phone quick call button */}
             <a
               href={`tel:${headerPhone.replace(/[^\d+]/g, "")}`}
-              className="hidden md:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all duration-200 text-xs xl:text-sm font-bold shadow-2xs group cursor-pointer"
+              className="hidden lg:inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all duration-200 text-xs xl:text-sm font-bold shadow-2xs group cursor-pointer whitespace-nowrap"
               title="Зателефонувати до Food Balance"
             >
               <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" />
               <span>{headerPhone}</span>
             </a>
             <HeaderCartButton />
+            <HeaderSubscriptionsButton
+              isAuthenticated={isAuthenticated}
+              needsOnboarding={needsOnboarding}
+            />
             <HeaderSupportButton />
             <ThemeToggle />
             {isAuthenticated ? (
               <>
                 {needsOnboarding ? (
                   // User needs onboarding - show only logout
-                  <div className="flex items-center gap-1.5 sm:gap-3">
+                  <div className="flex items-center gap-1 sm:gap-2">
                     <Link
                       href="/onboarding"
-                      className="rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 whitespace-nowrap"
+                      className="rounded-lg px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 whitespace-nowrap"
                     >
                       <span className="sm:hidden">Профіль</span>
                       <span className="hidden sm:inline">Завершіть реєстрацію</span>
@@ -85,7 +90,9 @@ export default async function Header() {
                   <>
                     <Link
                       href="/profile"
-                      className="flex items-center gap-2 rounded-xl px-2.5 sm:px-5 py-2 sm:py-2.5 text-sm font-bold text-gray-900 dark:text-slate-100 border border-gray-200 dark:border-slate-700 hover:border-gray-300 dark:hover:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-800 shrink-0"
+                      className="flex h-8 w-8 sm:h-9 sm:w-auto items-center justify-center sm:gap-1.5 rounded-xl sm:px-3.5 text-xs sm:text-sm font-bold text-gray-900 dark:text-slate-100 border border-gray-200 dark:border-slate-700 hover:border-gray-300 dark:hover:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-800 shrink-0"
+                      title="Особистий кабінет"
+                      aria-label="Профіль"
                     >
                       <span>👤</span>
                       <span className="hidden sm:inline">Профіль</span>

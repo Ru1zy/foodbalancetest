@@ -8,7 +8,7 @@ export default function TelegramAuthButton() {
   return (
     <button
       onClick={() => openAuthModal()}
-      className="rounded-xl bg-emerald-600 px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition whitespace-nowrap shrink-0 cursor-pointer"
+      className="inline-flex h-8 sm:h-9 items-center justify-center rounded-xl bg-emerald-600 px-2.5 sm:px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition whitespace-nowrap shrink-0 cursor-pointer"
     >
       Увійти
     </button>
