@@ -17,10 +17,22 @@ export async function confirmPaymentAction(purchaseId: string) {
 
   try {
     await prisma.$transaction(async (tx) => {
+      const purchase = await tx.subscriptionPurchase.findUnique({
+        where: { id: purchaseId },
+      });
+
+      if (!purchase) {
+        throw new Error("NOT_FOUND");
+      }
+
+      if (purchase.status === "PAID") {
+        throw new Error("ALREADY_PAID");
+      }
+
       const updated = await tx.subscriptionPurchase.updateMany({
         where: {
           id: purchaseId,
-          status: "CREDITED_PENDING_CONFIRMATION",
+          status: { in: ["PENDING", "CREDITED_PENDING_CONFIRMATION"] },
         },
         data: {
           status: "PAID",
@@ -31,6 +43,26 @@ export async function confirmPaymentAction(purchaseId: string) {
 
       if (updated.count !== 1) {
         throw new Error("INVALID_STATUS");
+      }
+
+      // Monobank PENDING subscriptions had not credited days in advance, so credit now
+      if (purchase.status === "PENDING") {
+        await tx.userBalance.upsert({
+          where: {
+            userId_packageId: {
+              userId: purchase.userId,
+              packageId: purchase.packageId,
+            },
+          },
+          create: {
+            userId: purchase.userId,
+            packageId: purchase.packageId,
+            totalDays: purchase.days,
+          },
+          update: {
+            totalDays: { increment: purchase.days },
+          },
+        });
       }
 
       await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", {
@@ -46,8 +78,16 @@ export async function confirmPaymentAction(purchaseId: string) {
 
     return { ok: true };
   } catch (error: unknown) {
-    if (error instanceof Error && error.message === "INVALID_STATUS") {
-      return { ok: false, error: "Статус оплати вже змінився (підтверджено або скасовано)" };
+    if (error instanceof Error) {
+      if (error.message === "NOT_FOUND") {
+        return { ok: false, error: "Покупку не знайдено" };
+      }
+      if (error.message === "ALREADY_PAID") {
+        return { ok: false, error: "Оплату вже підтверджено" };
+      }
+      if (error.message === "INVALID_STATUS") {
+        return { ok: false, error: "Статус оплати вже змінився (підтверджено або скасовано)" };
+      }
     }
     console.error("Failed to confirm payment:", error);
     return { ok: false, error: "Помилка при підтвердженні оплати" };

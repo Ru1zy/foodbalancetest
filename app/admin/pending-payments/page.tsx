@@ -1,5 +1,6 @@
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { redirect } from "next/navigation";
+import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import PendingPaymentsClient, { type RefundItem } from "./PendingPaymentsClient";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
@@ -26,30 +27,29 @@ export default async function PendingPaymentsPage(props: {
 
   const isHistory = tab === "history";
 
-  // 1. Pending counts for subscription purchases (IBAN)
+  const pendingOrderWhere: Prisma.OrderWhereInput = {
+    isPaid: false,
+    status: { notIn: ["Скасовано", "cancelled", "archived"] },
+    OR: [
+      { paymentMethod: "bank_transfer" },
+      { receiptUrl: { not: null } },
+      {
+        AND: [
+          { price: { gt: 0 } },
+          { paymentMethod: { in: ["cash", "plata", "monobank"] } },
+        ],
+      },
+    ],
+  };
+
+  // 1. Pending counts for subscription purchases (IBAN + Cash + Unpaid Monobank)
   const pendingPurchasesCount = await prisma.subscriptionPurchase.count({
-    where: { status: "CREDITED_PENDING_CONFIRMATION" },
+    where: { status: { in: ["CREDITED_PENDING_CONFIRMATION", "PENDING"] } },
   });
 
-  // 2. Pending counts for daily ration orders (IBAN / receipt unconfirmed)
+  // 2. Pending counts for daily ration orders (IBAN + Cash + Unpaid Monobank)
   const pendingOrdersCount = await prisma.order.count({
-    where: {
-      AND: [
-        {
-          OR: [
-            { paymentMethod: "bank_transfer" },
-            { receiptUrl: { not: null } },
-          ],
-        },
-        {
-          isPaid: false,
-          NOT: [
-            { status: "Скасовано" },
-            { status: "cancelled" },
-          ],
-        },
-      ],
-    },
+    where: pendingOrderWhere,
   });
 
   // 3. Fetch potential refund orders:
@@ -210,11 +210,11 @@ export default async function PendingPaymentsPage(props: {
   const pendingRefundsCount = pendingRefunds.length;
   const displayedRefunds = isHistory ? historyRefunds : pendingRefunds;
 
-  // Fetch subscription purchases
+  // Fetch subscription purchases (pending includes IBAN, Cash, and unpaid Monobank)
   const purchases = await prisma.subscriptionPurchase.findMany({
     where: isHistory
-      ? { status: { not: "CREDITED_PENDING_CONFIRMATION" } }
-      : { status: "CREDITED_PENDING_CONFIRMATION" },
+      ? { status: { in: ["PAID", "CANCELLED", "FAILED"] } }
+      : { status: { in: ["CREDITED_PENDING_CONFIRMATION", "PENDING"] } },
     include: {
       user: {
         select: {
@@ -226,46 +226,29 @@ export default async function PendingPaymentsPage(props: {
     orderBy: {
       createdAt: "desc",
     },
-    ...(isHistory ? { take: 100 } : {}),
+    ...(isHistory ? { take: 150 } : {}),
   });
 
-  // Fetch daily ration orders with bank_transfer or receipt
+  // Fetch daily ration orders (IBAN, Cash, Monobank)
   const orders = await prisma.order.findMany({
     where: isHistory
       ? {
-          AND: [
+          OR: [
             {
-              OR: [
-                { paymentMethod: "bank_transfer" },
-                { receiptUrl: { not: null } },
-              ],
+              isPaid: true,
+              price: { gt: 0 },
             },
             {
-              OR: [
-                { isPaid: true },
-                { status: "Скасовано" },
-                { status: "cancelled" },
-              ],
+              paymentMethod: { in: ["bank_transfer", "cash", "plata", "monobank"] },
+              status: { in: ["Скасовано", "cancelled"] },
+            },
+            {
+              receiptUrl: { not: null },
+              status: { in: ["Скасовано", "cancelled"] },
             },
           ],
         }
-      : {
-          AND: [
-            {
-              OR: [
-                { paymentMethod: "bank_transfer" },
-                { receiptUrl: { not: null } },
-              ],
-            },
-            {
-              isPaid: false,
-              NOT: [
-                { status: "Скасовано" },
-                { status: "cancelled" },
-              ],
-            },
-          ],
-        },
+      : pendingOrderWhere,
     include: {
       user: {
         select: {
@@ -278,7 +261,7 @@ export default async function PendingPaymentsPage(props: {
     orderBy: {
       createdAt: "desc",
     },
-    ...(isHistory ? { take: 100 } : {}),
+    ...(isHistory ? { take: 150 } : {}),
   });
 
   const totalPending = pendingPurchasesCount + pendingOrdersCount + pendingRefundsCount;
@@ -291,55 +274,50 @@ export default async function PendingPaymentsPage(props: {
             Оплати та повернення
           </h1>
           <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Підтвердження банківських оплат (IBAN) та врегулювання скасованих раціонів (Refunds)
+            Звірка та підтвердження оплат (IBAN, готівка, нереалізований Monobank) і врегулювання повернень
           </p>
         </div>
         {!isHistory && totalPending > 0 && (
           <div className="rounded-full bg-yellow-100 dark:bg-yellow-950/60 dark:text-yellow-300 px-3.5 py-1 text-sm font-semibold text-yellow-800 border border-yellow-200 dark:border-yellow-800">
-            Потребують уваги: {totalPending}
+            Неоплачені / до перевірки: {totalPending}
           </div>
         )}
       </div>
 
       <AdminHelpBanner
         id="pending-payments"
-        title="Азбука розділу «Оплати» — перевірка чеків та повернення"
-        description="Сюди приходять усі оплати за банківськими реквізитами (IBAN) та скасовані клієнтами замовлення, за які вони вже заплатили."
+        title="Азбука розділу «Оплати» — IBAN, готівка, Моно та повернення"
+        description="Тут зібрані всі фінансові розрахунки окремо за «Абонементами» та «Окремими раціонами» з фокусом на ще не оплачені замовлення."
         items={[
           {
-            icon: "🎫",
-            title: "Вкладки «Абонементи» та «Окремі раціони»",
-            text: "Перевіряйте платежі за пакети днів (абонементи) та разові замовлення. Натисніть на прев'ю чека чи «Відкрити PDF», щоб звірити з випискою в банку.",
+            icon: "🏦",
+            title: "IBAN (перевірити чек)",
+            text: "Перевіряйте квитанції за банківськими реквізитами. Натисніть прев'ю чека або «Відкрити PDF», звірте з випискою у банку й тисніть «Підтвердити».",
           },
           {
-            icon: "✅",
-            title: "Зелена кнопка «Підтвердити»",
-            text: "Тисніть ТІЛЬКИ після того, як побачили гроші на рахунку ФОП у своєму банку! Клієнту зарахуються дні, а замовлення стане «Оплачено».",
+            icon: "💵",
+            title: "Готівка (кур'єру / адміну)",
+            text: "Замовлення та абонементи з оплатою готівкою, які ще очікують отримання грошей. Після передачі готівки тисніть «✓ Готівку отримано».",
           },
           {
-            icon: "❌",
-            title: "Червона кнопка «Відхилити»",
-            text: "Система чесно перепитає: чи зайшли реально гроші в банк? Якщо ні — замовлення скасується. Якщо гроші все ж зайшли — заявка перелетить у «До повернення».",
+            icon: "💳",
+            title: "Monobank (нереалізовано)",
+            text: "Клієнт створив замовлення через Plata, але не завершив оплату карткою. Можна зателефонувати клієнту, згенерувати нове посилання, підтвердити оплату вручну або скасувати.",
+          },
+          {
+            icon: "📜",
+            title: "Історія оплат (звірка продажів)",
+            text: "Перемикач «📜 Історія оплат» показує всі вже оплачені та скасовані платежі (IBAN, готівка, Monobank) із підсумками сум.",
           },
           {
             icon: "💸",
             title: "Вкладка «До повернення» (Refunds)",
             text: "Сюди падають замовлення, які клієнт встиг оплатити (Моно або IBAN), а потім скасував. Біля вкладки горить червона цифра, поки ви не розберетеся з клієнтом.",
           },
-          {
-            icon: "🟢",
-            title: "«Нарахувати баланс (+Xд)» (у поверненнях)",
-            text: "Якщо клієнт згоден замовити іншого дня — тисніть цю кнопку: гроші лишаються у нас, а дні додаються йому на баланс абонемента.",
-          },
-          {
-            icon: "⚪",
-            title: "«Повернено вручну» або «❌ Оплати не було»",
-            text: "«Повернено вручну» тисніть, коли вже переказали гроші клієнту назад на карту. «Оплати не було» — якщо він прикріпив пустий чек і гроші насправді не заходили.",
-          },
         ]}
         tips={[
-          "НІКОЛИ не натискайте «Підтвердити» чи «Відхилити» навмання — спочатку відкрийте додаток банку й перевірте реальне надходження грошей.",
-          "Перемикач «📜 Історія» показує всі старі вже перевірені чеки та повернення.",
+          "Натискайте на верхні картки-лічильники (IBAN / Готівка / Monobank), щоб миттєво відфільтрувати потрібний спосіб оплати.",
+          "НІКОЛИ не підтверджуйте IBAN навмання — спочатку переконайтеся в банку, що гроші реально зайшли.",
         ]}
       />
 

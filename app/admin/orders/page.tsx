@@ -16,7 +16,7 @@ type AdminOrderWithUser = Prisma.OrderGetPayload<{
 }>;
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { getOrderPaymentBadgeLabel, getOrderStatusClasses, getOrderStatusLabel } from "@/lib/order-status";
-import { resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
+import { isUnpaidPlataOrder, resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
 
 export const dynamic = "force-dynamic";
 
@@ -200,7 +200,9 @@ async function parseOrderMenuDetails(
 }
 
 export default async function AdminOrdersPage(props: {
-  searchParams?: Promise<{ filter?: string }> | { filter?: string };
+  searchParams?:
+    | Promise<{ filter?: string; pay?: string; method?: string }>
+    | { filter?: string; pay?: string; method?: string };
 }) {
   const adminUser = await getAuthenticatedAdminUser();
 
@@ -227,30 +229,72 @@ export default async function AdminOrdersPage(props: {
 
   const searchParams = await props.searchParams;
   const currentFilter = searchParams?.filter || "active";
+  const currentPay = searchParams?.pay === "paid" || searchParams?.pay === "unpaid" ? searchParams.pay : "all";
+  const currentMethod = ["plata", "bank_transfer", "cash", "balance"].includes(searchParams?.method || "")
+    ? (searchParams?.method as string)
+    : "all";
 
-  let whereClause: Prisma.OrderWhereInput = {};
+  const unpaidPlataWhere: Prisma.OrderWhereInput = {
+    paymentMethod: { in: ["plata", "monobank"] },
+    isPaid: false,
+    price: { gt: 0 },
+  };
+
+  let baseWhere: Prisma.OrderWhereInput = {};
   if (currentFilter === "active") {
-    whereClause = {
+    baseWhere = {
       status: { notIn: ["archived", "cancelled", "Скасовано"] },
+      NOT: unpaidPlataWhere,
+    };
+  } else if (currentFilter === "unpaid_mono") {
+    baseWhere = {
+      status: { notIn: ["archived", "cancelled", "Скасовано"] },
+      ...unpaidPlataWhere,
     };
   } else if (currentFilter === "today") {
-    whereClause = {
+    baseWhere = {
       deliveryDate: {
         gte: todayStart,
         lte: todayEnd,
       },
       status: { not: "archived" },
+      NOT: unpaidPlataWhere,
     };
   } else if (currentFilter === "archived") {
-    whereClause = {
+    baseWhere = {
       status: "archived",
     };
   } else if (currentFilter === "all") {
-    whereClause = {};
+    baseWhere = {};
   }
+
+  const andFilters: Prisma.OrderWhereInput[] = [baseWhere];
+  if (currentPay === "paid") {
+    andFilters.push({ isPaid: true });
+  } else if (currentPay === "unpaid") {
+    andFilters.push({ isPaid: false });
+  }
+
+  if (currentMethod === "plata") {
+    andFilters.push({ paymentMethod: { in: ["plata", "monobank"] } });
+  } else if (currentMethod === "bank_transfer") {
+    andFilters.push({ paymentMethod: "bank_transfer" });
+  } else if (currentMethod === "cash") {
+    andFilters.push({ paymentMethod: "cash" });
+  } else if (currentMethod === "balance") {
+    andFilters.push({
+      OR: [
+        { paymentMethod: "balance" },
+        { balanceDaysUsed: { gt: 0 } },
+      ],
+    });
+  }
+
+  const whereClause: Prisma.OrderWhereInput = andFilters.length === 1 ? baseWhere : { AND: andFilters };
 
   const [
     activeCount,
+    unpaidMonoCount,
     todayCount,
     archivedCount,
     allCount,
@@ -259,6 +303,13 @@ export default async function AdminOrdersPage(props: {
     prisma.order.count({
       where: {
         status: { notIn: ["archived", "cancelled", "Скасовано"] },
+        NOT: unpaidPlataWhere,
+      },
+    }),
+    prisma.order.count({
+      where: {
+        status: { notIn: ["archived", "cancelled", "Скасовано"] },
+        ...unpaidPlataWhere,
       },
     }),
     prisma.order.count({
@@ -268,6 +319,7 @@ export default async function AdminOrdersPage(props: {
           lte: todayEnd,
         },
         status: { not: "archived" },
+        NOT: unpaidPlataWhere,
       },
     }),
     prisma.order.count({
@@ -294,34 +346,57 @@ export default async function AdminOrdersPage(props: {
     }),
   ]);
 
+  const buildFilterHref = (next: { filter?: string; pay?: string; method?: string }) => {
+    const params = new URLSearchParams();
+    const f = next.filter ?? currentFilter;
+    const p = next.pay ?? currentPay;
+    const m = next.method ?? currentMethod;
+    params.set("filter", f);
+    if (p !== "all") params.set("pay", p);
+    if (m !== "all") params.set("method", m);
+    return `/admin/orders?${params.toString()}`;
+  };
+
   const tabs = [
     {
       id: "active",
       label: "Активні",
       count: activeCount,
-      href: "/admin/orders?filter=active",
+      href: buildFilterHref({ filter: "active", pay: "all", method: "all" }),
       icon: "⚡",
+      highlightUnpaid: false,
+    },
+    {
+      id: "unpaid_mono",
+      label: "Неоплачене Моно",
+      count: unpaidMonoCount,
+      href: buildFilterHref({ filter: "unpaid_mono", pay: "all", method: "all" }),
+      icon: "💳",
+      highlightUnpaid: unpaidMonoCount > 0,
     },
     {
       id: "today",
       label: "Доставки сьогодні",
       count: todayCount,
-      href: "/admin/orders?filter=today",
+      href: buildFilterHref({ filter: "today", pay: "all", method: "all" }),
       icon: "📅",
+      highlightUnpaid: false,
     },
     {
       id: "archived",
       label: "Архів",
       count: archivedCount,
-      href: "/admin/orders?filter=archived",
+      href: buildFilterHref({ filter: "archived", pay: "all", method: "all" }),
       icon: "📦",
+      highlightUnpaid: false,
     },
     {
       id: "all",
       label: "Всі замовлення",
       count: allCount,
-      href: "/admin/orders?filter=all",
+      href: buildFilterHref({ filter: "all", pay: "all", method: "all" }),
       icon: "📋",
+      highlightUnpaid: false,
     },
   ];
 
@@ -412,7 +487,8 @@ export default async function AdminOrdersPage(props: {
           ]}
           tips={[
             "Головне правило: скасовуйте чи видаляйте замовлення ТУТ (кнопками «❌ Скасувати» або «🗑️ Видалити з БД»), а НЕ руками в Google Таблиці!",
-            "Вгорі є швидкі фільтри: «⚡ Активні», «📅 Доставки сьогодні», «📦 Архів» та «📋 Всі замовлення».",
+            "У «⚡ Активні» показуються лише готові до роботи замовлення (IBAN, готівка, абонемент та оплачений Моно). Кинуті/неоплачені спроби Monobank винесено в окрему вкладку «💳 Неоплачене Моно» — вони НЕ потрапляють у Google Таблицю кухні, поки клієнт не оплатить.",
+            "Нижче під вкладками є швидкі фільтри за оплатою (Оплачені / Неоплачені) та способом оплати (Моно / IBAN / Готівка / Абонемент).",
             "Якщо бачите червоне попередження «ТАБЛИЦЯ НЕ ЗНАЙДЕНА» — перейдіть у «📊 Таблиці» і перевірте, чи додано таблицю на потрібний місяць.",
           ]}
         />
@@ -420,7 +496,7 @@ export default async function AdminOrdersPage(props: {
         <KitchenExport />
 
         {/* Navigation Tabs and Archive Action */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
           <div className="inline-flex flex-wrap rounded-2xl bg-slate-200/80 dark:bg-slate-800/80 p-1.5 shadow-inner gap-1.5">
             {tabs.map((tab) => {
               const isActive = currentFilter === tab.id;
@@ -431,7 +507,9 @@ export default async function AdminOrdersPage(props: {
                   scroll={false}
                   className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all cursor-pointer select-none ${
                     isActive
-                      ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm"
+                      ? tab.id === "unpaid_mono"
+                        ? "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm"
+                        : "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm"
                       : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50"
                   }`}
                 >
@@ -440,7 +518,11 @@ export default async function AdminOrdersPage(props: {
                   <span
                     className={`pointer-events-none rounded-full px-2 py-0.5 text-xs font-bold ${
                       isActive
-                        ? "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+                        ? tab.id === "unpaid_mono"
+                          ? "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                          : "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+                        : tab.highlightUnpaid
+                        ? "bg-amber-500 text-white"
                         : "bg-slate-300/60 dark:bg-slate-700/60 text-slate-700 dark:text-slate-300"
                     }`}
                   >
@@ -454,25 +536,94 @@ export default async function AdminOrdersPage(props: {
           <ArchiveOrdersButton />
         </div>
 
+        {/* Secondary Payment Status & Payment Method Filters */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-white/90 dark:bg-slate-900/90 px-4 py-3 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">
+              Оплата:
+            </span>
+            {[
+              { id: "all", label: "Усі" },
+              { id: "paid", label: "✅ Оплачені" },
+              { id: "unpaid", label: "⏳ Очікують оплати" },
+            ].map((item) => {
+              const active = currentPay === item.id;
+              return (
+                <Link
+                  key={item.id}
+                  href={buildFilterHref({ pay: item.id })}
+                  scroll={false}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                    active
+                      ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">
+              Спосіб:
+            </span>
+            {[
+              { id: "all", label: "Усі" },
+              { id: "plata", label: "💳 Monobank" },
+              { id: "bank_transfer", label: "🏦 IBAN" },
+              { id: "cash", label: "💵 Готівка" },
+              { id: "balance", label: "🎟️ Абонемент" },
+            ].map((item) => {
+              const active = currentMethod === item.id;
+              return (
+                <Link
+                  key={item.id}
+                  href={buildFilterHref({ method: item.id })}
+                  scroll={false}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                    active
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-sm">
           {ordersWithMenuDetails.length === 0 ? (
             <div className="p-12 text-center">
               <div className="text-6xl mb-4">
-                {currentFilter === "archived" ? "📦" : currentFilter === "today" ? "📅" : "✨"}
+                {currentFilter === "archived"
+                  ? "📦"
+                  : currentFilter === "today"
+                  ? "📅"
+                  : currentFilter === "unpaid_mono"
+                  ? "💳"
+                  : "✨"}
               </div>
               <p className="text-lg font-semibold text-gray-700 dark:text-slate-300">
                 {currentFilter === "active"
                   ? "Активних замовлень немає"
-                  : currentFilter === "today"
-                    ? "На сьогодні доставок немає"
-                    : currentFilter === "archived"
-                      ? "Архів порожній"
-                      : "Замовлень поки немає"}
+                  : currentFilter === "unpaid_mono"
+                    ? "Немає неоплачених замовлень Monobank"
+                    : currentFilter === "today"
+                      ? "На сьогодні доставок немає"
+                      : currentFilter === "archived"
+                        ? "Архів порожній"
+                        : "Замовлень за обраними фільтрами немає"}
               </p>
               <p className="text-sm text-gray-500 dark:text-slate-400 mt-2">
-                {currentFilter === "active"
-                  ? "Всі замовлення виконані або перенесені в архів"
-                  : "Нові замовлення з'являться тут"}
+                {currentFilter === "unpaid_mono"
+                  ? "Усі онлайн-оплати Monobank завершені або відсутні"
+                  : currentFilter === "active"
+                    ? "Всі замовлення виконані або перенесені в архів"
+                    : "Спробуйте змінити фільтри або зачекайте нових замовлень"}
               </p>
             </div>
           ) : (
@@ -499,11 +650,19 @@ export default async function AdminOrdersPage(props: {
                           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-xs ${
                             order.isPaid
                               ? "bg-gradient-to-r from-green-500 to-emerald-600 text-white"
+                              : isUnpaidPlataOrder(order)
+                              ? "bg-gradient-to-r from-rose-500 to-red-600 text-white"
                               : "bg-gradient-to-r from-amber-400 to-orange-500 text-white"
                           }`}
                         >
-                          <span>{order.isPaid ? "✓" : "⏳"}</span>
-                          <span>{order.isPaid ? "Оплачено" : "Очікує"}</span>
+                          <span>{order.isPaid ? "✓" : isUnpaidPlataOrder(order) ? "!" : "⏳"}</span>
+                          <span>
+                            {order.isPaid
+                              ? "Оплачено"
+                              : isUnpaidPlataOrder(order)
+                              ? "Моно не оплачено"
+                              : "Очікує"}
+                          </span>
                         </div>
                       </div>
 
@@ -746,14 +905,22 @@ export default async function AdminOrdersPage(props: {
                             </td>
                             <td className="px-4 py-5 sm:px-6 align-top">
                               <div
-                                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold shadow-sm ${
+                                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold shadow-sm whitespace-nowrap ${
                                   order.isPaid
                                     ? "bg-gradient-to-r from-green-400 to-emerald-500 text-white"
+                                    : isUnpaidPlataOrder(order)
+                                    ? "bg-gradient-to-r from-rose-500 to-red-600 text-white"
                                     : "bg-gradient-to-r from-amber-400 to-orange-500 text-white"
                                 }`}
                               >
-                                <span>{order.isPaid ? "✓" : "⏳"}</span>
-                                <span>{order.isPaid ? "Оплачено" : "Очікує"}</span>
+                                <span>{order.isPaid ? "✓" : isUnpaidPlataOrder(order) ? "!" : "⏳"}</span>
+                                <span>
+                                  {order.isPaid
+                                    ? "Оплачено"
+                                    : isUnpaidPlataOrder(order)
+                                    ? "Моно не оплачено"
+                                    : "Очікує"}
+                                </span>
                               </div>
                             </td>
                             <td className="px-4 py-5 sm:px-6 align-top">

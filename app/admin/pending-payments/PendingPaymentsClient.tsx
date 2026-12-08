@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   confirmPaymentAction,
   rejectPaymentAction,
@@ -13,6 +13,8 @@ import {
   resolveSubscriptionRefundWithBalanceAction,
   resolveSubscriptionRefundNoPaymentAction,
 } from "@/app/actions/admin-payments";
+import { adminCancelWholeOrder } from "@/app/actions/order-cancel";
+import GeneratePaymentLinkModal from "@/components/admin/GeneratePaymentLinkModal";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -92,6 +94,51 @@ type RejectTarget = {
   amount: number;
 };
 
+type PaymentFilter = "all" | "bank_transfer" | "cash" | "plata";
+
+function normalizePaymentKind(method?: string | null): Exclude<PaymentFilter, "all"> {
+  const m = (method || "").trim().toLowerCase();
+  if (m === "bank_transfer") return "bank_transfer";
+  if (m === "cash") return "cash";
+  return "plata";
+}
+
+function getPaymentKindMeta(kind: Exclude<PaymentFilter, "all">, isHistory: boolean) {
+  switch (kind) {
+    case "bank_transfer":
+      return {
+        label: "🏦 Переказ (IBAN)",
+        pendingBadge: "🏦 IBAN — перевірити чек",
+        badgeClass:
+          "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+        cardBorderClass: isHistory
+          ? "border-gray-200 dark:border-slate-700"
+          : "border-emerald-300/90 dark:border-emerald-800/70",
+      };
+    case "cash":
+      return {
+        label: "💵 Готівка",
+        pendingBadge: "💵 ГОТІВКА — очікує",
+        badgeClass:
+          "bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800",
+        cardBorderClass: isHistory
+          ? "border-gray-200 dark:border-slate-700"
+          : "border-amber-300 dark:border-amber-700/80",
+      };
+    case "plata":
+      return {
+        label: "💳 Monobank",
+        pendingBadge: "💳 Моно — не оплачено",
+        badgeClass: isHistory
+          ? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+          : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800",
+        cardBorderClass: isHistory
+          ? "border-gray-200 dark:border-slate-700"
+          : "border-rose-300 dark:border-rose-800/80",
+      };
+  }
+}
+
 export default function PendingPaymentsClient({
   purchases,
   orders,
@@ -105,6 +152,8 @@ export default function PendingPaymentsClient({
   const router = useRouter();
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [rejectingTarget, setRejectingTarget] = useState<RejectTarget | null>(null);
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
+  const [linkModalOrder, setLinkModalOrder] = useState<PendingOrder | null>(null);
 
   // Handlers for Subscription purchases
   const handleConfirmPurchase = async (id: string) => {
@@ -145,6 +194,23 @@ export default function PendingPaymentsClient({
     const res = await rejectOrderPaymentAction(id, moneyReceived);
     if (!res.ok) {
       alert(res.error || "Помилка при відхиленні замовлення");
+    }
+    setProcessingId(null);
+    router.refresh();
+  };
+
+  const handleCancelUnpaidOrder = async (order: PendingOrder) => {
+    if (
+      !confirm(
+        `Скасувати замовлення клієнта ${order.user?.name || "Клієнт"} (${order.price || 0} ₴)?`,
+      )
+    ) {
+      return;
+    }
+    setProcessingId(order.id);
+    const res = await adminCancelWholeOrder(order.id);
+    if (!res.ok) {
+      alert(res.message || "Помилка при скасуванні замовлення");
     }
     setProcessingId(null);
     router.refresh();
@@ -191,6 +257,193 @@ export default function PendingPaymentsClient({
   };
 
   const isHistory = activeTab === "history";
+
+  const purchaseStats = useMemo(() => {
+    const groups = {
+      bank_transfer: { count: 0, amount: 0 },
+      cash: { count: 0, amount: 0 },
+      plata: { count: 0, amount: 0 },
+    };
+    let settledPaidAmount = 0;
+    for (const p of purchases) {
+      const kind = normalizePaymentKind(p.paymentMethod);
+      groups[kind].count += 1;
+      const countsInTotal = !isHistory || p.status === "PAID";
+      if (countsInTotal) {
+        groups[kind].amount += p.finalPrice || 0;
+        if (p.status === "PAID") settledPaidAmount += p.finalPrice || 0;
+      }
+    }
+    return { groups, settledPaidAmount };
+  }, [purchases, isHistory]);
+
+  const orderStats = useMemo(() => {
+    const groups = {
+      bank_transfer: { count: 0, amount: 0 },
+      cash: { count: 0, amount: 0 },
+      plata: { count: 0, amount: 0 },
+    };
+    let settledPaidAmount = 0;
+    for (const o of orders) {
+      const kind = normalizePaymentKind(o.paymentMethod);
+      groups[kind].count += 1;
+      const countsInTotal = !isHistory || o.isPaid;
+      if (countsInTotal) {
+        groups[kind].amount += o.price || 0;
+        if (o.isPaid) settledPaidAmount += o.price || 0;
+      }
+    }
+    return { groups, settledPaidAmount };
+  }, [orders, isHistory]);
+
+  const filteredPurchases = useMemo(
+    () =>
+      paymentFilter === "all"
+        ? purchases
+        : purchases.filter((p) => normalizePaymentKind(p.paymentMethod) === paymentFilter),
+    [purchases, paymentFilter],
+  );
+
+  const filteredOrders = useMemo(
+    () =>
+      paymentFilter === "all"
+        ? orders
+        : orders.filter((o) => normalizePaymentKind(o.paymentMethod) === paymentFilter),
+    [orders, paymentFilter],
+  );
+
+  const renderMethodSummaryAndFilters = (
+    stats: {
+      groups: {
+        bank_transfer: { count: number; amount: number };
+        cash: { count: number; amount: number };
+        plata: { count: number; amount: number };
+      };
+      settledPaidAmount: number;
+    },
+    totalCount: number,
+  ) => {
+    const cards: {
+      id: Exclude<PaymentFilter, "all">;
+      title: string;
+      subtitle: string;
+      accent: string;
+      activeRing: string;
+    }[] = [
+      {
+        id: "bank_transfer",
+        title: "🏦 IBAN",
+        subtitle: isHistory ? "Оплачено по реквізитах" : "Перевірити чек",
+        accent: "text-emerald-700 dark:text-emerald-300",
+        activeRing: "ring-2 ring-emerald-500 border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40",
+      },
+      {
+        id: "cash",
+        title: "💵 Готівка",
+        subtitle: isHistory ? "Отримано готівкою" : "Очікує отримання",
+        accent: "text-amber-700 dark:text-amber-300",
+        activeRing: "ring-2 ring-amber-500 border-amber-400 bg-amber-50/70 dark:bg-amber-950/40",
+      },
+      {
+        id: "plata",
+        title: "💳 Monobank",
+        subtitle: isHistory ? "Оплачено онлайн" : "Не завершено клієнтом",
+        accent: isHistory
+          ? "text-blue-700 dark:text-blue-300"
+          : "text-rose-700 dark:text-rose-300",
+        activeRing: isHistory
+          ? "ring-2 ring-blue-500 border-blue-400 bg-blue-50/70 dark:bg-blue-950/40"
+          : "ring-2 ring-rose-500 border-rose-400 bg-rose-50/70 dark:bg-rose-950/40",
+      },
+    ];
+
+    const totalUnpaidAmount =
+      stats.groups.bank_transfer.amount +
+      stats.groups.cash.amount +
+      stats.groups.plata.amount;
+
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {cards.map((card) => {
+            const group = stats.groups[card.id];
+            const isSelected = paymentFilter === card.id;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => setPaymentFilter(isSelected ? "all" : card.id)}
+                className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${
+                  isSelected
+                    ? card.activeRing
+                    : "border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600 shadow-2xs"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-sm font-bold ${card.accent}`}>{card.title}</span>
+                  <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-black text-slate-800 dark:text-slate-200">
+                    {group.count} шт
+                  </span>
+                </div>
+                <div className="mt-2 flex items-baseline justify-between gap-2">
+                  <span className="text-xl font-black text-slate-900 dark:text-slate-100">
+                    {group.amount.toLocaleString("uk-UA")} ₴
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {card.subtitle}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/80 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: `Усі (${totalCount})` },
+                { id: "bank_transfer", label: `🏦 IBAN (${stats.groups.bank_transfer.count})` },
+                { id: "cash", label: `💵 Готівка (${stats.groups.cash.count})` },
+                { id: "plata", label: `💳 Monobank (${stats.groups.plata.count})` },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setPaymentFilter(pill.id)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                  paymentFilter === pill.id
+                    ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs"
+                    : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
+            {isHistory ? (
+              <span>
+                Підтверджено оплат:{" "}
+                <span className="text-emerald-600 dark:text-emerald-400">
+                  {stats.settledPaidAmount.toLocaleString("uk-UA")} ₴
+                </span>
+              </span>
+            ) : (
+              <span>
+                Очікує оплати / перевірки:{" "}
+                <span className="text-amber-600 dark:text-amber-400">
+                  {totalUnpaidAmount.toLocaleString("uk-UA")} ₴
+                </span>
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -257,7 +510,7 @@ export default function PendingPaymentsClient({
               : "border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:text-slate-300 hover:border-gray-300 dark:border-slate-600"
           }`}
         >
-          {activeType === "refunds" ? "Очікують вирішення" : "Очікують підтвердження"}
+          {activeType === "refunds" ? "Очікують вирішення" : "Неоплачені / На перевірці"}
         </Link>
         <Link
           href={`/admin/pending-payments?type=${activeType}&tab=history`}
@@ -275,38 +528,51 @@ export default function PendingPaymentsClient({
 
       {/* 3. Content Section: Subscriptions */}
       {activeType === "subscriptions" && (
-        <>
-          {purchases.length === 0 ? (
+        <div className="space-y-4">
+          {renderMethodSummaryAndFilters(purchaseStats, purchases.length)}
+
+          {filteredPurchases.length === 0 ? (
             <div className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-8 text-center text-gray-500 dark:text-slate-400">
               {isHistory
-                ? "Історія оплат абонементів порожня."
-                : "Немає заявок на абонементи, що очікують на підтвердження."}
+                ? "За обраним фільтром історія оплат абонементів порожня."
+                : "Немає заявок на абонементи, що очікують на оплату або підтвердження."}
             </div>
           ) : (
             <div className="grid gap-6">
-              {purchases.map((purchase) => (
+              {filteredPurchases.map((purchase) => {
+                const kind = normalizePaymentKind(purchase.paymentMethod);
+                const meta = getPaymentKindMeta(kind, isHistory);
+                return (
                 <div
                   key={purchase.id}
-                  className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col md:flex-row gap-6"
+                  className={`rounded-2xl border ${meta.cardBorderClass} bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col md:flex-row gap-6`}
                 >
                   <div className="flex-1 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">
                           {purchase.user?.name || "Клієнт"}
                         </h3>
                         <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 font-semibold">
                           Абонемент
                         </span>
+                        {!isHistory && (
+                          <span className={`text-xs px-2.5 py-0.5 rounded-full border font-bold ${meta.badgeClass}`}>
+                            {meta.pendingBadge}
+                          </span>
+                        )}
                       </div>
                       <span className="text-xs text-gray-500 dark:text-slate-400">
                         {new Date(purchase.createdAt).toLocaleString("uk-UA")}
                       </span>
                     </div>
 
-                    <p className="text-gray-600 dark:text-slate-400 font-mono text-sm">
+                    <a
+                      href={`tel:${purchase.user?.phone || ""}`}
+                      className="inline-block text-blue-600 dark:text-blue-400 hover:underline font-mono text-sm font-semibold"
+                    >
                       {purchase.user?.phone || "Без телефону"}
-                    </p>
+                    </a>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm bg-gray-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
                       <div>
@@ -329,18 +595,8 @@ export default function PendingPaymentsClient({
                         <span className="block text-gray-500 dark:text-slate-400 text-xs mb-1">
                           Спосіб:
                         </span>
-                        <span className="font-semibold text-xs text-slate-800 dark:text-slate-200">
-                          {purchase.paymentMethod === "bank_transfer" ? (
-                            <span className="inline-flex rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 border border-emerald-200 dark:border-emerald-800 font-medium">
-                              🏦 Переказ (IBAN)
-                            </span>
-                          ) : isHistory ? (
-                            "Готівка"
-                          ) : (
-                            <span className="inline-flex rounded-md bg-amber-100 dark:bg-amber-950/50 px-2 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">
-                              ГОТІВКА
-                            </span>
-                          )}
+                        <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-semibold border ${meta.badgeClass}`}>
+                          {meta.label}
                         </span>
                       </div>
 
@@ -403,8 +659,12 @@ export default function PendingPaymentsClient({
                         );
                       })()
                     ) : (
-                      <div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-950 py-3 text-center text-xs text-gray-500 dark:text-slate-400 italic">
-                        Без квитанції
+                      <div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-950 py-3 px-3 text-center text-xs text-gray-500 dark:text-slate-400 italic">
+                        {kind === "cash"
+                          ? "Оплата готівкою при отриманні"
+                          : kind === "plata"
+                          ? "Клієнт не завершив оплату в Monobank"
+                          : "Без квитанції"}
                       </div>
                     )}
 
@@ -412,70 +672,90 @@ export default function PendingPaymentsClient({
                       <div className="flex gap-2 pt-2">
                         <button
                           onClick={() =>
-                            setRejectingTarget({
-                              id: purchase.id,
-                              type: "subscription",
-                              title: `Абонемент ${purchase.packageId}`,
-                              clientName: purchase.user?.name || "Клієнт",
-                              amount: purchase.finalPrice,
-                            })
+                            kind === "plata"
+                              ? handleRejectPurchaseWithOption(purchase.id, false)
+                              : setRejectingTarget({
+                                  id: purchase.id,
+                                  type: "subscription",
+                                  title: `Абонемент ${purchase.packageId}`,
+                                  clientName: purchase.user?.name || "Клієнт",
+                                  amount: purchase.finalPrice,
+                                })
                           }
                           disabled={processingId === purchase.id}
                           className="flex-1 rounded-xl border border-red-200 dark:border-red-800 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 cursor-pointer"
                         >
-                          Відхилити
+                          {kind === "plata" ? "Скасувати" : "Відхилити"}
                         </button>
                         <button
                           onClick={() => handleConfirmPurchase(purchase.id)}
                           disabled={processingId === purchase.id}
                           className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white py-2.5 text-xs font-bold transition shadow-xs disabled:opacity-50 cursor-pointer"
                         >
-                          {processingId === purchase.id ? "..." : "Підтвердити"}
+                          {processingId === purchase.id
+                            ? "..."
+                            : kind === "cash"
+                            ? "✓ Готівку отримано"
+                            : "Підтвердити"}
                         </button>
                       </div>
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* 4. Content Section: Regular Orders */}
       {activeType === "orders" && (
-        <>
-          {orders.length === 0 ? (
+        <div className="space-y-4">
+          {renderMethodSummaryAndFilters(orderStats, orders.length)}
+
+          {filteredOrders.length === 0 ? (
             <div className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-8 text-center text-gray-500 dark:text-slate-400">
               {isHistory
-                ? "Історія оплат за окремі раціони порожня."
-                : "Немає замовлень за IBAN, що очікують на підтвердження оплати."}
+                ? "За обраним фільтром історія оплат за окремі раціони порожня."
+                : "Немає неоплачених або неперевірених замовлень за обраним фільтром."}
             </div>
           ) : (
             <div className="grid gap-6">
-              {orders.map((order) => (
+              {filteredOrders.map((order) => {
+                const kind = normalizePaymentKind(order.paymentMethod);
+                const meta = getPaymentKindMeta(kind, isHistory);
+                return (
                 <div
                   key={order.id}
-                  className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col md:flex-row gap-6"
+                  className={`rounded-2xl border ${meta.cardBorderClass} bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col md:flex-row gap-6`}
                 >
                   <div className="flex-1 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">
                           {order.user?.name || "Клієнт"}
                         </h3>
                         <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-semibold">
                           Щоденний раціон
                         </span>
+                        {!isHistory && (
+                          <span className={`text-xs px-2.5 py-0.5 rounded-full border font-bold ${meta.badgeClass}`}>
+                            {meta.pendingBadge}
+                          </span>
+                        )}
                       </div>
                       <span className="text-xs text-gray-500 dark:text-slate-400">
                         {new Date(order.createdAt).toLocaleString("uk-UA")}
                       </span>
                     </div>
 
-                    <p className="text-gray-600 dark:text-slate-400 font-mono text-sm">
+                    <a
+                      href={`tel:${order.user?.phone || ""}`}
+                      className="inline-block text-blue-600 dark:text-blue-400 hover:underline font-mono text-sm font-semibold"
+                    >
                       {order.user?.phone || "Без телефону"}
-                    </p>
+                    </a>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm bg-gray-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
                       <div>
@@ -521,10 +801,8 @@ export default function PendingPaymentsClient({
                         <span className="block text-gray-500 dark:text-slate-400 text-xs mb-1">
                           Спосіб оплати:
                         </span>
-                        <span className="inline-flex rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-xs font-semibold border border-emerald-200 dark:border-emerald-800">
-                          {order.paymentMethod === "bank_transfer"
-                            ? "🏦 Переказ (IBAN)"
-                            : order.paymentMethod}
+                        <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-semibold border ${meta.badgeClass}`}>
+                          {meta.label}
                         </span>
                       </div>
 
@@ -581,43 +859,67 @@ export default function PendingPaymentsClient({
                         );
                       })()
                     ) : (
-                      <div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-950 py-3 text-center text-xs text-gray-500 dark:text-slate-400 italic">
-                        Без квитанції
+                      <div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-950 py-3 px-3 text-center text-xs text-gray-500 dark:text-slate-400 italic">
+                        {kind === "cash"
+                          ? "Готівкою кур'єру при доставці"
+                          : kind === "plata"
+                          ? "Онлайн-оплата Monobank не завершена"
+                          : "Без квитанції"}
                       </div>
                     )}
 
                     {!isHistory && (
-                      <div className="flex gap-2 pt-2">
-                        <button
-                          onClick={() =>
-                            setRejectingTarget({
-                              id: order.id,
-                              type: "order",
-                              title: `Раціон ${order.packageType}`,
-                              clientName: order.user?.name || "Клієнт",
-                              amount: order.price || 0,
-                            })
-                          }
-                          disabled={processingId === order.id}
-                          className="flex-1 rounded-xl border border-red-200 dark:border-red-800 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 cursor-pointer"
-                        >
-                          Скасувати
-                        </button>
-                        <button
-                          onClick={() => handleConfirmOrder(order.id)}
-                          disabled={processingId === order.id}
-                          className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white py-2.5 text-xs font-bold transition shadow-xs disabled:opacity-50 cursor-pointer"
-                        >
-                          {processingId === order.id ? "..." : "Підтвердити"}
-                        </button>
+                      <div className="space-y-2 pt-2">
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() =>
+                              kind === "bank_transfer"
+                                ? setRejectingTarget({
+                                    id: order.id,
+                                    type: "order",
+                                    title: `Раціон ${order.packageType}`,
+                                    clientName: order.user?.name || "Клієнт",
+                                    amount: order.price || 0,
+                                  })
+                                : handleCancelUnpaidOrder(order)
+                            }
+                            disabled={processingId === order.id}
+                            className="flex-1 rounded-xl border border-red-200 dark:border-red-800 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 cursor-pointer"
+                          >
+                            Скасувати
+                          </button>
+                          <button
+                            onClick={() => handleConfirmOrder(order.id)}
+                            disabled={processingId === order.id}
+                            className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white py-2.5 text-xs font-bold transition shadow-xs disabled:opacity-50 cursor-pointer"
+                          >
+                            {processingId === order.id
+                              ? "..."
+                              : kind === "cash"
+                              ? "✓ Готівку отримано"
+                              : "Підтвердити"}
+                          </button>
+                        </div>
+
+                        {kind !== "bank_transfer" && (
+                          <button
+                            type="button"
+                            onClick={() => setLinkModalOrder(order)}
+                            disabled={processingId === order.id}
+                            className="w-full rounded-xl px-3 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white dark:bg-slate-800 dark:hover:bg-slate-700 transition cursor-pointer flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
+                          >
+                            <span>💳 Посилання Mono</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* 4. Content Section: Refunds */}
@@ -798,6 +1100,18 @@ export default function PendingPaymentsClient({
             </div>
           )}
         </>
+      )}
+
+      {linkModalOrder && (
+        <GeneratePaymentLinkModal
+          isOpen={true}
+          onClose={() => setLinkModalOrder(null)}
+          orderId={linkModalOrder.id}
+          initialAmountUah={linkModalOrder.price}
+          packageType={linkModalOrder.packageType}
+          customerName={linkModalOrder.user?.name || "Клієнт"}
+          customerPhone={linkModalOrder.user?.phone || ""}
+        />
       )}
 
       {/* Rejection Modal with Money Received Confirmation */}
