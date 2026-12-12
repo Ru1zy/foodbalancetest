@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { updateTariff } from "@/app/actions/tariff-impl";
+import AdminImageLightboxModal from "@/components/AdminImageLightboxModal";
 
 type Tariff = {
   id: string;
@@ -22,6 +23,7 @@ export default function TariffRow({ tariff }: Props) {
   const [editing, setEditing] = useState(false);
   const [uploadingPreview, setUploadingPreview] = useState(false);
   const [uploadingDetail, setUploadingDetail] = useState(false);
+  const [previewModal, setPreviewModal] = useState<{ url: string; title: string } | null>(null);
   const [formData, setFormData] = useState({
     title: tariff.title,
     kcal: tariff.kcal,
@@ -128,18 +130,51 @@ export default function TariffRow({ tariff }: Props) {
         <td className="px-6 py-4">
           <div className="flex gap-2">
             <div className="text-center">
-              {tariff.previewImageUrl && (
-                <img src={tariff.previewImageUrl} alt="Preview" className="h-12 w-12 rounded object-cover mb-1" />
+              {tariff.previewImageUrl ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewModal({
+                      url: tariff.previewImageUrl!,
+                      title: `${tariff.title} — Preview`,
+                    })
+                  }
+                  title="Натисніть для перегляду"
+                  className="group relative block h-12 w-12 rounded overflow-hidden cursor-zoom-in mb-1 ring-1 ring-black/10 dark:ring-white/10 hover:ring-2 hover:ring-emerald-500 transition"
+                >
+                  <img src={tariff.previewImageUrl} alt="Preview" className="h-full w-full object-cover" />
+                </button>
+              ) : (
+                <div className="h-12 w-12 rounded bg-gray-100 dark:bg-slate-800 mb-1" />
               )}
               <div className="text-xs text-gray-500 dark:text-slate-400">Preview</div>
             </div>
             <div className="text-center">
-              {tariff.imageUrl && (
-                <img src={tariff.imageUrl} alt="Detail" className="h-12 w-12 rounded object-cover mb-1" />
+              {tariff.imageUrl ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewModal({
+                      url: tariff.imageUrl!,
+                      title: `${tariff.title} — Detail`,
+                    })
+                  }
+                  title="Натисніть для перегляду"
+                  className="group relative block h-12 w-12 rounded overflow-hidden cursor-zoom-in mb-1 ring-1 ring-black/10 dark:ring-white/10 hover:ring-2 hover:ring-purple-500 transition"
+                >
+                  <img src={tariff.imageUrl} alt="Detail" className="h-full w-full object-cover" />
+                </button>
+              ) : (
+                <div className="h-12 w-12 rounded bg-gray-100 dark:bg-slate-800 mb-1" />
               )}
               <div className="text-xs text-gray-500 dark:text-slate-400">Detail</div>
             </div>
           </div>
+          <AdminImageLightboxModal
+            imageUrl={previewModal?.url ?? null}
+            title={previewModal?.title}
+            onClose={() => setPreviewModal(null)}
+          />
         </td>
         <td className="px-6 py-4">
           <div className="flex gap-2">
@@ -178,20 +213,51 @@ export default function TariffRow({ tariff }: Props) {
       <td className="px-6 py-4">
         <div className="flex gap-2">
           <div className="text-center">
-            {tariff.previewImageUrl && (
-              <img src={tariff.previewImageUrl} alt="Preview" className="h-12 w-12 rounded object-cover mb-1" />
+            {tariff.previewImageUrl ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setPreviewModal({
+                    url: tariff.previewImageUrl!,
+                    title: `${tariff.title} — Preview`,
+                  })
+                }
+                title="Натисніть для перегляду"
+                className="group relative block h-12 w-12 rounded overflow-hidden cursor-zoom-in mb-1 ring-1 ring-black/10 dark:ring-white/10 hover:ring-2 hover:ring-emerald-500 transition"
+              >
+                <img src={tariff.previewImageUrl} alt="Preview" className="h-full w-full object-cover" />
+              </button>
+            ) : (
+              <div className="h-12 w-12 rounded bg-gray-100 dark:bg-slate-800 mb-1" />
             )}
-            {!tariff.previewImageUrl && <div className="h-12 w-12 rounded bg-gray-100 dark:bg-slate-800 mb-1" />}
             <div className="text-xs text-gray-500 dark:text-slate-400">Preview</div>
           </div>
           <div className="text-center">
-            {tariff.imageUrl && (
-              <img src={tariff.imageUrl} alt="Detail" className="h-12 w-12 rounded object-cover mb-1" />
+            {tariff.imageUrl ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setPreviewModal({
+                    url: tariff.imageUrl!,
+                    title: `${tariff.title} — Detail`,
+                  })
+                }
+                title="Натисніть для перегляду"
+                className="group relative block h-12 w-12 rounded overflow-hidden cursor-zoom-in mb-1 ring-1 ring-black/10 dark:ring-white/10 hover:ring-2 hover:ring-purple-500 transition"
+              >
+                <img src={tariff.imageUrl} alt="Detail" className="h-full w-full object-cover" />
+              </button>
+            ) : (
+              <div className="h-12 w-12 rounded bg-gray-100 dark:bg-slate-800 mb-1" />
             )}
-            {!tariff.imageUrl && <div className="h-12 w-12 rounded bg-gray-100 dark:bg-slate-800 mb-1" />}
             <div className="text-xs text-gray-500 dark:text-slate-400">Detail</div>
           </div>
         </div>
+        <AdminImageLightboxModal
+          imageUrl={previewModal?.url ?? null}
+          title={previewModal?.title}
+          onClose={() => setPreviewModal(null)}
+        />
       </td>
       <td className="px-6 py-4">
         <div className="flex flex-col gap-2">

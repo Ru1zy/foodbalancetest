@@ -4,6 +4,7 @@ import { useState } from "react";
 import { updateMenuPhoto } from "@/app/actions/menu-impl";
 import { Upload, Loader2, Image as ImageIcon, AlertCircle } from "lucide-react";
 import toast from "react-hot-toast";
+import AdminImageLightboxModal from "@/components/AdminImageLightboxModal";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set([
@@ -22,6 +23,7 @@ type Props = {
 export default function MenuPhotoUpload({ menuId, currentPhotoUrl }: Props) {
   const [uploading, setUploading] = useState(false);
   const [photoUrl, setPhotoUrl] = useState(currentPhotoUrl);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,17 +95,29 @@ export default function MenuPhotoUpload({ menuId, currentPhotoUrl }: Props) {
       {/* Thumbnail preview */}
       <div className="relative flex-shrink-0">
         {photoUrl ? (
-          <img
-            src={photoUrl}
-            alt="Прев'ю страви"
-            className="h-14 w-14 rounded-xl object-cover ring-1 ring-black/10 dark:ring-white/10 shadow-sm"
-          />
+          <button
+            type="button"
+            onClick={() => setIsPreviewOpen(true)}
+            title="Натисніть для перегляду"
+            className="group relative block h-14 w-14 rounded-xl overflow-hidden cursor-zoom-in ring-1 ring-black/10 dark:ring-white/10 hover:ring-2 hover:ring-emerald-500 shadow-sm transition"
+          >
+            <img
+              src={photoUrl}
+              alt="Прев'ю страви"
+              className="h-full w-full object-cover"
+            />
+          </button>
         ) : (
           <div className="h-14 w-14 rounded-xl bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-400 dark:text-slate-500 ring-1 ring-gray-200 dark:ring-slate-700">
             <ImageIcon className="w-6 h-6" />
           </div>
         )}
       </div>
+      <AdminImageLightboxModal
+        imageUrl={isPreviewOpen ? photoUrl : null}
+        title="Фото меню дня"
+        onClose={() => setIsPreviewOpen(false)}
+      />
 
       {/* Button & hint */}
       <div className="flex flex-col gap-1 min-w-[170px]">

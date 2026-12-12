@@ -8,6 +8,7 @@ import {
   resetDeliveryShowcaseAction,
 } from "@/app/actions/tariff-impl";
 import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
+import AdminImageLightboxModal from "@/components/AdminImageLightboxModal";
 
 interface Props {
   initialConfig: DeliveryShowcaseConfig;
@@ -17,6 +18,7 @@ export default function DeliveryShowcaseManager({ initialConfig }: Props) {
   const [config, setConfig] = useState<DeliveryShowcaseConfig>(initialConfig);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [previewModal, setPreviewModal] = useState<{ url: string; title: string } | null>(null);
 
   const handleCardFieldChange = (
     cardId: string,
@@ -195,16 +197,24 @@ export default function DeliveryShowcaseManager({ initialConfig }: Props) {
                 </span>
               </div>
 
-              <div className="relative mb-3 h-40 w-full overflow-hidden rounded-lg bg-slate-900/10 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => setPreviewModal({ url: card.image, title: card.title })}
+                title="Натисніть для перегляду"
+                className="group relative mb-3 h-40 w-full overflow-hidden rounded-lg bg-slate-900/10 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 flex items-center justify-center cursor-zoom-in"
+              >
                 <img
                   src={card.image}
                   alt={card.title}
-                  className="h-full w-full object-contain p-1"
+                  className="h-full w-full object-contain p-1 transition-transform duration-200 group-hover:scale-105"
                 />
                 <div className="absolute top-2 left-2 rounded-full bg-slate-900/85 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                   {card.tag}
                 </div>
-              </div>
+                <div className="absolute bottom-2 right-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white opacity-85 group-hover:opacity-100 transition-opacity">
+                  🔍 Переглянути
+                </div>
+              </button>
 
               <label className="mb-3 cursor-pointer rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-2 text-center text-xs font-bold text-white transition flex items-center justify-center gap-1.5">
                 <Upload className="w-3.5 h-3.5" />
@@ -260,6 +270,12 @@ export default function DeliveryShowcaseManager({ initialConfig }: Props) {
           );
         })}
       </div>
+
+      <AdminImageLightboxModal
+        imageUrl={previewModal?.url ?? null}
+        title={previewModal?.title}
+        onClose={() => setPreviewModal(null)}
+      />
     </div>
   );
 }
