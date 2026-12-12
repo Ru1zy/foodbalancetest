@@ -288,9 +288,19 @@ export default function OrderWizard({
             <>
               <div className="mb-4 text-center relative w-full flex flex-col items-center">
                 {/* Brand Badge */}
-                <div className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 dark:border-emerald-400/20 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-bold mb-4 backdrop-blur-sm shadow-xs max-w-full">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-ping" />
-                  <span className="leading-snug">Свіже харчування щоранку • 📍 Доставка лише по м. Запоріжжя</span>
+                <div className="inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-4 py-2 sm:py-1.5 rounded-2xl sm:rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 dark:border-emerald-400/20 text-emerald-700 dark:text-emerald-300 text-[11px] sm:text-sm font-bold mb-4 shadow-xs max-w-full">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap leading-snug">
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                    </span>
+                    <span>Свіже харчування щоранку</span>
+                  </span>
+                  <span aria-hidden="true" className="hidden sm:inline opacity-60">•</span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap leading-snug">
+                    <span>📍</span>
+                    <span>{"Доставка лише по м.\u00A0Запоріжжя"}</span>
+                  </span>
                 </div>
 
                 <div className="mb-3 flex justify-center">
