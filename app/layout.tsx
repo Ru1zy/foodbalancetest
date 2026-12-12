@@ -11,11 +11,14 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "react-hot-toast";
 import GlobalAuthModal from "@/components/GlobalAuthModal";
 import { getPublicSettings } from "@/app/actions/settings";
+import { LEGACY_BOOTSTRAP_SCRIPT } from "@/lib/legacyCompat";
 import "./globals.css";
 
 const comfortaa = Comfortaa({
   subsets: ["latin", "cyrillic"],
   variable: "--font-comfortaa",
+  display: "swap",
+  fallback: ["Segoe UI", "Trebuchet MS", "Arial", "sans-serif"],
 });
 
 export const metadata: Metadata = {
@@ -122,6 +125,9 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        <script
+          dangerouslySetInnerHTML={{ __html: LEGACY_BOOTSTRAP_SCRIPT }}
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}

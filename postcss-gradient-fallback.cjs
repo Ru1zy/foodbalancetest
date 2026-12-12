@@ -9,10 +9,32 @@
  * standard sRGB gradients working everywhere else.
  */
 const IN_OKLAB_RE = /\s+in\s+(?:oklab|oklch|lab|lch)(?=\s*$|\s*,|\s*\))/gi;
+const DVH_RE = /(\d+(?:\.\d+)?)dvh\b/g;
 
 module.exports = () => ({
   postcssPlugin: "postcss-gradient-fallback",
   OnceExit(root, { AtRule, Rule }) {
+    const dvhTargets = [];
+    root.walkDecls(/^(?:min-height|height|max-height)$/, (decl) => {
+      if (DVH_RE.test(decl.value)) {
+        dvhTargets.push(decl);
+      }
+      DVH_RE.lastIndex = 0;
+    });
+
+    for (const decl of dvhTargets) {
+      const parentRule = decl.parent;
+      if (!parentRule) continue;
+      const fallbackVal = decl.value.replace(DVH_RE, "$1vh");
+      DVH_RE.lastIndex = 0;
+      const alreadyHasVh = parentRule.nodes.some(
+        (n) => n.type === "decl" && n.prop === decl.prop && n.value === fallbackVal
+      );
+      if (!alreadyHasVh && fallbackVal !== decl.value) {
+        decl.cloneBefore({ prop: decl.prop, value: fallbackVal });
+      }
+    }
+
     const targets = [];
     root.walkDecls("--tw-gradient-position", (decl) => {
       if (IN_OKLAB_RE.test(decl.value)) {

@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/build-legacy-css.mjs && next build",
+    "build:legacy-css": "node scripts/build-legacy-css.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "node --experimental-strip-types --test lib/**/*.test.ts",
