@@ -251,7 +251,7 @@ export default function ClientEditModal({ client, onClose }: Props) {
                 onChange={(e) => setBalancePackage(e.target.value)}
                 className="flex-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none"
               >
-                {["Slim", "Balance", "Active", "Sport", "Sushka S", "Sushka XS", "Indiv"].map((p) => (
+                {["2 страви", "Slim", "Balance", "Active", "Sport", "Sushka S", "Sushka XS", "Indiv"].map((p) => (
                   <option key={p} value={p}>{p}</option>
                 ))}
               </select>
