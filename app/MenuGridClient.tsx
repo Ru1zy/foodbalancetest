@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import { getPackageLimit, isDaySelectable, type PackageType, type PackageLimitInfo } from "../lib/order-logic";
 import { getMenuRowsForPackage } from "@/lib/menu-for-package";
 import type { Dishes, DishOption, MenuItem } from "@/lib/menu-types";
@@ -215,6 +216,20 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
     setPan({ x: 0, y: 0 });
     setIsDragging(false);
   };
+
+  useEffect(() => {
+    if (!zoomedImage) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setZoomedImage(null);
+        setZoomScale(1);
+        setPan({ x: 0, y: 0 });
+        setIsDragging(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [zoomedImage]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (zoomScale <= 1) return;
@@ -816,7 +831,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
         )}
       </div>
 
-      {zoomedImage && (
+      {zoomedImage && typeof document !== "undefined" && createPortal(
         <div
           className="fixed inset-0 z-[1000000] flex items-center justify-center bg-black/90 p-4 select-none"
           onClick={() => {
@@ -827,14 +842,14 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
           {/* Top Title/Hint */}
           <div
             title={currentDayItem ? `Меню ${dayNames[currentDayItem.dayOfWeek] || `День ${currentDayItem.dayOfWeek}`}` : "Меню"}
-            className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 text-white font-bold text-xs sm:text-sm md:text-base bg-black/75 backdrop-blur-md px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl border border-white/15 max-w-[calc(100%-4.5rem)] sm:max-w-[calc(100%-6rem)] shadow-xl leading-snug break-words"
+            className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 text-white font-bold text-xs sm:text-sm md:text-base bg-black/75 backdrop-blur-md px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl border border-white/15 max-w-[calc(100%-5rem)] sm:max-w-[calc(100%-6.5rem)] shadow-xl leading-snug break-words"
           >
             Меню {currentDayItem ? (dayNames[currentDayItem.dayOfWeek] || `День ${currentDayItem.dayOfWeek}`) : ""}
           </div>
 
           {/* Hint when zoomed */}
           {zoomScale > 1 && (
-            <div className="absolute top-6 right-20 z-10 hidden sm:flex items-center gap-1.5 text-xs text-white/80 bg-black/50 backdrop-blur-md px-3.5 py-2 rounded-full border border-white/10">
+            <div className="absolute top-6 right-24 z-10 hidden sm:flex items-center gap-1.5 text-xs text-white/80 bg-black/50 backdrop-blur-md px-3.5 py-2 rounded-full border border-white/10">
               <span>🖐️</span> Перетягуйте мишкою або скрольте колесиком
             </div>
           )}
@@ -858,7 +873,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                 transformOrigin: "center center",
                 cursor: zoomScale > 1 ? (isDragging ? "grabbing" : "grab") : "zoom-in",
                 transition: isDragging ? "none" : "transform 0.15s ease-out",
-                maxHeight: "88vh",
+                maxHeight: "82vh",
                 maxWidth: "92vw",
               }}
               draggable={false}
@@ -931,7 +946,8 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
           {/* Close Button */}
           <button
             type="button"
-            className="absolute top-4 right-4 sm:top-6 sm:right-6 h-10 w-10 sm:h-12 sm:w-12 flex items-center justify-center rounded-full bg-black/60 hover:bg-black/80 text-white text-2xl sm:text-3xl border border-white/20 transition shadow-lg z-30"
+            aria-label="Закрити"
+            className="absolute top-4 right-4 sm:top-6 sm:right-6 h-11 w-11 sm:h-12 sm:w-12 flex items-center justify-center rounded-full bg-white text-slate-900 hover:bg-slate-200 active:scale-95 transition-all z-40 border border-slate-200 shadow-2xl cursor-pointer"
             onClick={(e) => {
               e.stopPropagation();
               setZoomedImage(null);
@@ -939,9 +955,10 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
             }}
             title="Закрити (Esc)"
           >
-            &times;
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

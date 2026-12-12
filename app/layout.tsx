@@ -149,7 +149,7 @@ export default async function RootLayout({
             <Header />
           </ConditionalWrapper>
 
-          <main className="relative z-10 flex-grow flex flex-col">
+          <main className="relative flex-grow flex flex-col">
             <TelegramProvider>{children}</TelegramProvider>
           </main>
 

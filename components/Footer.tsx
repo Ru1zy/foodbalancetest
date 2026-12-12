@@ -13,7 +13,7 @@ export default async function Footer() {
   const tiktokLabel = extractSocialHandle(settings.tiktokUrl) ?? settings.tiktokUrl;
 
   return (
-    <footer className="relative z-10 bg-slate-900 dark:bg-slate-950 border-t border-slate-800">
+    <footer className="relative bg-slate-900 dark:bg-slate-950 border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-12 grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12">
         {/* Column 1: Order Conditions */}
         <div>

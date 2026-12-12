@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Star, X, ChevronRight, CheckCircle2, Maximize2 } from "lucide-react";
 import { getPublicReviewsAction } from "@/app/actions/feedback";
 import FractionalRatingStars from "@/components/FractionalRatingStars";
@@ -234,7 +235,7 @@ export default function LandingReviewsSection({
       {/* Dedicated Review Detail Modal (Side-by-side Photo + Text with smooth scroll) */}
       {activeReviewDetail && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={() => setActiveReviewDetail(null)}
         >
           <div
@@ -385,7 +386,7 @@ export default function LandingReviewsSection({
       {/* Full Reviews List Modal */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
           onClick={() => setIsModalOpen(false)}
         >
           <div
@@ -547,28 +548,32 @@ export default function LandingReviewsSection({
       )}
 
       {/* Photo Zoom Lightbox */}
-      {previewPhotoUrl && (
+      {previewPhotoUrl && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 bg-black/95 backdrop-blur-md animate-in fade-in duration-200"
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 sm:p-6 bg-black/95 backdrop-blur-md animate-in fade-in duration-200"
           onClick={() => setPreviewPhotoUrl(null)}
         >
-          <div className="relative max-w-5xl max-h-[92vh] flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              onClick={() => setPreviewPhotoUrl(null)}
-              className="absolute -top-12 right-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold backdrop-blur-md transition cursor-pointer border border-white/10"
-              title="Закрити (Esc)"
-            >
-              <span>Закрити</span>
-              <X className="h-4 w-4" />
-            </button>
+          <button
+            type="button"
+            aria-label="Закрити"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPreviewPhotoUrl(null);
+            }}
+            className="absolute top-4 right-4 sm:top-6 sm:right-6 z-40 h-11 w-11 sm:h-12 sm:w-12 flex items-center justify-center rounded-full bg-white text-slate-900 hover:bg-slate-200 active:scale-95 transition-all border border-slate-200 shadow-2xl cursor-pointer"
+            title="Закрити (Esc)"
+          >
+            <X className="h-5 w-5" strokeWidth={2.5} />
+          </button>
+          <div className="relative max-w-5xl max-h-[85vh] flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
             <img
               src={previewPhotoUrl}
               alt="Збільшене фото відгуку"
-              className="max-h-[85vh] sm:max-h-[88vh] max-w-full w-auto object-contain rounded-2xl shadow-2xl"
+              className="max-h-[82vh] sm:max-h-[84vh] max-w-full w-auto object-contain rounded-2xl shadow-2xl"
             />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useRef, useEffect, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import type { PackageType } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
@@ -213,6 +214,17 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
   const dragStartRef = useRef({ x: 0, y: 0 });
   const lastTouchTimeRef = useRef(0);
 
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLightboxImage(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [lightboxImage]);
+
   // Sorting and reconstruction logic (Indiv card stays hidden on the landing grid,
   // while per-day individual selection remains enabled inside standard packages)
   const { sortedMainItems, sushkaOptions } = useMemo(() => {
@@ -341,8 +353,8 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
   };
 
   const renderLightboxModal = () => {
-    if (!lightboxImage) return null;
-    return (
+    if (!lightboxImage || typeof document === "undefined") return null;
+    return createPortal(
       <div
         className="fixed inset-0 z-[1000000] flex items-center justify-center bg-black/90 p-4 select-none"
         onClick={() => setLightboxImage(null)}
@@ -350,7 +362,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
         {lightboxTitle && (
           <div
             title={lightboxTitle}
-            className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 text-white font-bold text-xs sm:text-sm md:text-base bg-black/75 backdrop-blur-md px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl border border-white/15 max-w-[calc(100%-4.5rem)] sm:max-w-[calc(100%-6rem)] shadow-xl leading-snug break-words"
+            className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 text-white font-bold text-xs sm:text-sm md:text-base bg-black/75 backdrop-blur-md px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl border border-white/15 max-w-[calc(100%-5rem)] sm:max-w-[calc(100%-6.5rem)] shadow-xl leading-snug break-words"
           >
             {lightboxTitle}
           </div>
@@ -358,7 +370,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
         {/* Hint when zoomed */}
         {zoomScale > 1 && (
-          <div className="absolute top-6 right-20 z-10 hidden sm:flex items-center gap-1.5 text-xs text-white/80 bg-black/50 backdrop-blur-md px-3.5 py-2 rounded-full border border-white/10">
+          <div className="absolute top-6 right-24 z-10 hidden sm:flex items-center gap-1.5 text-xs text-white/80 bg-black/50 backdrop-blur-md px-3.5 py-2 rounded-full border border-white/10">
             <span>🖐️</span> Перетягуйте мишкою або скрольте колесиком
           </div>
         )}
@@ -382,7 +394,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
               transformOrigin: "center center",
               cursor: zoomScale > 1 ? (isDragging ? "grabbing" : "grab") : "zoom-in",
               transition: isDragging ? "none" : "transform 0.15s ease-out",
-              maxHeight: "88vh",
+              maxHeight: "82vh",
               maxWidth: "92vw",
             }}
             draggable={false}
@@ -455,16 +467,18 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
         {/* Close Button */}
         <button
           type="button"
-          className="absolute top-4 right-4 sm:top-6 sm:right-6 h-11 w-11 sm:h-12 sm:w-12 flex items-center justify-center rounded-full bg-black/60 sm:bg-white/10 text-white text-2xl sm:text-3xl hover:bg-white/25 active:scale-95 transition-all z-30 border border-white/20 backdrop-blur-md"
+          aria-label="Закрити"
+          className="absolute top-4 right-4 sm:top-6 sm:right-6 h-11 w-11 sm:h-12 sm:w-12 flex items-center justify-center rounded-full bg-white text-slate-900 hover:bg-slate-200 active:scale-95 transition-all z-40 border border-slate-200 shadow-2xl cursor-pointer"
           onClick={(e) => {
             e.stopPropagation();
             setLightboxImage(null);
           }}
-          title="Закрити"
+          title="Закрити (Esc)"
         >
-          &times;
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
-      </div>
+      </div>,
+      document.body
     );
   };
 
