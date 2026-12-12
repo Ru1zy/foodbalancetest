@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { revalidatePath } from "next/cache";
+import { normalizeReviewDisplayName } from "@/lib/review-name";
 
 async function ensureAdmin() {
   const admin = await getAuthenticatedAdminUser();
@@ -57,7 +58,8 @@ export async function deleteTicketAction(ticketId: string) {
 export async function moderateReviewAction(
   reviewId: string,
   status: "APPROVED" | "REJECTED" | "PENDING",
-  adminReply?: string
+  adminReply?: string,
+  displayName?: string
 ) {
   try {
     await ensureAdmin();
@@ -66,12 +68,17 @@ export async function moderateReviewAction(
       status: string;
       adminReply?: string | null;
       adminReplyAt?: Date | null;
+      displayName?: string | null;
     } = { status };
 
     if (adminReply !== undefined) {
       const trimmed = adminReply.trim();
       data.adminReply = trimmed.length > 0 ? trimmed : null;
       data.adminReplyAt = trimmed.length > 0 ? new Date() : null;
+    }
+
+    if (displayName !== undefined) {
+      data.displayName = normalizeReviewDisplayName(displayName);
     }
 
     await prisma.review.update({
@@ -85,6 +92,29 @@ export async function moderateReviewAction(
   } catch (error: unknown) {
     console.error("Error moderating review:", error);
     const message = error instanceof Error ? error.message : "Помилка модерації відгуку";
+    return { ok: false, error: message };
+  }
+}
+
+export async function updateReviewDisplayNameAction(
+  reviewId: string,
+  displayName: string
+) {
+  try {
+    await ensureAdmin();
+
+    const normalized = normalizeReviewDisplayName(displayName);
+    await prisma.review.update({
+      where: { id: reviewId },
+      data: { displayName: normalized },
+    });
+
+    revalidatePath("/admin/feedback");
+    revalidatePath("/");
+    return { ok: true, displayName: normalized };
+  } catch (error: unknown) {
+    console.error("Error updating review displayName:", error);
+    const message = error instanceof Error ? error.message : "Помилка оновлення імені";
     return { ok: false, error: message };
   }
 }

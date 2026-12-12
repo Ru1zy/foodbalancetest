@@ -17,7 +17,7 @@ export const DELIVERY_TEMPLATE_VARIABLES = [
   { token: "{name}", label: "Ім'я клієнта" },
   { token: "{time}", label: "Час доставки" },
   { token: "{date}", label: "Дата (ДД.ММ)" },
-  { token: "{note}", label: "Нотатка адміна" },
+  { token: "{note}", label: "Нотатка адміна (авто в кінці)" },
   { token: "{orders}", label: "Список раціонів (якщо 2+)" },
 ] as const;
 

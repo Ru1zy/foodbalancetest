@@ -92,6 +92,7 @@ const globalForRateLimiter = globalThis as unknown as {
   otpRequestLimiter: RateLimiter | undefined;
   otpGuessLimiter: RateLimiter | undefined;
   receiptUploadLimiter: RateLimiter | undefined;
+  trialCheckLimiter: RateLimiter | undefined;
 };
 
 // Checkout: max 3 requests per 1 minute
@@ -110,10 +111,15 @@ export const otpGuessLimiter =
 export const receiptUploadLimiter =
   globalForRateLimiter.receiptUploadLimiter ?? new RateLimiter(5, 10 * 60 * 1000);
 
+// Trial eligibility lookup on checkout phone typing: max 30 checks per minute
+export const trialCheckLimiter =
+  globalForRateLimiter.trialCheckLimiter ?? new RateLimiter(30, 60 * 1000);
+
 if (process.env.NODE_ENV !== "production") {
   globalForRateLimiter.checkoutLimiter = checkoutLimiter;
   globalForRateLimiter.otpRequestLimiter = otpRequestLimiter;
   globalForRateLimiter.otpGuessLimiter = otpGuessLimiter;
   globalForRateLimiter.receiptUploadLimiter = receiptUploadLimiter;
+  globalForRateLimiter.trialCheckLimiter = trialCheckLimiter;
 }
 

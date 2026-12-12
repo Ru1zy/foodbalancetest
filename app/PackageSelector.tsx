@@ -3,7 +3,7 @@
 import { useState, useMemo, useRef, useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { isTwoDishesPackage, type PackageType } from "@/lib/order-logic";
+import { ENABLE_SUSHKA_ACTIVE, isTwoDishesPackage, type PackageType } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 import { useAuthModal } from "@/lib/authModalStore";
 import { DEFAULT_DELIVERY_SHOWCASE, type DeliveryShowcaseConfig } from "@/lib/showcase-config";
@@ -235,7 +235,9 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
   // while per-day individual selection remains enabled inside standard packages)
   const { sortedMainItems, sushkaOptions } = useMemo(() => {
     const standards = tariffs.filter(t => ["2 страви", "Slim", "Balance", "Active", "Sport"].includes(t.name));
-    const sushkas = tariffs.filter(t => t.name.includes("Sushka"));
+    const sushkas = tariffs.filter(
+      t => t.name.includes("Sushka") && (ENABLE_SUSHKA_ACTIVE || t.name !== "Sushka Active"),
+    );
     
     // 1. Sort standard packages by basePrice ("2 страви" 440 -> Slim 610 -> Balance 670 -> Active 750 -> Sport 850)
     standards.sort((a, b) => a.basePrice - b.basePrice);

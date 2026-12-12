@@ -250,6 +250,7 @@ model Review {
   id           String    @id @default(uuid())
   userId       String
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName  String?
   rating       Int       // 1 to 5
   comment      String
   photoUrl     String?

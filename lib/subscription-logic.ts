@@ -4,6 +4,7 @@ export type PackageDuration = number;
 
 export function getDiscountForPackage(packageId: string, days: number): number {
   if (isTwoDishesPackage(packageId)) {
+    if (days === 2) return 0.15; // 15% for first-order 2-day trial
     if (days >= 30) return 0.10; // 10% month
     if (days >= 14) return 0.07; // 7% 2 weeks
     if (days >= 7) return 0.05;  // 5% 1 week

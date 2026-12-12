@@ -15,10 +15,13 @@ export type AllocatedCartItem = CartItem & {
   fiatPrice?: number;
   originalPrice?: number;
   discountPercent?: number;
+  isTrialApplied?: boolean;
 };
 
 type Props = {
   isAuthenticated?: boolean;
+  isTrialEligible?: boolean;
+  hasTwoDayInCheckout?: boolean;
   cartData: OrderCartData;
   selectedPackageRaw: string | null;
   fiatPrice: number;
@@ -26,6 +29,7 @@ type Props = {
   draftFiatDays?: number;
   draftDiscountPercent?: number;
   draftOriginalPrice?: number;
+  draftTrialApplied?: boolean;
   tariffs?: { name: string; basePrice: number }[];
   draftQuantity?: number;
   incrementDraftQuantity?: () => void;
@@ -57,6 +61,8 @@ type Props = {
 
 export function CheckoutSummaryAside({
   isAuthenticated,
+  isTrialEligible = false,
+  hasTwoDayInCheckout = false,
   cartData,
   selectedPackageRaw,
   fiatPrice,
@@ -64,6 +70,7 @@ export function CheckoutSummaryAside({
   draftFiatDays = 0,
   draftDiscountPercent = 0,
   draftOriginalPrice = 0,
+  draftTrialApplied = false,
   tariffs,
   draftQuantity = 1,
   incrementDraftQuantity,
@@ -164,7 +171,9 @@ export function CheckoutSummaryAside({
                     </div>
                     {(item.discountPercent ?? 0) > 0 && (item.fiatPrice ?? 0) > 0 && (
                       <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        Знижка -{item.discountPercent}% ({item.dayCount} дн.)
+                        {item.isTrialApplied
+                          ? `Знижка -${item.discountPercent}% (пробні 2 дні)`
+                          : `Знижка -${item.discountPercent}% (${item.dayCount} дн.)`}
                       </span>
                     )}
                   </div>
@@ -283,7 +292,9 @@ export function CheckoutSummaryAside({
                       </div>
                       {discountPercent > 0 && fiatPrice > 0 && (
                         <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                          Знижка -{discountPercent}% ({effectiveFiatDays} дн.)
+                          {draftTrialApplied
+                            ? `Знижка -${discountPercent}% (пробні 2 дні)`
+                            : `Знижка -${discountPercent}% (${effectiveFiatDays} дн.)`}
                         </span>
                       )}
                     </div>
@@ -378,6 +389,12 @@ export function CheckoutSummaryAside({
       {incompleteDaysCount > 0 && (
         <div className="mt-5 rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
           Увага: {incompleteDaysCount} дн. зібрані не повністю і не потраплять у замовлення.
+        </div>
+      )}
+
+      {!isAuthenticated && !isTrialEligible && hasTwoDayInCheckout && (
+        <div className="mt-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/75 dark:bg-emerald-950/35 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
+          🎁 <b>Перше замовлення?</b> Введіть ваш номер телефону нижче або увійдіть в акаунт — знижка <b>-15%</b> (або <b>-10%</b> на Сушку) на 2 пробні дні застосується автоматично!
         </div>
       )}
 

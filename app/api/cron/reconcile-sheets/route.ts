@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { findDeliveryOrdersForRange } from "@/lib/delivery-orders";
 import { reconcileOrRebuildMonthlyTabFromDb } from "@/lib/monthlySheets";
 import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
+import { resolveEffectiveOrderingMode } from "@/app/actions/settings";
 
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET?.trim();
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
   }
 
   try {
+    await resolveEffectiveOrderingMode();
     const today = kyivTodayParts();
     const tomorrow = kyivTodayParts(
       new Date(Date.UTC(today.year, today.month - 1, today.day + 1, 12, 0, 0)),

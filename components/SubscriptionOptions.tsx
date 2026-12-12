@@ -170,10 +170,11 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
             </>
           ) : isTwoDishes ? (
             <>
+              <li><strong>2 дні:</strong> знижка 15% (пробний для нових клієнтів)</li>
               <li><strong>7-13 днів (тиждень):</strong> знижка 5%</li>
               <li><strong>14-29 днів (2 тижні):</strong> знижка 7%</li>
               <li><strong>30 днів (місяць):</strong> знижка 10%</li>
-              <li className="text-xs opacity-80 list-none pt-1">Для тарифу «2 страви» пробна знижка на 2 дні та знижка на 5-6 днів не діють.</li>
+              <li className="text-xs opacity-80 list-none pt-1">Для тарифу «2 страви» знижка на 5-6 днів не діє.</li>
             </>
           ) : (
             <>

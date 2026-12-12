@@ -1,4 +1,7 @@
-export type PackageType = "2 страви" | "Slim" | "Balance" | "Active" | "Sport" | "Sushka" | "Sushka XS" | "Sushka S" | "Indiv" | "Template";
+/** Feature flag for upcoming "Сушка 1.5 / Active" ration (keep hidden until finalized). */
+export const ENABLE_SUSHKA_ACTIVE = false;
+
+export type PackageType = "2 страви" | "Slim" | "Balance" | "Active" | "Sport" | "Sushka" | "Sushka XS" | "Sushka S" | "Sushka Active" | "Indiv" | "Template";
 
 /** Package cards that a customer can actually buy. `Sushka` is only a UI
  * grouping and `Template` is a menu source; neither may become a zero-price
@@ -11,12 +14,16 @@ export const ORDERABLE_PACKAGE_TYPES = [
   "Sport",
   "Sushka XS",
   "Sushka S",
+  ...(ENABLE_SUSHKA_ACTIVE ? (["Sushka Active"] as const) : []),
   "Indiv",
 ] as const;
 
 export type OrderablePackageType = (typeof ORDERABLE_PACKAGE_TYPES)[number];
 
 export function isOrderablePackageType(value: string): value is OrderablePackageType {
+  if (value === "Sushka Active" && !ENABLE_SUSHKA_ACTIVE) {
+    return false;
+  }
   return (ORDERABLE_PACKAGE_TYPES as readonly string[]).includes(value);
 }
 
@@ -30,6 +37,7 @@ export const PACKAGE_PRICES: Record<PackageType, number> = {
   Sushka: 0,
   "Sushka XS": 710,
   "Sushka S": 770,
+  "Sushka Active": 830,
   Indiv: 0,
   Template: 0,
 };
@@ -40,12 +48,41 @@ export function isTwoDishesPackage(packageType: string): boolean {
 }
 
 /**
- * Знижка за кількість обраних днів у звичайному замовленні (поза абонементом):
+ * Пробна знижка на перші 2 дні для нових клієнтів:
+ * - Сушка (XS / S / Active): 10%
+ * - Решта стандартних тарифів (2 страви, Slim, Balance, Active, Sport): 15%
+ */
+export function getTrialDiscountRate(packageType: string): number {
+  const lower = packageType.trim().toLowerCase();
+  if (!lower || lower === "indiv" || lower.includes("індив") || lower === "template" || lower === "sushka") {
+    return 0;
+  }
+  if (lower.includes("sushka") || lower.includes("сушка")) {
+    return 0.10;
+  }
+  return 0.15;
+}
+
+export type OrderDiscountOptions = {
+  isNewClientTrial?: boolean;
+};
+
+/**
+ * Знижка за кількість обраних днів:
+ * - Для нових клієнтів на 2 дні (`isNewClientTrial: true`): 15% (10% на Сушку).
  * - Для «2 страви»: тиждень (7-13 дн.) = 5%, 2 тижні (14-29 дн.) = 7%, місяць (30+ дн.) = 10% (без 5-6 дн. та 15%).
  * - Для Сушки: 5-6 дн. = 3%, 7-13 дн. = 5%, 14+ дн. = 10%.
  * - Для решти тарифів: 5-6 дн. = 3%, 7-13 дн. = 5%, 14-29 дн. = 10%, 30+ дн. = 15%.
  */
-export function getOrderDiscount(packageType: string, totalDays: number): number {
+export function getOrderDiscount(
+  packageType: string,
+  totalDays: number,
+  options?: OrderDiscountOptions,
+): number {
+  if (options?.isNewClientTrial && totalDays === 2) {
+    return getTrialDiscountRate(packageType);
+  }
+
   if (isTwoDishesPackage(packageType)) {
     if (totalDays >= 30) return 0.10;
     if (totalDays >= 14) return 0.07;
@@ -88,6 +125,7 @@ export function getOrderTotalUah(
   tariffs?: { name: string; basePrice: number }[],
   totalDishesCount?: number,
   extraKcal?: number,
+  options?: OrderDiscountOptions,
 ): number {
   if (packageType === "Indiv") {
     // Вартість індивідуального раціону узгоджується з менеджером за калоражем
@@ -112,7 +150,7 @@ export function getOrderTotalUah(
   }
   
   const original = totalDays * unit;
-  const discountRate = getOrderDiscount(packageType, totalDays);
+  const discountRate = getOrderDiscount(packageType, totalDays, options);
   return Math.round(original * (1 - discountRate));
 }
 
@@ -121,6 +159,7 @@ export function getOrderPriceBreakdown(
   totalDays: number,
   tariffs?: { name: string; basePrice: number }[],
   extraKcal?: number,
+  options?: OrderDiscountOptions,
 ): {
   unitPrice: number;
   baseUnitPrice: number;
@@ -170,7 +209,7 @@ export function getOrderPriceBreakdown(
   }
 
   const originalTotal = totalDays * unit;
-  const discountRate = getOrderDiscount(packageType, totalDays);
+  const discountRate = getOrderDiscount(packageType, totalDays, options);
   const finalTotal = Math.round(originalTotal * (1 - discountRate));
   const discountPercent = Math.round(discountRate * 100);
   const discountAmount = originalTotal - finalTotal;
@@ -199,7 +238,7 @@ export function getPackageLimit(packageName?: string): PackageLimitInfo {
   if (p.includes("sport")) return { limit: 5, exact: true };
   if (p.includes("інд") || p.includes("ind")) return { limit: 10, exact: false };
   if (p.includes("sushka xs")) return { limit: 3, exact: true };
-  if (p.includes("sushka s")) return { limit: 4, exact: true };
+  if (p.includes("sushka s") || p.includes("sushka active")) return { limit: 4, exact: true };
   return { limit: 4, exact: true };
 }
 

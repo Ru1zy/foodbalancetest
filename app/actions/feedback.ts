@@ -7,6 +7,7 @@ import { sendAdminAlert } from "@/lib/telegram";
 import { uploadPublicObject } from "@/lib/storage";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { detectImageMimeType } from "@/lib/file-validation";
+import { normalizeReviewDisplayName, resolveReviewPublicName } from "@/lib/review-name";
 
 function escapeHtml(text: string): string {
   return text
@@ -121,6 +122,7 @@ export async function createReviewAction(formData: FormData) {
   const ratingRaw = parseInt(String(formData.get("rating") || "5"), 10);
   const rating = Math.min(5, Math.max(1, isNaN(ratingRaw) ? 5 : ratingRaw));
   const comment = String(formData.get("comment") || "").trim();
+  const displayName = normalizeReviewDisplayName(String(formData.get("displayName") || ""));
 
   if (!comment || comment.length < 5) {
     return { ok: false, error: "Будь ласка, напишіть відгук (мінімум 5 символів)." };
@@ -162,6 +164,7 @@ export async function createReviewAction(formData: FormData) {
     const review = await prisma.review.create({
       data: {
         userId,
+        displayName,
         rating,
         comment,
         photoUrl,
@@ -169,11 +172,13 @@ export async function createReviewAction(formData: FormData) {
       },
     });
 
+    const publicDisplayName = resolveReviewPublicName(displayName, user.name);
     const stars = "⭐".repeat(rating);
     const cleanPhone = sanitizeTelegramPhone(user.phone);
     const alertMessage =
       `<b>⭐ Новий відгук на модерацію!</b>\n\n` +
       `👤 <b>Клієнт:</b> ${escapeHtml(user.name)} (${escapeHtml(cleanPhone)})\n` +
+      `🏷️ <b>Ім'я на сайті:</b> ${escapeHtml(publicDisplayName)}\n` +
       `⭐ <b>Оцінка:</b> ${stars} (${rating}/5)\n\n` +
       `💬 <b>Відгук:</b>\n${escapeHtml(comment)}\n` +
       (photoUrl ? `\n📷 <i>До відгуку прикріплено фото</i>\n` : "") +
@@ -215,7 +220,7 @@ export async function getPublicReviewsAction() {
       ok: true,
       reviews: reviews.map((r) => ({
         id: r.id,
-        userName: r.user.name,
+        userName: resolveReviewPublicName(r.displayName, r.user.name),
         userAvatar: r.user.avatarUrl,
         rating: r.rating,
         comment: r.comment,

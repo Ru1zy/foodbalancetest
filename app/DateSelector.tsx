@@ -195,7 +195,7 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
           ) : (
             <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium text-center">
               <span>💡</span>
-              <span>Для тарифу «2 страви» діють знижки: 5% (тиждень), 7% (2 тижні), 10% (місяць в абонементі)</span>
+              <span>Для тарифу «2 страви»: -15% на 2 пробні дні (нове замовлення), 5% (тиждень), 7% (2 тижні), 10% (місяць)</span>
             </div>
           )
         ) : selectedDates.length >= 14 ? (
@@ -218,7 +218,11 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
         ) : (
           <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium text-center">
             <span>💡</span>
-            <span>Оберіть від 5 днів для знижки від 3% до 15%</span>
+            <span>
+              {pkg.toLowerCase().includes("sushka")
+                ? "Новим клієнтам -10% на 2 пробні дні, або оберіть від 5 днів для знижки 3–10%"
+                : "Новим клієнтам -15% на 2 пробні дні, або оберіть від 5 днів для знижки 3–15%"}
+            </span>
           </div>
         )}
       </div>

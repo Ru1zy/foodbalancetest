@@ -13,6 +13,7 @@ export default async function CheckoutPage() {
   const token = cookieStore.get("auth_token")?.value;
 
   let user = null;
+  let initialTrialEligible = false;
   if (token) {
     let userId: string | null = null;
     try {
@@ -22,16 +23,30 @@ export default async function CheckoutPage() {
     }
 
     if (userId) {
-      const dbUser = await prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          name: true,
-          phone: true,
-          address: true,
-          defaultCutlery: true,
-          notes: true,
-        },
-      });
+      const [dbUser, existingOrdersCount, existingSubsCount] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: userId },
+          select: {
+            name: true,
+            phone: true,
+            address: true,
+            defaultCutlery: true,
+            notes: true,
+          },
+        }),
+        prisma.order.count({
+          where: {
+            userId,
+            status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+          },
+        }),
+        prisma.subscriptionPurchase.count({
+          where: {
+            userId,
+            status: { notIn: ["CANCELLED", "FAILED"] },
+          },
+        }),
+      ]);
 
       if (dbUser?.phone.startsWith("google_")) {
         redirect("/onboarding");
@@ -45,6 +60,7 @@ export default async function CheckoutPage() {
           defaultCutlery: parseCutleryCount(dbUser.defaultCutlery),
           notes: dbUser.notes,
         };
+        initialTrialEligible = existingOrdersCount === 0 && existingSubsCount === 0;
       }
     }
   }
@@ -69,6 +85,7 @@ export default async function CheckoutPage() {
   return (
     <CheckoutPageImpl
       authenticatedUser={user}
+      initialTrialEligible={initialTrialEligible}
       menuDayByItemId={menuDayByItemId}
       sushkaMenuIdByDay={sushkaMenuIdByDay}
       tariffs={tariffs}

@@ -1,3 +1,5 @@
+import { ENABLE_SUSHKA_ACTIVE } from "./order-logic.ts";
+
 export type Sex = "male" | "female";
 
 export type ActivityLevel =
@@ -15,7 +17,8 @@ export type CalculatorRationType =
   | "Active"
   | "Sport"
   | "Sushka XS"
-  | "Sushka S";
+  | "Sushka S"
+  | "Sushka Active";
 
 export type CalorieInput = {
   sex: Sex;
@@ -149,6 +152,18 @@ export const FOODBALANCE_RATIONS: Record<CalculatorRationType, FoodBalanceRation
     tagline: "Інтенсивна сушка з перекусом для збереження м’язів",
     isSushka: true,
   },
+  "Sushka Active": {
+    packageType: "Sushka Active",
+    title: "Сушка Active (1.5)",
+    kcalRange: "1800–2000 ккал",
+    minKcal: 1800,
+    maxKcal: 2000,
+    pricePerDay: 830,
+    mealsLabel: "4 прийоми • 1.5x • білкова",
+    badge: "🔥 Інтенсив-сушка 1.5x",
+    tagline: "Високобілкова сушка зі збільшеними порціями (1.5x) для активних тренувань",
+    isSushka: true,
+  },
 };
 
 export type MacroBreakdown = {
@@ -240,6 +255,9 @@ export function calculateCaloriePlan(input: CalorieInput): CaloriePlan {
     if (targetKcal <= 1400) {
       primaryKey = "Sushka XS";
       secondaryKey = "Sushka S";
+    } else if (ENABLE_SUSHKA_ACTIVE && targetKcal > 1700) {
+      primaryKey = "Sushka Active";
+      secondaryKey = "Sushka S";
     } else {
       primaryKey = "Sushka S";
       secondaryKey = targetKcal <= 1700 ? "Sushka XS" : "Active";
@@ -264,7 +282,9 @@ export function calculateCaloriePlan(input: CalorieInput): CaloriePlan {
   const sushkaSuggestion =
     targetKcal <= 1400
       ? FOODBALANCE_RATIONS["Sushka XS"]
-      : FOODBALANCE_RATIONS["Sushka S"];
+      : ENABLE_SUSHKA_ACTIVE && targetKcal > 1700
+        ? FOODBALANCE_RATIONS["Sushka Active"]
+        : FOODBALANCE_RATIONS["Sushka S"];
 
   const spectrumPercent = clamp(((targetKcal - 1100) / (3200 - 1100)) * 100, 0, 100);
 

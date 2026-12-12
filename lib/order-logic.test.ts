@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ENABLE_SUSHKA_ACTIVE,
   getOrderTotalUah,
   getOrderDiscount,
   getOrderPriceBreakdown,
   getPackageLimit,
+  getTrialDiscountRate,
   isOrderablePackageType,
   isNextWeekOpen,
   isDaySelectable,
   getSelectableMenuDayNumbers,
+  mealSuffix,
   resolveNearestYearForDayMonth,
 } from "./order-logic.ts";
+import { isExtendedPortionPlan } from "./monthly-sheets-format.ts";
 import { isAlwaysCustomPackage, isIndivPackage } from "./order-selection.ts";
 import { transformMenuForPackage } from "./menu-for-package.ts";
 import { getDiscountForPackage, calculateSubscriptionPrice } from "./subscription-logic.ts";
@@ -173,8 +177,8 @@ test("2 страви tariff supports ordering, limits, custom 5%/7%/10% discount
   assert.equal(getOrderTotalUah("2 страви", 14), Math.round(14 * 440 * 0.93)); // 5729
   assert.equal(getOrderTotalUah("2 страви", 30), Math.round(30 * 440 * 0.90)); // 11880
 
-  // Subscriptions: 2 days = 0%, 5-6 days = 0%, 7-13 = 5%, 14-29 = 7%, 30 = 10%
-  assert.equal(getDiscountForPackage("2 страви", 2), 0);
+  // Subscriptions: 2 days = 15% trial, 5-6 days = 0%, 7-13 = 5%, 14-29 = 7%, 30 = 10%
+  assert.equal(getDiscountForPackage("2 страви", 2), 0.15);
   assert.equal(getDiscountForPackage("2 страви", 5), 0);
   assert.equal(getDiscountForPackage("2 страви", 6), 0);
   assert.equal(getDiscountForPackage("2 страви", 7), 0.05);
@@ -183,8 +187,8 @@ test("2 страви tariff supports ordering, limits, custom 5%/7%/10% discount
 
   assert.deepEqual(calculateSubscriptionPrice(440, "2 страви", 2), {
     totalOriginal: 880,
-    totalDiscounted: 880,
-    pricePerDay: 440,
+    totalDiscounted: 748,
+    pricePerDay: 374,
   });
   assert.deepEqual(calculateSubscriptionPrice(440, "2 страви", 30), {
     totalOriginal: 13200,
@@ -216,5 +220,37 @@ test("2 страви tariff supports ordering, limits, custom 5%/7%/10% discount
   assert.ok(transformedSlim.dishes.snack);
   assert.equal(transformedSlim.dishes.snack.length, 1);
   assert.equal(transformedSlim.dishes.snack[0].short, "Пудинг");
+});
+
+test("new-client 2-day trial discount (-15% standard / -10% Sushka) and hidden Sushka Active gate", () => {
+  assert.equal(getTrialDiscountRate("2 страви"), 0.15);
+  assert.equal(getTrialDiscountRate("Balance"), 0.15);
+  assert.equal(getTrialDiscountRate("Sushka XS"), 0.10);
+  assert.equal(getTrialDiscountRate("Indiv"), 0);
+
+  assert.equal(
+    getOrderTotalUah("Balance", 2, undefined, undefined, undefined, { isNewClientTrial: true }),
+    1139,
+  );
+  assert.equal(
+    getOrderTotalUah("2 страви", 2, undefined, undefined, undefined, { isNewClientTrial: true }),
+    748,
+  );
+  assert.equal(
+    getOrderTotalUah("Sushka XS", 2, undefined, undefined, undefined, { isNewClientTrial: true }),
+    1278,
+  );
+  // 3 days never receives 2-day trial
+  assert.equal(
+    getOrderTotalUah("Balance", 3, undefined, undefined, undefined, { isNewClientTrial: true }),
+    2010,
+  );
+
+  // Sushka Active groundwork is hidden until ENABLE_SUSHKA_ACTIVE is flipped to true
+  assert.equal(ENABLE_SUSHKA_ACTIVE, false);
+  assert.equal(isOrderablePackageType("Sushka Active"), false);
+  assert.deepEqual(getPackageLimit("Sushka Active"), { limit: 4, exact: true });
+  assert.equal(isExtendedPortionPlan("Sushka Active"), true);
+  assert.equal(mealSuffix("Sushka Active", "lunch"), " (1,5)");
 });
 

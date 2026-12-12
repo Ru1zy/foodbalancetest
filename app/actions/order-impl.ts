@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { checkoutLimiter } from "@/lib/rate-limit";
+import { checkoutLimiter, trialCheckLimiter } from "@/lib/rate-limit";
 import type { Order, Prisma, User } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import {
@@ -13,13 +13,14 @@ import {
   isOrderablePackageType,
   PackageType,
 } from "@/lib/order-logic";
+import { resolveEffectiveOrderingMode } from "@/app/actions/settings";
 import { kyivCalendarDateKey } from "@/lib/checkout";
 import { verifyAuthToken } from "@/lib/auth-token";
 import { isAlwaysCustomPackage, isIndivPackage, type IndivDishQuantity } from "@/lib/order-selection";
 import { sendOrderNotification } from "@/lib/telegram";
 import { checkoutSchema } from "@/lib/validations";
 import { isGooglePlaceholderPhone } from "@/lib/google-auth";
-import { normalizePhone } from "@/lib/phone-utils";
+import { isValidUkrainianPhone, normalizePhone } from "@/lib/phone-utils";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { findRememberedDeliveryTimeForUser } from "@/lib/delivery-orders";
@@ -102,7 +103,88 @@ type PreparedOrder = {
   deliveryDays: PreparedOrderDay[];
   paymentMethod: CheckoutData["paymentMethod"];
   totalPrice: number;
+  usedTrialDiscount: boolean;
 };
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
+
+async function isCustomerEligibleForTrial(
+  db: DbClient,
+  userId: string | null,
+  rawPhone: string,
+): Promise<boolean> {
+  if (userId) {
+    const [orderCount, subCount] = await Promise.all([
+      db.order.count({
+        where: {
+          userId,
+          status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+        },
+      }),
+      db.subscriptionPurchase.count({
+        where: {
+          userId,
+          status: { notIn: ["CANCELLED", "FAILED"] },
+        },
+      }),
+    ]);
+    if (orderCount > 0 || subCount > 0) {
+      return false;
+    }
+  }
+
+  const normalized = normalizePhone(rawPhone);
+  if (isValidUkrainianPhone(normalized)) {
+    const phoneUser = await db.user.findUnique({
+      where: { phone: normalized },
+      select: { id: true },
+    });
+    if (phoneUser && phoneUser.id !== userId) {
+      const [phoneOrders, phoneSubs] = await Promise.all([
+        db.order.count({
+          where: {
+            userId: phoneUser.id,
+            status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+          },
+        }),
+        db.subscriptionPurchase.count({
+          where: {
+            userId: phoneUser.id,
+            status: { notIn: ["CANCELLED", "FAILED"] },
+          },
+        }),
+      ]);
+      if (phoneOrders > 0 || phoneSubs > 0) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Checks whether a customer (by session and/or guest phone) qualifies for the
+ * one-time new-client 2-day trial discount without exposing any customer PII.
+ */
+export async function checkPhoneTrialEligibilityAction(
+  rawPhone: string,
+): Promise<{ eligible: boolean }> {
+  const headersList = await headers();
+  const ip = headersList.get("x-forwarded-for") || headersList.get("x-real-ip") || "unknown-ip";
+  if (!trialCheckLimiter.check(`trial:${ip}`)) {
+    return { eligible: false };
+  }
+
+  const normalized = normalizePhone((rawPhone || "").trim());
+  if (!isValidUkrainianPhone(normalized)) {
+    return { eligible: false };
+  }
+
+  const userId = await resolveAuthenticatedUserId();
+  const eligible = await isCustomerEligibleForTrial(prisma, userId, normalized);
+  return { eligible };
+}
 
 type PreparedOrderDay = {
   deliveryDate: Date;
@@ -444,6 +526,7 @@ async function prepareOrderForSubmission(
   cartData: OrderCartData,
   deliveryDate: Date | string,
   totalPrice: number,
+  allowTrialDiscount: boolean = false,
 ): Promise<
   | { ok: true; prepared: PreparedOrder }
   | { ok: false; message: string; status: number }
@@ -506,12 +589,19 @@ async function prepareOrderForSubmission(
     0,
   );
 
+  const useTrialDiscount =
+    allowTrialDiscount &&
+    sanitizedCartData.totalDays === 2 &&
+    !isIndivPackage(sanitizedCartData.packageType) &&
+    paymentMethod !== "balance";
+
   const expectedTotalPrice = getOrderTotalUah(
     sanitizedCartData.packageType,
     sanitizedCartData.totalDays,
     tariffs,
     totalDishesCount,
     sanitizedCartData.extraKcal,
+    useTrialDiscount ? { isNewClientTrial: true } : undefined,
   );
 
   if (paymentMethod !== "balance") {
@@ -525,6 +615,7 @@ async function prepareOrderForSubmission(
         totalDays: sanitizedCartData.totalDays,
         clientTotalPrice: totalPrice,
         expectedTotalPrice,
+        useTrialDiscount,
         tariffs: tariffs.map(t => ({ name: t.name, basePrice: t.basePrice })),
       });
       return {
@@ -535,10 +626,7 @@ async function prepareOrderForSubmission(
     }
   }
 
-  const modeSetting = await prisma.systemSetting.findUnique({
-    where: { key: "orderingMode" },
-  });
-  const orderingMode = modeSetting?.value?.trim() || "AUTO";
+  const orderingMode = await resolveEffectiveOrderingMode();
   if (orderingMode === "FORCE_CLOSED") {
     return {
       ok: false,
@@ -584,6 +672,7 @@ async function prepareOrderForSubmission(
       deliveryDays,
       paymentMethod,
       totalPrice: expectedTotalPrice,
+      usedTrialDiscount: useTrialDiscount,
     },
   };
 }
@@ -707,6 +796,11 @@ async function persistOrderInTransaction(
         throw new Error("PHONE_IN_USE_BY_ANOTHER_ACCOUNT");
       }
 
+      // Trial eligibility guard inside transaction if this order applied the 2-day discount
+      if (prepared.usedTrialDiscount && balanceDaysToUse > 0) {
+        // Subscription balance takes precedence over fiat trial discount
+        throw new Error("TRIAL_NOT_ELIGIBLE");
+      }
       const user = await tx.user.update({
         where: {
           id: userId,
@@ -934,6 +1028,12 @@ function mapOrderError(error: unknown): { message: string; status: number } {
         status: 401,
       };
     }
+    if (error.message === "TRIAL_NOT_ELIGIBLE") {
+      return {
+        message: "Знижка -15% (-10% на Сушку) на 2 пробні дні діє лише для першого замовлення. Оновіть сторінку та спробуйте ще раз.",
+        status: 409,
+      };
+    }
   }
 
   console.error("submit order failed", error);
@@ -982,7 +1082,19 @@ export async function submitOrder(
     };
   }
 
-  const preparation = await prepareOrderForSubmission(formData, cartData, deliveryDate, totalPrice);
+  const rawPhoneForTrial = normalizePhone((formData.get("phone") as string) || "");
+  const initialTrialEligible =
+    cartData.totalDays === 2
+      ? await isCustomerEligibleForTrial(prisma, userId, rawPhoneForTrial)
+      : false;
+
+  const preparation = await prepareOrderForSubmission(
+    formData,
+    cartData,
+    deliveryDate,
+    totalPrice,
+    initialTrialEligible,
+  );
   if (!preparation.ok) {
     return { ok: false, message: preparation.message, status: preparation.status };
   }
@@ -1005,9 +1117,16 @@ export async function submitOrder(
     if (!telegramCheck.ok) return { ok: false, message: telegramCheck.message, status: telegramCheck.status };
 
     // Atomic DB write.
-    const { order, user } = await prisma.$transaction((tx: Prisma.TransactionClient) =>
-      persistOrderInTransaction(tx, prepared, userId),
-    );
+    const { order, user } = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      if (prepared.usedTrialDiscount) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('trial:' || ${userId || prepared.validatedData.phone}))`;
+        const stillEligible = await isCustomerEligibleForTrial(tx, userId, prepared.validatedData.phone);
+        if (!stillEligible) {
+          throw new Error("TRIAL_NOT_ELIGIBLE");
+        }
+      }
+      return persistOrderInTransaction(tx, prepared, userId);
+    });
 
     revalidatePath("/");
     revalidatePath("/admin/orders");
@@ -1113,15 +1232,47 @@ export async function submitOrders(
       };
     }
 
+    const rawPhoneForTrial = normalizePhone((formData.get("phone") as string) || "");
+    const hasAnyTwoDayOrder = unrolled.some((u) => u.cartData.totalDays === 2);
+    let trialRemaining = hasAnyTwoDayOrder
+      ? await isCustomerEligibleForTrial(prisma, userId, rawPhoneForTrial)
+      : false;
+
+    // Also inspect user balances upfront so we only offer fiat trial discount
+    // on copies that won't be partially/fully paid from a subscription balance.
+    const preloadedBalances = userId
+      ? await prisma.userBalance.findMany({
+          where: { userId },
+          select: { packageId: true, totalDays: true, usedDays: true },
+        })
+      : [];
+    const remainingBalanceMap: Record<string, number> = {};
+    for (const b of preloadedBalances) {
+      remainingBalanceMap[b.packageId] = Math.max(0, b.totalDays - b.usedDays);
+    }
+
     // 1) Validate & prepare EVERY order before any write. A single invalid
     //    order aborts the whole batch with nothing persisted.
     const prepared: PreparedOrder[] = [];
     for (const order of unrolled) {
+      const availBal = remainingBalanceMap[order.cartData.packageType] ?? 0;
+      const usedBal = isIndivPackage(order.cartData.packageType)
+        ? 0
+        : Math.min(availBal, order.cartData.totalDays);
+      remainingBalanceMap[order.cartData.packageType] = Math.max(0, availBal - usedBal);
+
+      const canUseTrialForCopy =
+        trialRemaining &&
+        usedBal === 0 &&
+        order.cartData.totalDays === 2 &&
+        !isIndivPackage(order.cartData.packageType);
+
       const preparation = await prepareOrderForSubmission(
         formData,
         order.cartData,
         order.deliveryDate,
         order.unitPrice,
+        canUseTrialForCopy,
       );
 
       if (!preparation.ok) {
@@ -1131,6 +1282,10 @@ export async function submitOrders(
           status: preparation.status,
           createdCount: 0,
         };
+      }
+
+      if (preparation.prepared.usedTrialDiscount) {
+        trialRemaining = false;
       }
 
       prepared.push(preparation.prepared);
@@ -1159,6 +1314,15 @@ export async function submitOrders(
               throw new Error("DUPLICATE_SUBMISSION");
             }
             throw err;
+          }
+        }
+
+        if (prepared.some((p) => p.usedTrialDiscount)) {
+          const lockPhone = prepared[0]?.validatedData.phone ?? rawPhoneForTrial;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('trial:' || ${userId || lockPhone}))`;
+          const stillEligible = await isCustomerEligibleForTrial(tx, userId, lockPhone);
+          if (!stillEligible) {
+            throw new Error("TRIAL_NOT_ELIGIBLE");
           }
         }
 

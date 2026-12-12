@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useForm, FormProvider } from "react-hook-form";
+import { useForm, useWatch, FormProvider } from "react-hook-form";
 import { toast } from "react-hot-toast";
 import { CheckoutSuccessView } from "@/components/checkout/CheckoutSuccessView";
 import { CheckoutSummaryAside } from "@/components/checkout/CheckoutSummaryAside";
@@ -11,6 +11,7 @@ import { CheckoutCustomerForm } from "@/components/checkout/CheckoutCustomerForm
 import type { SubmittedState, SummaryDay } from "@/components/checkout/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  checkPhoneTrialEligibilityAction,
   submitOrders,
   type CartOrderInput,
   type OrderCartData,
@@ -40,6 +41,7 @@ import { parsePackageType } from "@/lib/package-coerce";
 import { parseUserAddresses } from "@/lib/address-utils";
 import { useOrderStore, type CartItem } from "@/lib/orderStore";
 import { isTelegramPlaceholderPhone, sanitizeTelegramPhone } from "@/lib/telegram-phone";
+import { isValidUkrainianPhone, normalizePhone } from "@/lib/phone-utils";
 import { checkoutSchema, type CheckoutSchema } from "@/lib/validations";
 
 type FeedbackState = {
@@ -57,6 +59,7 @@ type AuthenticatedUser = {
 
 type Props = {
   authenticatedUser: AuthenticatedUser;
+  initialTrialEligible?: boolean;
   menuDayByItemId: Record<string, number>;
   sushkaMenuIdByDay: Record<number, string>;
   tariffs?: { name: string; basePrice: number }[];
@@ -82,14 +85,17 @@ function allocateOrderCopies(params: {
   tariffs?: { name: string; basePrice: number }[];
   totalDishesCount?: number;
   extraKcal?: number;
+  allowTrialDiscount?: boolean;
 }) {
-  const { packageType, dayCount, quantity, tariffs, totalDishesCount, extraKcal } = params;
+  const { packageType, dayCount, quantity, tariffs, totalDishesCount, extraKcal, allowTrialDiscount } = params;
   let available = Math.max(0, params.remainingBalance);
   let balanceDaysUsed = 0;
   let fiatDays = 0;
   let fiatPrice = 0;
   let maxDiscountPercent = 0;
   let undiscountedFiatSum = 0;
+  let trialRemaining = Boolean(allowTrialDiscount);
+  let usedTrialCount = 0;
 
   for (let i = 0; i < quantity; i++) {
     const copyBalance = Math.min(available, dayCount);
@@ -98,14 +104,31 @@ function allocateOrderCopies(params: {
     const copyFiatDays = dayCount - copyBalance;
     fiatDays += copyFiatDays;
     if (copyFiatDays > 0) {
+      const canApplyTrial =
+        trialRemaining &&
+        copyBalance === 0 &&
+        copyFiatDays === 2 &&
+        !isIndivPackage(packageType);
       const copyPrice = getOrderTotalUah(
         packageType,
         copyFiatDays,
         tariffs,
         totalDishesCount,
         extraKcal,
+        canApplyTrial ? { isNewClientTrial: true } : undefined,
       );
-      const copyRate = copyFiatDays >= 5 ? getOrderDiscount(packageType, copyFiatDays) : 0;
+      if (canApplyTrial) {
+        trialRemaining = false;
+        usedTrialCount += 1;
+      }
+      const copyRate =
+        canApplyTrial || copyFiatDays >= 5
+          ? getOrderDiscount(
+              packageType,
+              copyFiatDays,
+              canApplyTrial ? { isNewClientTrial: true } : undefined,
+            )
+          : 0;
       maxDiscountPercent = Math.max(maxDiscountPercent, Math.round(copyRate * 100));
       undiscountedFiatSum += copyRate > 0 ? Math.round(copyPrice / (1 - copyRate)) : copyPrice;
       fiatPrice += copyPrice;
@@ -119,11 +142,13 @@ function allocateOrderCopies(params: {
     remainingBalance: available,
     discountPercent: maxDiscountPercent,
     undiscountedFiatSum,
+    usedTrialCount,
   };
 }
 
 export default function CheckoutPageImpl({
   authenticatedUser,
+  initialTrialEligible = false,
   menuDayByItemId,
   sushkaMenuIdByDay,
   tariffs,
@@ -158,6 +183,7 @@ export default function CheckoutPageImpl({
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [isTrialEligible, setIsTrialEligible] = useState<boolean>(Boolean(initialTrialEligible));
   const normalizedPhone = sanitizeTelegramPhone(customerProfile.phone);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -197,6 +223,48 @@ export default function CheckoutPageImpl({
   useEffect(() => {
     methods.setValue("paymentMethod", paymentMethod, { shouldValidate: true });
   }, [paymentMethod, methods]);
+
+  const watchedPhone = useWatch({ control: methods.control, name: "phone" });
+
+  // Dynamically check 2-day first-order eligibility as guest/new client types phone
+  useEffect(() => {
+    let active = true;
+    const raw = (watchedPhone || "").trim();
+    const normalized = normalizePhone(raw);
+    if (!isValidUkrainianPhone(normalized)) {
+      const timer = setTimeout(() => {
+        if (active && !authenticatedUser) {
+          setIsTrialEligible(false);
+        }
+      }, 0);
+      return () => {
+        active = false;
+        clearTimeout(timer);
+      };
+    }
+
+    const timer = setTimeout(() => {
+      void checkPhoneTrialEligibilityAction(normalized)
+        .then((res) => {
+          if (!active) return;
+          if (authenticatedUser) {
+            setIsTrialEligible(Boolean(initialTrialEligible) && res.eligible);
+          } else {
+            setIsTrialEligible(res.eligible);
+          }
+        })
+        .catch(() => {
+          if (active && !authenticatedUser) {
+            setIsTrialEligible(false);
+          }
+        });
+    }, 350);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [watchedPhone, authenticatedUser, initialTrialEligible]);
 
   // Pre-fill profile into form if fields are empty and form is untouched
   useEffect(() => {
@@ -409,6 +477,7 @@ export default function CheckoutPageImpl({
   } = useMemo(() => {
     const remainingBalances: Record<string, number> = { ...allBalances };
     const breakdownMap: Record<string, number> = {};
+    let trialRemaining = isTrialEligible;
 
     const allocatedItems = cartItems.map((item) => {
       const pkgType = item.packageType;
@@ -428,8 +497,12 @@ export default function CheckoutPageImpl({
         tariffs,
         totalDishesCount: itemDishesCount,
         extraKcal: item.extraKcal,
+        allowTrialDiscount: trialRemaining,
       });
       remainingBalances[pkgType] = allocation.remainingBalance;
+      if (allocation.usedTrialCount > 0) {
+        trialRemaining = false;
+      }
 
       if (allocation.balanceDaysUsed > 0) {
         breakdownMap[pkgType] = (breakdownMap[pkgType] || 0) + allocation.balanceDaysUsed;
@@ -446,6 +519,7 @@ export default function CheckoutPageImpl({
         fiatPrice: allocation.fiatPrice,
         originalPrice,
         discountPercent: allocation.discountPercent,
+        isTrialApplied: allocation.usedTrialCount > 0,
       };
     });
 
@@ -454,6 +528,7 @@ export default function CheckoutPageImpl({
     let draftFiatPrice = 0;
     let draftDiscountPercent = 0;
     let draftOriginalPrice = 0;
+    let draftTrialApplied = false;
 
     if (pkg && cartData.totalDays > 0) {
       const draftAllocationRes = allocateOrderCopies({
@@ -464,6 +539,7 @@ export default function CheckoutPageImpl({
         tariffs,
         totalDishesCount,
         extraKcal: draftExtraKcal,
+        allowTrialDiscount: trialRemaining,
       });
       remainingBalances[pkg] = draftAllocationRes.remainingBalance;
       draftBalanceDaysUsed = draftAllocationRes.balanceDaysUsed;
@@ -471,6 +547,7 @@ export default function CheckoutPageImpl({
       draftFiatPrice = draftAllocationRes.fiatPrice;
       draftDiscountPercent = draftAllocationRes.discountPercent;
       draftOriginalPrice = draftAllocationRes.undiscountedFiatSum;
+      draftTrialApplied = draftAllocationRes.usedTrialCount > 0;
 
       if (draftBalanceDaysUsed > 0) {
         breakdownMap[pkg] = (breakdownMap[pkg] || 0) + draftBalanceDaysUsed;
@@ -492,11 +569,12 @@ export default function CheckoutPageImpl({
         fiatPrice: draftFiatPrice,
         discountPercent: draftDiscountPercent,
         originalPrice: draftOriginalPrice,
+        isTrialApplied: draftTrialApplied,
       },
       balanceBreakdownList,
       totalBalanceDaysUsedAcrossCart,
     };
-  }, [allBalances, cartItems, pkg, cartData.totalDays, draftQuantity, tariffs, totalDishesCount, draftExtraKcal]);
+  }, [allBalances, cartItems, pkg, cartData.totalDays, draftQuantity, tariffs, totalDishesCount, draftExtraKcal, isTrialEligible]);
 
   const balanceDaysToUse = draftAllocation.balanceDaysUsed;
   const fiatPrice = draftAllocation.fiatPrice;
@@ -792,13 +870,19 @@ export default function CheckoutPageImpl({
       }
 
       // Build the order list: previously added packages + the current draft.
-      const items: CartOrderInput[] = cartItems.map((item) => {
+      // Mirror the exact per-copy trial & balance allocation rules used server-side.
+      const submitBalancesRemaining: Record<string, number> = { ...allBalances };
+      let submitTrialRemaining = isTrialEligible && !isCoveredPurelyByBalance;
+
+      const items: CartOrderInput[] = [];
+      for (const item of cartItems) {
         const recomputedDate = earliestMenuDeliveryDateFromCartDays(
           item.cartData.days,
           menuDayByItemId,
           undefined,
           orderingMode,
         );
+        const deliveryIso = recomputedDate ? recomputedDate.toISOString() : item.deliveryDate;
         const itemDishesCount = item.cartData.days.reduce(
           (sum, day) =>
             sum +
@@ -807,31 +891,103 @@ export default function CheckoutPageImpl({
               : day.selectedCount),
           0,
         );
-        const freshUnitPrice = getOrderTotalUah(
+        const regularUnitPrice = getOrderTotalUah(
           item.packageType,
           item.dayCount,
           tariffs,
           itemDishesCount,
           item.extraKcal,
         );
-        return {
-          cartData: item.cartData,
-          deliveryDate: recomputedDate ? recomputedDate.toISOString() : item.deliveryDate,
-          unitPrice: freshUnitPrice,
-          quantity: item.quantity,
-        };
-      });
+        const trialUnitPrice = getOrderTotalUah(
+          item.packageType,
+          item.dayCount,
+          tariffs,
+          itemDishesCount,
+          item.extraKcal,
+          { isNewClientTrial: true },
+        );
 
-      if (hasDraft && deliveryDate) {
-        items.push({
-          cartData: {
-            ...cartData,
-            extraKcal: pkg === "Sport" && draftExtraKcal > 0 ? draftExtraKcal : undefined,
-          },
-          deliveryDate: deliveryDate.toISOString(),
-          unitPrice: orderTotalUah,
-          quantity: draftQuantity,
-        });
+        let regularCount = 0;
+        for (let copy = 0; copy < item.quantity; copy += 1) {
+          const availBal = submitBalancesRemaining[item.packageType] ?? 0;
+          const usedBal = isIndivPackage(item.packageType)
+            ? 0
+            : Math.min(availBal, item.dayCount);
+          submitBalancesRemaining[item.packageType] = Math.max(0, availBal - usedBal);
+
+          const useTrialCopy =
+            submitTrialRemaining &&
+            usedBal === 0 &&
+            item.dayCount === 2 &&
+            !isIndivPackage(item.packageType);
+
+          if (useTrialCopy) {
+            submitTrialRemaining = false;
+            items.push({
+              cartData: item.cartData,
+              deliveryDate: deliveryIso,
+              unitPrice: trialUnitPrice,
+              quantity: 1,
+            });
+          } else {
+            regularCount += 1;
+          }
+        }
+        if (regularCount > 0) {
+          items.push({
+            cartData: item.cartData,
+            deliveryDate: deliveryIso,
+            unitPrice: regularUnitPrice,
+            quantity: regularCount,
+          });
+        }
+      }
+
+      if (hasDraft && deliveryDate && pkg) {
+        const draftCartPayload: OrderCartData = {
+          ...cartData,
+          extraKcal: pkg === "Sport" && draftExtraKcal > 0 ? draftExtraKcal : undefined,
+        };
+        const trialDraftPrice = getOrderTotalUah(
+          pkg,
+          cartData.totalDays,
+          tariffs,
+          totalDishesCount,
+          draftExtraKcal,
+          { isNewClientTrial: true },
+        );
+        let regularDraftCount = 0;
+        for (let copy = 0; copy < draftQuantity; copy += 1) {
+          const availBal = submitBalancesRemaining[pkg] ?? 0;
+          const usedBal = isIndivPackage(pkg) ? 0 : Math.min(availBal, cartData.totalDays);
+          submitBalancesRemaining[pkg] = Math.max(0, availBal - usedBal);
+
+          const useTrialCopy =
+            submitTrialRemaining &&
+            usedBal === 0 &&
+            cartData.totalDays === 2 &&
+            !isIndivPackage(pkg);
+
+          if (useTrialCopy) {
+            submitTrialRemaining = false;
+            items.push({
+              cartData: draftCartPayload,
+              deliveryDate: deliveryDate.toISOString(),
+              unitPrice: trialDraftPrice,
+              quantity: 1,
+            });
+          } else {
+            regularDraftCount += 1;
+          }
+        }
+        if (regularDraftCount > 0) {
+          items.push({
+            cartData: draftCartPayload,
+            deliveryDate: deliveryDate.toISOString(),
+            unitPrice: orderTotalUah,
+            quantity: regularDraftCount,
+          });
+        }
       }
 
       const result = await submitOrders(formData, items, idempotencyKey);
@@ -974,6 +1130,11 @@ export default function CheckoutPageImpl({
           <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
             <CheckoutSummaryAside
               isAuthenticated={customerProfile.isAuthenticated}
+              isTrialEligible={isTrialEligible}
+              hasTwoDayInCheckout={
+                cartItems.some((it) => it.dayCount === 2 && !isIndivPackage(it.packageType)) ||
+                (currentDraftValid && cartData.totalDays === 2 && !isIndivCurrent)
+              }
               cartData={cartData}
               selectedPackageRaw={selectedPackageRaw}
               fiatPrice={draftAllocation.fiatPrice}
@@ -981,6 +1142,7 @@ export default function CheckoutPageImpl({
               draftFiatDays={draftAllocation.fiatDays}
               draftDiscountPercent={draftAllocation.discountPercent}
               draftOriginalPrice={draftAllocation.originalPrice}
+              draftTrialApplied={draftAllocation.isTrialApplied}
               tariffs={tariffs}
               draftQuantity={draftQuantity}
               incrementDraftQuantity={() => setDraftQuantity((q) => Math.min(50, q + 1))}

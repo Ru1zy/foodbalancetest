@@ -9,6 +9,7 @@ import {
   DELIVERY_TEMPLATE_SETTING_KEY,
   normalizeDeliveryMessageTemplate,
 } from "@/lib/delivery-notification-template";
+import { shouldAutoResetForceOpen } from "@/lib/ordering-mode";
 
 export type OrderingMode = "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
 
@@ -66,30 +67,71 @@ function sanitizeIban(raw?: string | null): string {
   return val;
 }
 
+/**
+ * Returns the effective ordering mode ("AUTO" | "FORCE_OPEN" | "FORCE_CLOSED").
+ * If `FORCE_OPEN` was enabled and the upcoming Saturday 23:59 (Kyiv time)
+ * threshold has passed, it atomically resets `orderingMode` back to `AUTO`.
+ * `FORCE_CLOSED` is never auto-reset and remains manual.
+ */
+export async function resolveEffectiveOrderingMode(): Promise<OrderingMode> {
+  try {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: "orderingMode" },
+      select: { value: true, updatedAt: true },
+    });
+    const rawMode = setting?.value?.trim();
+    if (rawMode === "FORCE_CLOSED") {
+      return "FORCE_CLOSED";
+    }
+    if (rawMode === "FORCE_OPEN") {
+      if (setting && shouldAutoResetForceOpen(setting.updatedAt)) {
+        const resetResult = await prisma.systemSetting.updateMany({
+          where: {
+            key: "orderingMode",
+            value: "FORCE_OPEN",
+            updatedAt: setting.updatedAt,
+          },
+          data: { value: "AUTO" },
+        });
+        if (resetResult.count > 0) {
+          revalidatePath("/", "layout");
+          revalidatePath("/");
+          revalidatePath("/checkout");
+          revalidatePath("/admin/settings");
+        }
+        return "AUTO";
+      }
+      return "FORCE_OPEN";
+    }
+    return "AUTO";
+  } catch (error) {
+    console.error("resolveEffectiveOrderingMode failed, falling back to AUTO:", error);
+    return "AUTO";
+  }
+}
+
 export async function getPublicSettings(): Promise<PublicSettings> {
   try {
-    const settings = await prisma.systemSetting.findMany({
-      where: {
-        key: {
-          in: [
-            "ibanDetails",
-            "contactPhone",
-            "instagramUrl",
-            "telegramUrl",
-            "tiktokUrl",
-            "orderingMode",
-            "orderingCustomMessage",
-          ],
+    const [settings, orderingMode] = await Promise.all([
+      prisma.systemSetting.findMany({
+        where: {
+          key: {
+            in: [
+              "ibanDetails",
+              "contactPhone",
+              "instagramUrl",
+              "telegramUrl",
+              "tiktokUrl",
+              "orderingCustomMessage",
+            ],
+          },
         },
-      },
-    });
+      }),
+      resolveEffectiveOrderingMode(),
+    ]);
 
     const map = new Map<string, string>();
     settings.forEach((s) => map.set(s.key, s.value));
-
-    const rawMode = map.get("orderingMode")?.trim();
-    const orderingMode: OrderingMode =
-      rawMode === "FORCE_OPEN" || rawMode === "FORCE_CLOSED" ? rawMode : "AUTO";
 
     return {
       ibanDetails: sanitizeIban(map.get("ibanDetails")),
@@ -128,13 +170,12 @@ export async function getAdminSettingsAction(): Promise<{
   }
 
   try {
-    const settings = await prisma.systemSetting.findMany();
+    const [settings, orderingMode] = await Promise.all([
+      prisma.systemSetting.findMany(),
+      resolveEffectiveOrderingMode(),
+    ]);
     const map = new Map<string, string>();
     settings.forEach((s) => map.set(s.key, s.value));
-
-    const rawMode = map.get("orderingMode")?.trim();
-    const orderingMode: OrderingMode =
-      rawMode === "FORCE_OPEN" || rawMode === "FORCE_CLOSED" ? rawMode : "AUTO";
 
     return {
       ok: true,

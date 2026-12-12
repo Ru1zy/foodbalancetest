@@ -910,6 +910,7 @@ export default function ProfilePageClient({
           key={isReviewTab ? "reviews-open" : "reviews-default"}
           reviews={reviews}
           hasEligibleOrders={hasEligibleOrders}
+          userName={user.name}
           defaultOpen={isReviewTab}
           defaultFormOpen={isReviewTab}
         />

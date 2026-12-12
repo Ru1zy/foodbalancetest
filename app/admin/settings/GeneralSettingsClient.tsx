@@ -245,7 +245,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
             <div className="rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 p-3.5 text-xs text-blue-800 dark:text-blue-200 flex items-start gap-2.5">
               <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
               <div>
-                <b>Режим ручного відкриття активовано:</b> Клієнти зможуть оформлювати раціони на наступний тиждень у будь-який час, не чекаючи суботи 12:00. Не забудьте повернути &quot;Автоматично&quot;, коли тиждень почнеться.
+                <b>Режим ручного відкриття активовано:</b> Клієнти зможуть оформлювати раціони на наступний тиждень у будь-який час, не чекаючи суботи 12:00. Система <b>автоматично поверне режим в «Автоматично» в суботу о 23:59</b> (за Києвом) — перемикати вручну не потрібно.
               </div>
             </div>
           )}
@@ -446,9 +446,14 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                 placeholder={DEFAULT_DELIVERY_MESSAGE_TEMPLATE}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3.5 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 leading-relaxed"
               />
-              <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-                💡 Підтримується HTML Telegram: <code>&lt;b&gt;жирний&lt;/b&gt;</code>, <code>&lt;i&gt;курсив&lt;/i&gt;</code>. Якщо не додавати <code>{"{note}"}</code> окремо, нотатка адміна автоматично додасться в кінці.
-              </p>
+              <div className="mt-2.5 rounded-xl border border-sky-200/80 dark:border-sky-800/50 bg-sky-50/80 dark:bg-sky-950/40 p-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-1">
+                <p>
+                  💡 <b>Про нотатку адміна (<code>{"{note}"}</code>): вручну додавати <code>{"{note}"}</code> у шаблон НЕ потрібно!</b>
+                </p>
+                <p>
+                  Якщо у клієнта в замовленні заповнена нотатка — вона автоматично додасться в кінці повідомлення (як на прикладі праворуч). Якщо нотатки немає — цей блок не надсилається. Вставляйте <code>{"{note}"}</code> лише тоді, коли хочете перенести нотатку в інше місце тексту. Підтримується HTML: <code>&lt;b&gt;жирний&lt;/b&gt;</code>, <code>&lt;i&gt;курсив&lt;/i&gt;</code>.
+                </p>
+              </div>
             </div>
 
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 p-4 flex flex-col justify-between">

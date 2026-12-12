@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Star, MessageSquare, Upload, X, CheckCircle2, Clock, AlertCircle } from "lucide-react";
 import { createReviewAction } from "@/app/actions/feedback";
 import { useRouter } from "next/navigation";
+import { extractReviewFirstName } from "@/lib/review-name";
 
 export type UserReviewItem = {
   id: string;
@@ -19,6 +20,7 @@ export type UserReviewItem = {
 type Props = {
   reviews: UserReviewItem[];
   hasEligibleOrders: boolean;
+  userName?: string | null;
   defaultOpen?: boolean;
   defaultFormOpen?: boolean;
 };
@@ -26,6 +28,7 @@ type Props = {
 export default function ProfileReviewsSection({
   reviews,
   hasEligibleOrders,
+  userName,
   defaultOpen = false,
   defaultFormOpen = false,
 }: Props) {
@@ -34,6 +37,7 @@ export default function ProfileReviewsSection({
   const [isFormOpen, setIsFormOpen] = useState(Boolean(defaultFormOpen && hasEligibleOrders));
 
   // Form state
+  const [displayName, setDisplayName] = useState(() => extractReviewFirstName(userName));
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
   const [comment, setComment] = useState("");
@@ -75,6 +79,7 @@ export default function ProfileReviewsSection({
     setIsSubmitting(true);
 
     const formData = new FormData();
+    formData.append("displayName", displayName);
     formData.append("rating", String(rating));
     formData.append("comment", comment);
     if (photoFile) {
@@ -222,6 +227,28 @@ export default function ProfileReviewsSection({
                     >
                       <X className="h-4 w-4" />
                     </button>
+                  </div>
+
+                  {/* Public Display Name (first name only) */}
+                  <div>
+                    <label
+                      htmlFor="review-display-name"
+                      className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      Ім&apos;я для відображення на сайті (без прізвища)
+                    </label>
+                    <input
+                      id="review-display-name"
+                      type="text"
+                      maxLength={50}
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Наприклад: Олена"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 transition"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      За замовчуванням показується лише ваше ім&apos;я, але ви можете змінити підпис.
+                    </p>
                   </div>
 
                   {/* Star Rating Picker */}

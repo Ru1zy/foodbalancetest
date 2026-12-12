@@ -21,9 +21,11 @@ import {
   deleteTicketAction,
   moderateReviewAction,
   replyToReviewAction,
+  updateReviewDisplayNameAction,
   deleteReviewAction,
 } from "@/app/actions/admin-feedback";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
+import { extractReviewFirstName } from "@/lib/review-name";
 
 type Ticket = {
   id: string;
@@ -45,6 +47,7 @@ type Ticket = {
 type Review = {
   id: string;
   userId: string;
+  displayName: string | null;
   rating: number;
   comment: string;
   photoUrl: string | null;
@@ -88,6 +91,7 @@ export default function FeedbackClient({
   // Reviews filtering & state
   const [reviewStatusFilter, setReviewStatusFilter] = useState<string>("PENDING");
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
 
   const handleTabChange = (tab: "tickets" | "reviews") => {
@@ -144,9 +148,23 @@ export default function FeedbackClient({
   ) => {
     setActionProcessingId(reviewId);
     const draftText = replyDrafts[reviewId];
-    const res = await moderateReviewAction(reviewId, status, draftText);
+    const draftName = nameDrafts[reviewId];
+    const res = await moderateReviewAction(reviewId, status, draftText, draftName);
     if (!res.ok) {
       alert(res.error || "Помилка модерації відгуку");
+    }
+    setActionProcessingId(null);
+    router.refresh();
+  };
+
+  const handleSaveDisplayName = async (reviewId: string) => {
+    const review = reviews.find((r) => r.id === reviewId);
+    const currentDefault = review?.displayName || extractReviewFirstName(review?.user.name);
+    const text = nameDrafts[reviewId] !== undefined ? nameDrafts[reviewId] : currentDefault;
+    setActionProcessingId(reviewId);
+    const res = await updateReviewDisplayNameAction(reviewId, text);
+    if (!res.ok) {
+      alert(res.error || "Помилка збереження імені");
     }
     setActionProcessingId(null);
     router.refresh();
@@ -350,7 +368,7 @@ export default function FeedbackClient({
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Контакт для зв'язку
+                          Контакт для зв&apos;язку
                         </span>
                         <div className="text-sm font-semibold text-slate-900 dark:text-white break-all">
                           {ticket.contact}
@@ -547,6 +565,10 @@ export default function FeedbackClient({
                   replyDrafts[review.id] !== undefined
                     ? replyDrafts[review.id]
                     : review.adminReply || "";
+                const displayNameValue =
+                  nameDrafts[review.id] !== undefined
+                    ? nameDrafts[review.id]
+                    : review.displayName || extractReviewFirstName(review.user.name);
 
                 return (
                   <div
@@ -633,6 +655,33 @@ export default function FeedbackClient({
 
                     {/* Review Comment & Photo */}
                     <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 px-3.5 py-2.5">
+                        <label className="text-xs font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                          Ім&apos;я на сайті:
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={50}
+                          value={displayNameValue}
+                          onChange={(e) =>
+                            setNameDrafts((prev) => ({
+                              ...prev,
+                              [review.id]: e.target.value,
+                            }))
+                          }
+                          placeholder={extractReviewFirstName(review.user.name)}
+                          className="min-w-[140px] flex-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSaveDisplayName(review.id)}
+                          disabled={isProcessing}
+                          className="px-3 py-1.5 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer shrink-0"
+                        >
+                          Зберегти ім&apos;я
+                        </button>
+                      </div>
+
                       <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
                         {review.comment}
                       </p>
