@@ -152,9 +152,11 @@ export async function processOutboxJob(jobId: string) {
       const payload = job.payload as {
         orderId: string;
         dayDate: string;
+        dayDates?: string[];
         cancelledBy: string;
         isRefundNeeded: boolean;
         balanceDaysRefunded: boolean;
+        balanceDaysRefundedCount?: number;
       };
       const order = await prisma.order.findUnique({
         where: { id: payload.orderId },
@@ -162,19 +164,24 @@ export async function processOutboxJob(jobId: string) {
       });
       if (order) {
         const { sendOrderCancellationAlert } = await import('./telegram');
+        const deliveryDates = payload.dayDates?.length
+          ? payload.dayDates.map((d) => new Date(d))
+          : [new Date(payload.dayDate)];
         await sendOrderCancellationAlert({
           orderId: order.id,
           clientChatId: order.user?.chatId,
           clientName: order.user.name,
           clientPhone: order.user.phone,
           packageType: order.packageType,
-          deliveryDate: new Date(payload.dayDate),
+          deliveryDate: deliveryDates[0],
+          deliveryDates,
           price: order.price,
           paymentMethod: order.paymentMethod,
           isPaid: order.isPaid,
           cancelledBy: payload.cancelledBy,
           isRefundNeeded: payload.isRefundNeeded,
           balanceDaysRefunded: payload.balanceDaysRefunded,
+          balanceDaysRefundedCount: payload.balanceDaysRefundedCount ?? (payload.balanceDaysRefunded ? 1 : 0),
         });
       }
     } else if (job.type === "TELEGRAM_NOTIFICATION") {

@@ -12,6 +12,10 @@ import {
   isIndivPackage,
   type IndivDishQuantity,
 } from "@/lib/order-selection";
+import {
+  formatCancelledDatesLabel,
+  formatRefundedDaysNotice,
+} from "./cancellation-alert-format";
 
 export type TelegramOrder = {
   id: string;
@@ -774,39 +778,60 @@ export async function sendOrderCancellationAlert(data: {
   clientPhone: string;
   packageType: string;
   deliveryDate: Date;
+  deliveryDates?: Date[];
   price: number | null;
   paymentMethod: string;
   isPaid: boolean;
   cancelledBy: string;
   isRefundNeeded: boolean;
   balanceDaysRefunded: boolean;
+  balanceDaysRefundedCount?: number;
 }) {
-  const dateFormatted = new Intl.DateTimeFormat("uk-UA", {
-    dateStyle: "medium",
-    timeZone: "Europe/Kyiv",
-  }).format(data.deliveryDate);
+  const dates = data.deliveryDates?.length ? data.deliveryDates : [data.deliveryDate];
+  const { label: dateFormatted, isMultiple, count } = formatCancelledDatesLabel(dates);
+  const refundedCount = data.balanceDaysRefundedCount ?? (data.balanceDaysRefunded ? 1 : 0);
+  const cancelledByAdmin = data.cancelledBy.includes("Адміністратор");
+
+  const heading = data.isRefundNeeded
+    ? (data.isPaid
+        ? isMultiple
+          ? `🚨 <b>СКАСУВАННЯ ОПЛАЧЕНОГО ЗАМОВЛЕННЯ (${count} дн.)!</b>`
+          : "🚨 <b>СКАСУВАННЯ ОПЛАЧЕНОГО ЗАМОВЛЕННЯ!</b>"
+        : isMultiple
+          ? `🚨 <b>СКАСУВАННЯ ЗАМОВЛЕННЯ З ЧЕКОМ / IBAN (${count} дн.)!</b>`
+          : "🚨 <b>СКАСУВАННЯ ЗАМОВЛЕННЯ З ЧЕКОМ / IBAN!</b>")
+    : isMultiple
+      ? `ℹ️ <b>Скасування замовлення (${count} дн.)</b>`
+      : "ℹ️ <b>Скасування доставки</b>";
+
+  const statusLines: string[] = [];
+  if (refundedCount > 0) {
+    statusLines.push(formatRefundedDaysNotice(refundedCount, "admin", cancelledByAdmin));
+  }
+  if (data.isRefundNeeded) {
+    statusLines.push(
+      data.isPaid
+        ? "⚠️ <b>ПОТРІБНА ДІЯ АДМІНА:</b> Клієнт оплатив цей раціон коштами! Перейдіть в адмін-панель: <b>Оплати → До повернення</b>, щоб нарахувати дні на баланс або повернути кошти."
+        : "⚠️ <b>ПОТРІБНА ДІЯ АДМІНА:</b> Клієнт обрав IBAN або надав квитанцію про оплату! Перевірте виписку банку та перейдіть в адмін-панель: <b>Оплати → До повернення</b>.",
+    );
+  }
+  if (statusLines.length === 0) {
+    statusLines.push("ℹ️ Замовлення скасовано.");
+  }
 
   const lines = [
-    data.isRefundNeeded
-      ? (data.isPaid
-          ? "🚨 <b>СКАСУВАННЯ ОПЛАЧЕНОГО ЗАМОВЛЕННЯ!</b>"
-          : "🚨 <b>СКАСУВАННЯ ЗАМОВЛЕННЯ З ЧЕКОМ / IBAN!</b>")
-      : "ℹ️ <b>Скасування доставки</b>",
+    heading,
     `👤 <b>Клієнт:</b> ${escapeHtml(data.clientName)} (${escapeHtml(data.clientPhone)})`,
     `📦 <b>Пакет:</b> ${escapeHtml(data.packageType)}`,
-    `📅 <b>Дата доставки:</b> ${dateFormatted}`,
+    isMultiple
+      ? `📅 <b>Дати доставки:</b> ${dateFormatted}`
+      : `📅 <b>Дата доставки:</b> ${dateFormatted}`,
     data.price != null && data.price > 0
       ? `💵 <b>Сума замовлення:</b> ${data.price} ₴ (Метод: ${escapeHtml(data.paymentMethod)})`
       : "",
     `🛑 <b>Скасовано:</b> ${escapeHtml(data.cancelledBy)}`,
     "",
-    data.balanceDaysRefunded
-      ? "✓ <b>1 день автоматично повернуто</b> на баланс абонемента клієнта."
-      : data.isRefundNeeded
-        ? (data.isPaid
-            ? "⚠️ <b>ПОТРІБНА ДІЯ АДМІНА:</b> Клієнт оплатив цей раціон коштами! Перейдіть в адмін-панель: <b>Оплати → До повернення</b>, щоб нарахувати день на баланс або повернути кошти."
-            : "⚠️ <b>ПОТРІБНА ДІЯ АДМІНА:</b> Клієнт обрав IBAN або надав квитанцію про оплату! Перевірте виписку банку та перейдіть в адмін-панель: <b>Оплати → До повернення</b>.")
-        : "ℹ️ Замовлення скасовано.",
+    ...statusLines,
   ].filter(Boolean);
 
   const adminDelivered = await sendAdminAlert(lines.join("\n"));
@@ -814,26 +839,33 @@ export async function sendOrderCancellationAlert(data: {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (token && data.clientChatId) {
     try {
-      const clientText =
-        data.cancelledBy.includes("Адміністратор")
-          ? `⚠️ <b>Доставку скасовано адміністратором</b>\n\n📅 <b>Дата:</b> ${dateFormatted}\n📦 <b>Тариф:</b> ${escapeHtml(
-              data.packageType
-            )}\n\n${
-              data.balanceDaysRefunded
-                ? "✓ <b>1 день автоматично повернуто</b> на ваш баланс абонемента."
-                : data.isRefundNeeded
-                  ? "Кошти буде компенсовано на баланс або повернено за вашими реквізитами. Наш менеджер незабаром зв'яжеться з вами."
-                  : ""
-            }`
-          : `ℹ️ <b>Ви скасували доставку</b>\n\n📅 <b>Дата:</b> ${dateFormatted}\n📦 <b>Тариф:</b> ${escapeHtml(
-              data.packageType
-            )}\n\n${
-              data.balanceDaysRefunded
-                ? "✓ <b>1 день повернено</b> на ваш баланс абонемента."
-                : data.isRefundNeeded
-                  ? "Запит на повернення коштів або перенесення дня передано адміністратору."
-                  : ""
-            }`;
+      const clientStatusLines: string[] = [];
+      if (refundedCount > 0) {
+        clientStatusLines.push(formatRefundedDaysNotice(refundedCount, "client", cancelledByAdmin));
+      }
+      if (data.isRefundNeeded) {
+        clientStatusLines.push(
+          cancelledByAdmin
+            ? "Кошти буде компенсовано на баланс або повернено за вашими реквізитами. Наш менеджер незабаром зв'яжеться з вами."
+            : "Запит на повернення коштів або перенесення замовлення передано адміністратору.",
+        );
+      }
+
+      const clientTitle = cancelledByAdmin
+        ? isMultiple
+          ? `⚠️ <b>Замовлення (${count} дн.) скасовано адміністратором</b>`
+          : "⚠️ <b>Доставку скасовано адміністратором</b>"
+        : isMultiple
+          ? `ℹ️ <b>Ви скасували замовлення (${count} дн.)</b>`
+          : "ℹ️ <b>Ви скасували доставку</b>";
+
+      const clientText = [
+        clientTitle,
+        "",
+        `${isMultiple ? "📅 <b>Дати:</b>" : "📅 <b>Дата:</b>"} ${dateFormatted}`,
+        `📦 <b>Тариф:</b> ${escapeHtml(data.packageType)}`,
+        ...(clientStatusLines.length > 0 ? ["", ...clientStatusLines] : []),
+      ].join("\n");
 
       await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",

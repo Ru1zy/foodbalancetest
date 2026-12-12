@@ -50,6 +50,154 @@ export async function userCancelOrderDay(orderDayId: string) {
   return result;
 }
 
+/**
+ * Atomically cancels multiple cancellable days of a single user order in one
+ * transaction, groups Google Sheets cancellations, and sends ONE grouped
+ * Telegram notification to admins and the client.
+ */
+export async function userCancelOrderDays(
+  orderId: string,
+  orderDayIds?: string[],
+): Promise<{ success: true; cancelledDayIds: string[] }> {
+  const userId = await getUserId();
+  if (!userId) throw new Error("Unauthorized");
+
+  const trimmedOrderId = (orderId || "").trim();
+  if (!trimmedOrderId) {
+    throw new Error("Order ID is required");
+  }
+
+  const filterSet = orderDayIds && orderDayIds.length > 0 ? new Set(orderDayIds) : null;
+
+  const res = await prisma.$transaction(async (tx) => {
+    // Serialize concurrent day cancellations on the same order
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order_cancel:' || ${trimmedOrderId}))`;
+
+    const order = await tx.order.findUnique({
+      where: { id: trimmedOrderId },
+      include: { days: true },
+    });
+
+    if (!order) throw new Error("Order not found");
+    if (order.userId !== userId) throw new Error("Unauthorized for this order");
+
+    const targetDays = order.days
+      .filter(
+        (d) =>
+          d.status !== "cancelled" &&
+          (!filterSet || filterSet.has(d.id)) &&
+          isDeliveryDayCancellable(d.deliveryDate),
+      )
+      .sort((a, b) => a.deliveryDate.getTime() - b.deliveryDate.getTime());
+
+    if (targetDays.length === 0) {
+      throw new Error("Немає доступних днів для скасування.");
+    }
+
+    const targetIds = targetDays.map((d) => d.id);
+    const updated = await tx.orderDay.updateMany({
+      where: {
+        orderId: trimmedOrderId,
+        id: { in: targetIds },
+        status: { not: "cancelled" },
+      },
+      data: {
+        status: "cancelled",
+        cancelledAt: new Date(),
+        cancelReason: "Cancelled by User",
+      },
+    });
+    if (updated.count === 0) {
+      throw new Error("Already cancelled");
+    }
+
+    let runningCancelledCount = order.days.filter((d) => d.status === "cancelled").length;
+    let refundedBalanceDays = 0;
+
+    for (let i = 0; i < targetDays.length; i++) {
+      runningCancelledCount++;
+      if (shouldRefundBalanceDay(runningCancelledCount, order.balanceDaysUsed)) {
+        refundedBalanceDays++;
+      }
+    }
+
+    if (refundedBalanceDays > 0) {
+      const balance = await tx.userBalance.findFirst({
+        where: { userId: order.userId, packageId: order.packageType },
+      });
+      if (balance) {
+        let nextUsedDays = balance.usedDays;
+        for (let i = 0; i < refundedBalanceDays; i++) {
+          nextUsedDays = calculateNewUsedDays(nextUsedDays);
+        }
+        await tx.userBalance.update({
+          where: { id: balance.id },
+          data: { usedDays: nextUsedDays },
+        });
+      }
+    }
+
+    const remainingActiveCount = order.days.length - runningCancelledCount;
+    if (remainingActiveCount <= 0) {
+      await tx.order.update({
+        where: { id: order.id },
+        data: { status: "cancelled" },
+      });
+    }
+
+    const queuedTabs = new Set<string>();
+    for (const d of targetDays) {
+      const kyivFormatted = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Kyiv",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(d.deliveryDate);
+      const [year, month, day] = kyivFormatted.split("-");
+      const monthKey = `${month}.${year}`;
+      const tabName = `${day}.${month}`;
+      const tabKey = `${monthKey}::${tabName}`;
+      if (queuedTabs.has(tabKey)) continue;
+      queuedTabs.add(tabKey);
+
+      await enqueueOutboxJob(tx, "CANCEL_ORDER_IN_SHEETS", {
+        orderId: order.id,
+        monthKey,
+        tabName,
+      });
+    }
+
+    const hasPotentialPayment =
+      order.isPaid || Boolean(order.receiptUrl) || order.paymentMethod === "bank_transfer";
+    const isRefundNeeded =
+      hasPotentialPayment &&
+      (order.price ?? 0) > 0 &&
+      refundedBalanceDays < targetDays.length;
+
+    await enqueueOutboxJob(tx, "TELEGRAM_ALERT_CANCELLATION", {
+      orderId: order.id,
+      dayDate: targetDays[0].deliveryDate.toISOString(),
+      dayDates: targetDays.map((d) => d.deliveryDate.toISOString()),
+      cancelledBy: "Клієнт",
+      isRefundNeeded,
+      balanceDaysRefunded: refundedBalanceDays > 0,
+      balanceDaysRefundedCount: refundedBalanceDays,
+    });
+
+    return { success: true as const, cancelledDayIds: targetIds };
+  });
+
+  processAllOutboxJobs().catch((err) =>
+    console.error("Outbox process error after batch cancellation:", err),
+  );
+
+  revalidatePath("/profile");
+  revalidatePath("/admin/today");
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin/pending-payments");
+  return res;
+}
+
 async function performCancellation(orderDayId: string, isAdmin: boolean, userId?: string) {
   const res = await prisma.$transaction(async (tx) => {
     const orderDay = await tx.orderDay.findUnique({

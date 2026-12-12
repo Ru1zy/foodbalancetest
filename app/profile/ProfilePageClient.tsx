@@ -231,9 +231,9 @@ function OrderCard({
 
     setCancellingDayId("all");
     try {
-      const { userCancelOrderDay } = await import('@/app/actions/order-cancel');
-      for (const dayId of cancellableDays) {
-        await userCancelOrderDay(dayId);
+      const { userCancelOrderDays } = await import('@/app/actions/order-cancel');
+      const res = await userCancelOrderDays(order.id, cancellableDays);
+      for (const dayId of res.cancelledDayIds) {
         onDayCancelled?.(order.id, dayId);
       }
       router.refresh();
