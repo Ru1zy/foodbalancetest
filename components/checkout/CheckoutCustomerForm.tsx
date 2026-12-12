@@ -27,6 +27,7 @@ type Props = {
   cartTotalDays: number;
   onValidSubmit: (data: CheckoutSchema) => void;
   feedback: { message: string; tone: "error" | "success" } | null;
+  savedAddresses?: { primary: string; secondary: string };
   balanceBreakdownList?: { label: string; days: number }[];
   totalBalanceDaysUsedAcrossCart?: number;
 };
@@ -52,6 +53,7 @@ export function CheckoutCustomerForm({
   cartTotalDays,
   onValidSubmit,
   feedback,
+  savedAddresses,
   balanceBreakdownList = [],
   totalBalanceDaysUsedAcrossCart = 0,
 }: Props) {
@@ -327,6 +329,38 @@ export function CheckoutCustomerForm({
         </div>
 
         <div>
+          {savedAddresses?.primary && savedAddresses?.secondary && (
+            <div className="mb-3 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-3">
+              <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-2">
+                Швидкий вибір збереженої адреси:
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { key: "primary", label: `🏠 Основна: ${savedAddresses.primary}`, addr: savedAddresses.primary },
+                  { key: "secondary", label: `🏢 Додаткова: ${savedAddresses.secondary}`, addr: savedAddresses.secondary },
+                ].map((opt) => {
+                  const isActive = (watch("address") || "").trim() === opt.addr;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() =>
+                        setValue("address", opt.addr, { shouldValidate: true, shouldDirty: true })
+                      }
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition text-left ${
+                        isActive
+                          ? "bg-emerald-600 text-white shadow-xs"
+                          : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-emerald-200 dark:border-slate-700 hover:border-emerald-400"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <DeliveryAddressPicker
             value={watch("address") || ""}
             onChange={(concatenated) => {

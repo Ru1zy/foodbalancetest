@@ -4,9 +4,9 @@ import { ArrowLeft } from "lucide-react";
 import CalorieCalculator from "@/components/CalorieCalculator";
 
 export const metadata: Metadata = {
-  title: "Калькулятор калорій — Food Balance",
+  title: "Калькулятор калорій - Food Balance",
   description:
-    "Розрахуйте індивідуальну норму калорій та КБЖВ за формулою Міффліна — Сан Жеора і підберіть готовий раціон Food Balance у Запоріжжі.",
+    "Розрахуйте індивідуальну норму калорій та КБЖВ за формулою Міффліна-Сан Жеора і підберіть готовий раціон Food Balance у Запоріжжі.",
 };
 
 export default function CalculatorPage() {

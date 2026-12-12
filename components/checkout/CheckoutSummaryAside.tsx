@@ -90,6 +90,7 @@ export function CheckoutSummaryAside({
 }: Props) {
   const totalDaysInCart = cartItems.reduce((acc, item) => acc + (item.dayCount * item.quantity), 0);
   const grandTotalDays = (currentDraftValid ? summaryDays.length * draftQuantity : 0) + totalDaysInCart;
+  const totalRationLines = cartItems.length + (currentDraftValid ? 1 : 0);
 
   // We can track expanded states for each item. 
   // Let's use a simple Set for expanded IDs.
@@ -112,6 +113,12 @@ export function CheckoutSummaryAside({
             Підсумок
           </p>
           <h2 className="mt-2 text-2xl font-bold text-slate-950 dark:text-slate-50">Кошик</h2>
+          {totalRationLines >= 2 && (
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300/70 dark:border-emerald-700/50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+              <span>👥</span>
+              <span>Парне замовлення: {totalRationLines} раціони - оплата одним чеком</span>
+            </div>
+          )}
         </div>
         <div className="shrink-0 rounded-2xl bg-slate-100 dark:bg-slate-800 px-3.5 sm:px-4 py-2.5 sm:py-3 text-right">
           <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Всього днів</div>
@@ -121,7 +128,7 @@ export function CheckoutSummaryAside({
 
       <div className="space-y-4">
         {/* Render Finalized Cart Items */}
-        {cartItems.map((item) => {
+        {cartItems.map((item, idx) => {
           const itemIndiv = isIndivPackage(item.packageType);
           const isExpanded = expandedItems.has(item.id);
           
@@ -133,6 +140,9 @@ export function CheckoutSummaryAside({
               <div className="bg-white dark:bg-slate-900 px-5 py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
+                    <span className="inline-block rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                      Раціон #{idx + 1}
+                    </span>
                     <p className="break-words text-base font-bold text-slate-900 dark:text-slate-100">
                       {item.packageLabel}
                     </p>
@@ -371,15 +381,25 @@ export function CheckoutSummaryAside({
         </div>
       )}
 
-      {/* Modern Add Another Ration Button */}
-      <button
-        type="button"
-        onClick={handleAddAnotherPackage}
-        className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-emerald-300 dark:border-emerald-600 bg-emerald-50/50 dark:bg-emerald-900/10 py-3 text-sm font-bold text-emerald-600 dark:text-emerald-400 transition hover:bg-emerald-50 dark:hover:bg-emerald-900/30 active:scale-95"
-      >
-        <PlusCircle className="w-5 h-5" />
-        Додати ще один раціон
-      </button>
+      {/* Paired / Family Order CTA Card */}
+      <div className="mt-6 rounded-2xl border-2 border-dashed border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/25 p-4">
+        <div className="text-xs sm:text-sm font-black text-emerald-900 dark:text-emerald-200">
+          {cartItems.length > 0
+            ? "👥 Замовлення на кількох осіб - оплата одним чеком"
+            : "👥 Парне або сімейне замовлення"}
+        </div>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          Замовляєте собі й чоловіку / дружині / родині? Додайте ще один раціон (можна інший тариф та інші страви), а потім оплатіть усе разом.
+        </p>
+        <button
+          type="button"
+          onClick={handleAddAnotherPackage}
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300 dark:border-emerald-600 bg-white dark:bg-slate-900 py-2.5 px-4 text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 shadow-2xs transition hover:bg-emerald-600 hover:text-white active:scale-[0.98]"
+        >
+          <PlusCircle className="w-4 h-4 shrink-0" />
+          <span>Додати ще один раціон (партнеру / родині)</span>
+        </button>
+      </div>
 
       {/* Grand Total */}
       {(cartItems.length > 0 || currentDraftValid) && (

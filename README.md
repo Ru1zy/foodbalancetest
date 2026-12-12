@@ -22,9 +22,9 @@
 
 ## 📚 Documentation / Документація
 
-- **[HANDOVER_GUIDE.md](HANDOVER_GUIDE.md)** — sanitized step-by-step handover & token rotation cheat-sheet (changing owner, domain, Railway/Cloudflare/R2, 4 Google Cloud flows, Telegram bot/webhook, Monobank Plata, `age` backup keys).
-- **[OPS_CHEATSHEET.md](OPS_CHEATSHEET.md)** — production ops reference, full environment registry, troubleshooting matrix, and cron schedule.
-- **[ADMIN_MANUAL.md](ADMIN_MANUAL.md)** — detailed operations guide for kitchen & customer support managers.
+- **[HANDOVER_GUIDE.md](HANDOVER_GUIDE.md)** - sanitized step-by-step handover & token rotation cheat-sheet (changing owner, domain, Railway/Cloudflare/R2, 4 Google Cloud flows, Telegram bot/webhook, Monobank Plata, `age` backup keys).
+- **[OPS_CHEATSHEET.md](OPS_CHEATSHEET.md)** - production ops reference, full environment registry, troubleshooting matrix, and cron schedule.
+- **[ADMIN_MANUAL.md](ADMIN_MANUAL.md)** - detailed operations guide for kitchen & customer support managers (also available as [ADMIN_MANUAL.html](ADMIN_MANUAL.html) and [ADMIN_GUIDE.pdf](ADMIN_GUIDE.pdf)).
 
 ---
 
@@ -34,20 +34,21 @@
 
 **FoodBalance** is a full-stack web application built for a healthy-meal delivery service operating in **Zaporizhzhia, Ukraine** ([@food.balance.zp](https://instagram.com/food.balance.zp)).
 
-Customers choose a nutrition program (**Slim**, **Balance**, **Active**, **Sport Active+**, **Sushka XS/S**, or custom **Individual** meal builder), pick delivery days, customize dishes day-by-day through a guided **Order Wizard**, select their address via Zaporizhzhia-scoped **Leaflet interactive map / street autocomplete** (with manual free-text fallback), and pay online via **Monobank acquiring (Plata)**, IBAN bank transfer (with receipt upload), cash, or prepaid **day-balances**.
+Customers choose a nutrition program (**2 страви** `440 ₴`, **Slim**, **Balance**, **Active**, **Sport Active+**, **Sushka XS/S**, or custom **Individual** meal builder), calculate daily macros in the built-in **Mifflin-St Jeor Calorie Calculator (`/calculator`)**, pick delivery days, customize dishes day-by-day (with repeats and Slim custom snacks) through a guided **Order Wizard**, assemble paired/family multi-ration carts to pay in one checkout, manage both primary and secondary Zaporizhzhia addresses (`primary / secondary` in profile + 1-click checkout switcher), and pay online via **Monobank acquiring (Plata)**, IBAN bank transfer (with receipt upload), cash, or prepaid **day-balances**.
 
 ---
 
 ### Key Features
 
-- 🧙 **Order Wizard & Normalized `OrderDay` Fulfilment** — step-by-step package → days → meals selection with dynamic tariff add-ons (`Sport Active+` kcal boosters) and per-day independent statuses, delivery times, and self-service cancellation before midnight (`Europe/Kyiv` DST-aware) with automatic balance-day restoration.
-- 🗺️ **Zaporizhzhia Delivery Zone Enforcement & Interactive Map** — multi-sector polygon delivery boundary covering Zaporizhzhia districts + Soniachne (`lib/zaporizhzhia-zone.ts`: 27 verified sectors dissolved into 4 gap-free Leaflet outlines), local 1,600+ Zaporizhzhia street autocomplete with historical decommunized street aliases + Nominatim reverse/forward search, browser geolocation (`Permissions-Policy: geolocation=(self)`), explicit **"Not found? Enter manually"** free-text fallback, and client/server out-of-city rejection.
-- 💳 **Monobank Acquiring (Plata) & IBAN Verification** — online card / Apple Pay / Google Pay checkout with ECDSA webhook signature & amount/underpayment checks (`/api/plata/callback`), admin payment-link generator with multi-order bundling, and IBAN receipt uploads (`/admin/pending-payments`).
-- 🎟️ **Prepaid Subscriptions & Multi-Package Cart** — tiered day packages (`-5%`, `-10%`, `-15%`), atomic balance deductions, and `CheckoutIdempotency` duplicate-submit protection.
-- 📲 **Telegram Bot, Mini App (TMA) & Admin Broadcasts** — native TMA integration (`@twa-dev/sdk`), passwordless deep-link login, 6-digit Telegram OTP account/phone linking with rate limiting, admin alerts, and broadcast recall/edit tooling (`/admin/broadcast`).
-- 🔑 **Google Workspace Integrations** — separate Google OAuth 2.0 customer sign-in, Gmail API v1 transactional email receipts (`lib/email.ts` with RFC 2047 UTF-8 sender headers), real-time monthly Google Sheets kitchen sync via Service Account, and monthly automated Google Drive workbook provisioning (20th of each month) using AES-256-GCM encrypted refresh tokens.
-- ☁️ **S3-Compatible Object Storage (Cloudflare R2)** — dish photos, flyers, review attachments, and payment receipts via `@aws-sdk/client-s3`.
-- 🛡️ **Automated GitHub Actions Cron & Encrypted Postgres Backups** — daily encrypted PostgreSQL 18 backups (`age` SSH Ed25519 key in `.github/backup-recipient.pub`) uploaded to private S3/R2 with optional automated restore verification, nightly order archival, monthly sheet provisioning check, and 5-minute Outbox queue retries.
+- 🧙 **Order Wizard, 1.5x Portions & Paired/Family Multi-Ration Cart** - step-by-step package (`2 страви` at `440 ₴` straight in `+/-` free-pick, `Slim` custom snacks, `Active`/`Sport` automatic `(1.5)` lunch/dinner portions, `Sport` 5th dish & kcal boosters) -> days -> meals selection, plus paired/family cart support (`+ Додати ще один раціон`) paying multiple orders in a single checkout.
+- ⚖️ **Mifflin-St Jeor Calorie Calculator (`/calculator`)** - interactive BMR/TDEE/macro calculator with SVG Donut & Spectrum Bar charts, **"Хочете посушиться?"** Sushka toggle, dismissible home banner, and `/profile` collapsible section linking directly into the Order Wizard.
+- 🗺️ **Zaporizhzhia Delivery Zone Enforcement, Dual Profile Addresses & Interactive Map** - multi-sector polygon delivery boundary (`lib/zaporizhzhia-zone.ts`), local 1,600+ Zaporizhzhia street autocomplete + Nominatim, primary & secondary addresses stored as `Primary / Secondary` in `User.address` with 1-click switching at checkout (`lib/address-utils.ts`), browser geolocation, and manual free-text fallback.
+- 💳 **Monobank Acquiring (Plata) & IBAN Verification** - online card / Apple Pay / Google Pay checkout with ECDSA webhook signature & amount/underpayment checks (`/api/plata/callback`), admin payment-link generator with multi-order bundling, and IBAN receipt uploads (`/admin/pending-payments`).
+- 🎟️ **Prepaid Subscriptions & Multi-Package Checkout** - tiered day packages (`-5%`, `-10%`, `-15%`), multi-day order discounts (`5+ -3%`, `7+ -5%`, `14+ -10%`, `30+ -15%`), atomic balance deductions, and `CheckoutIdempotency` duplicate-submit protection.
+- 📲 **Telegram Bot, Mini App (TMA) & Grouped Notifications** - native TMA integration (`@twa-dev/sdk`), passwordless deep-link login, 6-digit OTP merging, admin alerts, grouped same-`chatId` daily delivery notifications (`{orders}`), and broadcast recall/edit tooling (`/admin/broadcast`).
+- 🔑 **Google Workspace Integrations & Non-Destructive 30-Min Sync** - customer Google OAuth, Gmail API v1 receipts, real-time Google Sheets sync + 30-minute `/api/cron/reconcile-sheets` missing-row sync (preserving manual Instagram rows & `S:W` courier zone), and automated monthly Drive workbook creation (20th of each month).
+- ☁️ **S3-Compatible Object Storage (Cloudflare R2) & Admin Lightbox** - dish photos, flyers, review attachments, and IBAN receipts via `@aws-sdk/client-s3` with portal lightbox preview in admin (`/admin/tariffs`, `/admin/menu`, `/admin/feedback`).
+- 🛡️ **Automated GitHub Actions Cron & Encrypted Postgres Backups** - daily encrypted PostgreSQL 18 backups (`age`), nightly archival, 30-min safe Google Sheets sync, monthly sheet check, and 5-min Outbox retries.
 
 ---
 
@@ -156,26 +157,27 @@ tests/            Manual smoke-test scripts (`test-db.js`, `test-gmail-api.js`, 
 
 **FoodBalance** — повноцінна вебплатформа та Telegram Mini App для сервісу доставки збалансованого харчування **в межах м. Запоріжжя** ([@food.balance.zp](https://instagram.com/food.balance.zp)).
 
-Клієнти обирають раціон (**Slim**, **Balance**, **Active**, **Sport Active+**, **Сушка XS/S** або **Індивідуальний** конструктор), налаштовують страви на кожен день у **майстрі замовлення**, вказують адресу на інтерактивній **карті Запоріжжя** чи через локальний пошук вулиць (з помітним перемикачем ручного вводу) та оплачують карткою через **Monobank Plata**, переказом на **IBAN**, готівкою або днями з передплаченого **абонемента**.
+Клієнти обирають раціон (**2 страви** `440 ₴`, **Slim**, **Balance**, **Active**, **Sport Active+**, **Сушка XS/S** або **Індивідуальний** конструктор), можуть розрахувати КБЖВ у **калькуляторі калорій Міффліна-Сан Жеора (`/calculator`)**, збирають меню по днях (із повторами страв, перекусами у `Slim` та порціями `(1.5)`), оформлюють **парні чи сімейні замовлення** (кілька раціонів для себе та близьких одним чеком), зберігають основну й додаткову адресу доставки (`Основна / Додаткова` у профілі з перемиканням в 1 клік при оформленні) та оплачують через **Monobank Plata**, **IBAN**, готівкою або **абонементом**.
 
 ---
 
 ### Ключові можливості
 
-- 🧙 **Майстер замовлення та модель `OrderDay`** — гнучке складання меню на кожну дату, модульні допи калоражу (`Sport Active+`), скасування конкретного дня доставки до півночі (`Europe/Kyiv`) із поверненням дня на баланс.
-- 🗺️ **Зона доставки м. Запоріжжя + інтерактивна карта (Leaflet)** — точна полігональна межа по всіх районах міста (включно з повною Бабуркою, Бородинським, Осипенківським, Космічним, Дослідною Станцією, Криничками біля аеропорту та с-щем Сонячне, з виключенням с. Бабурка, Балабиного, смуг аеропорту та інших передмість), локальний пошук по 1600+ вулицях зі старими/новими назвами + Nominatim, кнопка геолокації браузера (`Permissions-Policy`) і зрозумілий фоллбек **«Не можете знайти? Ввести вручну»**.
-- 💳 **Еквайринг Monobank (Plata) та контроль IBAN** — оплата карткою / Apple Pay / Google Pay із перевіркою ECDSA-підпису та суми, генератор адмін-посилань із об'єднанням рахунків, завантаження чеків у Cloudflare R2.
-- 📲 **Telegram-бот, Mini App (TMA) та розсилки** — вхід без пароля, 6-значний OTP для об'єднання профілів, миттєві алерти команді й інструмент розсилок із редагуванням/відкликанням (`/admin/broadcast`).
-- 🔑 **Екосистема Google** — окремий Google OAuth вхід для клієнтів, відправка email-квитанцій через **Gmail API v1** (із RFC 2047 UTF-8 заголовками), синхронізація замовлень у Google Таблиці та автостворення книги наступного місяця 20-го числа через шифрований AES-256-GCM токен Google Drive.
-- 🛡️ **Зашифровані бекапи та крони GitHub Actions** — щоденні дампи PostgreSQL 18 із шифруванням `age` (`.github/backup-recipient.pub`) у приватний S3/R2 бакет, нічне архівування, перевірка таблиці наступного місяця та повторна обробка черги `OutboxJob` кожні 5 хвилин.
+- 🧙 **Майстер замовлення, 1.5x порції та парні/сімейні замовлення** - тарифи `2 страви` (одразу вільний вибір `+/-`), `Slim` (відкриті перекуси у «Свій вибір»), `Active`/`Sport` з авто-позначкою `(1.5)` для обіду та вечері, окрема 5-та страва в `Sport`, допи калоражу та зручний мульти-кошик для замовлення на кількох людей в одному чеку.
+- ⚖️ **Калькулятор калорій Міффліна-Сан Жеора (`/calculator`)** - інтерактивний розрахунок норми калорій і КБЖВ із SVG-діаграмами, перемикачем сушки та прямим переходом до обраного раціону (на окремій сторінці, у банері на головній і в профілі).
+- 🗺️ **Зона доставки м. Запоріжжя, дві адреси у профілі та інтерактивна карта (Leaflet)** - полігональна межа міста, пошук по 1600+ вулицях + Nominatim, збереження основної та додаткової адрес через `/` у профілі з перемикачем в 1 клік у чекауті та ручний фоллбек **«Не можете знайти? Ввести вручну»**.
+- 💳 **Еквайринг Monobank (Plata) та контроль IBAN** - оплата карткою / Apple Pay / Google Pay із перевіркою ECDSA-підпису та суми, генератор адмін-посилань, завантаження чеків у Cloudflare R2.
+- 📲 **Telegram-бот, Mini App (TMA) та групові сповіщення** - вхід без пароля, 6-значний OTP для об'єднання профілів, групові повідомлення про час доставки за `chatId` (`{orders}`) та розсилки з редагуванням/відкликанням (`/admin/broadcast`).
+- 🔑 **Екосистема Google і безпечний авто-синк таблиць кожні 30 хв** - Google OAuth, квитанції Gmail API v1, синхронізація у Google Таблиці + фоновий неруйнівний крон `/api/cron/reconcile-sheets` (не чіпає ручні рядки з Instagram і блок кур'єра `S:W`) та автостворення книги 20-го числа через Google Drive.
+- 🛡️ **Зашифровані бекапи, адмін-лайтбокс і крони GitHub Actions** - щоденні бекапи PostgreSQL 18 із шифруванням `age`, перегляд фото в адмінці у модалці по кліку, нічне архівування та черга `OutboxJob`.
 
 ---
 
 ### Документація та перенос проєкту
 
-- **[HANDOVER_GUIDE.md](HANDOVER_GUIDE.md)** — чит-шит для повної передачі проєкту новому власнику за 1–2 години (домен, Cloudflare, R2, 4 контури Google Cloud, Telegram-бот, Monobank, ключі бекапів та змінні Railway/GitHub — без чутливих даних).
-- **[OPS_CHEATSHEET.md](OPS_CHEATSHEET.md)** — повний реєстр змінних оточення, розклад кронів і матриця швидкої діагностики збоїв.
-- **[ADMIN_MANUAL.md](ADMIN_MANUAL.md)** — детальний посібник користувача для адміністратора та кухні.
+- **[HANDOVER_GUIDE.md](HANDOVER_GUIDE.md)** - чит-шит для повної передачі проєкту новому власнику за 1-2 години (домен, Cloudflare, R2, 4 контури Google Cloud, Telegram-бот, Monobank, ключі бекапів та змінні Railway/GitHub).
+- **[OPS_CHEATSHEET.md](OPS_CHEATSHEET.md)** - повний реєстр змінних оточення, розклад кронів і матриця швидкої діагностики збоїв.
+- **[ADMIN_MANUAL.md](ADMIN_MANUAL.md)** - детальний посібник користувача для адміністратора та кухні (також [ADMIN_MANUAL.html](ADMIN_MANUAL.html) і [ADMIN_GUIDE.pdf](ADMIN_GUIDE.pdf)).
 
 ---
 

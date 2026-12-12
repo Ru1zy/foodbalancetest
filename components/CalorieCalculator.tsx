@@ -91,13 +91,13 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 mb-2">
             <Scale className="w-3.5 h-3.5" />
-            <span>Формула Міффліна — Сан Жеора</span>
+            <span>Формула Міффліна-Сан Жеора</span>
           </div>
           <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight">
             Калькулятор калорій та КБЖВ
           </h3>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Вкажіть параметри та оберіть ціль — ми розрахуємо норму й підберемо готовий раціон Food Balance.
+            Вкажіть параметри та оберіть ціль - ми розрахуємо норму й підберемо готовий раціон Food Balance.
           </p>
         </div>
       </div>

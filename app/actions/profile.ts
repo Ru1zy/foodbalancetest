@@ -10,6 +10,7 @@ import {
   isValidFullName,
   UNSUPPORTED_CITY_ERROR,
 } from "@/lib/validations";
+import { formatCombinedAddresses } from "@/lib/address-utils";
 
 export type UpdateUserProfileResult =
   | { ok: true }
@@ -42,6 +43,7 @@ export async function updateUserProfile(
   const name = formData.get("name") as string;
   const phone = formData.get("phone") as string;
   const address = formData.get("address") as string;
+  const secondaryAddress = formData.get("secondaryAddress") as string;
   const cutlery = parseInt(formData.get("cutlery") as string) || 0;
   const notes = (formData.get("notes") as string || "").trim();
 
@@ -70,6 +72,16 @@ export async function updateUserProfile(
     };
   }
 
+  const cleanSecondaryAddress = (secondaryAddress || "").trim();
+  if (cleanSecondaryAddress && isUnsupportedDeliveryCity(cleanSecondaryAddress)) {
+    return {
+      ok: false,
+      message: UNSUPPORTED_CITY_ERROR,
+    };
+  }
+
+  const combinedAddress = formatCombinedAddresses(cleanAddress, cleanSecondaryAddress);
+
   if (normalizedPhone) {
     const existingUser = await prisma.user.findUnique({
       where: { phone: normalizedPhone },
@@ -87,7 +99,7 @@ export async function updateUserProfile(
       data: {
         name: cleanName,
         phone: normalizedPhone || undefined,
-        address: (address || "").trim() || undefined,
+        address: combinedAddress || null,
         defaultCutlery: String(cutlery),
         notes: notes || null,
       },

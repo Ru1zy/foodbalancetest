@@ -7,6 +7,7 @@ import { cancelSubscriptionPurchaseAction } from "../actions/subscription";
 import { retryOrderMonobankPayment } from "../actions/order-impl";
 import { isIndivPackage } from "@/lib/order-selection";
 import { isDeliveryDayCancellable } from "@/lib/order-logic";
+import { parseUserAddresses } from "@/lib/address-utils";
 import SubscriptionOptions from "@/components/SubscriptionOptions";
 import ProfileReviewsSection, { type UserReviewItem } from "@/components/ProfileReviewsSection";
 import CalorieCalculator from "@/components/CalorieCalculator";
@@ -372,7 +373,7 @@ function OrderCard({
                     <p className={`text-sm font-bold ${
                       isCancelled ? "text-red-800 dark:text-red-300 line-through" : "text-gray-900 dark:text-slate-100"
                     }`}>
-                      День {idx + 1} — {formatShortDate(day.date)}
+                      День {idx + 1} - {formatShortDate(day.date)}
                     </p>
                     <div className="flex items-center gap-2 sm:gap-3">
                       {isCancelled && (
@@ -438,6 +439,7 @@ export default function ProfilePageClient({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>(tariffs[0]?.id || "");
+  const parsedAddresses = parseUserAddresses(user.address);
 
   // Optimistic local state for snappy, zero-delay UI updates
   const [actionList, setActionList] = useState(actions);
@@ -678,17 +680,34 @@ export default function ProfilePageClient({
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
-                      Адреса за замовчуванням <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">(лише м. Запоріжжя)</span>
+                      Основна адреса доставки <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">(лише м. Запоріжжя)</span>
                     </label>
                     <div className="relative">
                       <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                       <input
                         name="address"
-                        defaultValue={user.address || ""}
+                        defaultValue={parsedAddresses.primary}
                         placeholder="Вулиця, будинок, квартира у м. Запоріжжя..."
                         className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 transition focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                       />
                     </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
+                      Додаткова адреса <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">(робота, інший дім - необов&apos;язково)</span>
+                    </label>
+                    <div className="relative">
+                      <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                      <input
+                        name="secondaryAddress"
+                        defaultValue={parsedAddresses.secondary}
+                        placeholder="Наприклад: пр. Металургів, 5, офіс 12 (м. Запоріжжя)..."
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-11 py-3 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 transition focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      Зберігається через «/» у вашому профілі - зможете перемикати в 1 клік під час замовлення.
+                    </p>
                   </div>
                   <div className="sm:col-span-1">
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Прибори за замовчуванням</label>
@@ -739,10 +758,16 @@ export default function ProfilePageClient({
                     <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Телефон</dt>
                     <dd className="text-base font-bold text-slate-900 dark:text-slate-100">{user.phone || "Не вказано"}</dd>
                   </div>
-                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-5 border border-slate-100 dark:border-slate-800 sm:col-span-2">
-                    <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Адреса доставки</dt>
-                    <dd className="text-base font-bold text-slate-900 dark:text-slate-100 break-words">{user.address || "Не вказано"}</dd>
+                  <div className={`rounded-2xl bg-slate-50 dark:bg-slate-950 p-5 border border-slate-100 dark:border-slate-800 ${parsedAddresses.secondary ? "sm:col-span-1" : "sm:col-span-2"}`}>
+                    <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Основна адреса доставки</dt>
+                    <dd className="text-base font-bold text-slate-900 dark:text-slate-100 break-words">{parsedAddresses.primary || "Не вказано"}</dd>
                   </div>
+                  {parsedAddresses.secondary && (
+                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-5 border border-slate-100 dark:border-slate-800 sm:col-span-1">
+                      <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Додаткова адреса доставки</dt>
+                      <dd className="text-base font-bold text-slate-900 dark:text-slate-100 break-words">{parsedAddresses.secondary}</dd>
+                    </div>
+                  )}
                   <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-5 border border-slate-100 dark:border-slate-800">
                     <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Прибори</dt>
                     <dd className="text-base font-bold text-slate-900 dark:text-slate-100">{user.defaultCutlery || 0} шт</dd>
@@ -819,7 +844,7 @@ export default function ProfilePageClient({
               </div>
               <div className="text-left">
                 <h2 className="text-lg sm:text-2xl font-bold text-emerald-950 dark:text-emerald-100">
-                  Калькулятор калорій (Міффліна — Сан Жеора)
+                  Калькулятор калорій (Міффліна-Сан Жеора)
                 </h2>
                 <p className="text-xs sm:text-sm text-emerald-700/80 dark:text-emerald-300/80 font-medium">
                   Розрахунок норми КБЖВ та підбір раціону в 1 клік

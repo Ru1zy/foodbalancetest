@@ -24,6 +24,7 @@ import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { findRememberedDeliveryTimeForUser } from "@/lib/delivery-orders";
 import { isUnpaidPlataOrder, resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
+import { mergeCheckoutAddressIntoSaved } from "@/lib/address-utils";
 
 export type StandardSelections = Record<string, number>;
 
@@ -711,7 +712,7 @@ async function persistOrderInTransaction(
           id: userId,
         },
         data: {
-          address: validatedData.address || null,
+          address: mergeCheckoutAddressIntoSaved(currentUser.address, validatedData.address),
           defaultCutlery: String(validatedData.cutlery),
           defaultPackage: sanitizedCartData.packageType,
           name: validatedData.name,
@@ -795,7 +796,7 @@ async function persistOrderInTransaction(
           id: existingUser.id,
         },
         data: {
-          address: validatedData.address || null,
+          address: mergeCheckoutAddressIntoSaved(existingUser.address, validatedData.address),
           defaultCutlery: String(validatedData.cutlery),
           defaultPackage: sanitizedCartData.packageType,
           name: validatedData.name,

@@ -803,6 +803,11 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                         </Link>
                       )}
                     </div>
+                    {isLastDay && canProceedToCheckout && (
+                      <p className="text-center text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        👥 Замовляєте на двох (собі + партнеру)? Натисніть «До оформлення» - у кошику можна додати ще один раціон і оплатити все одним чеком.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

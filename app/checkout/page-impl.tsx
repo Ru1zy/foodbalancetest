@@ -37,6 +37,7 @@ import {
   toIndivDishQuantities,
 } from "@/lib/order-selection";
 import { parsePackageType } from "@/lib/package-coerce";
+import { parseUserAddresses } from "@/lib/address-utils";
 import { useOrderStore, type CartItem } from "@/lib/orderStore";
 import { isTelegramPlaceholderPhone, sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { checkoutSchema, type CheckoutSchema } from "@/lib/validations";
@@ -173,12 +174,17 @@ export default function CheckoutPageImpl({
     };
   }, []);
 
+  const savedAddresses = useMemo(
+    () => parseUserAddresses(authenticatedUser?.address || customerProfile.address),
+    [authenticatedUser?.address, customerProfile.address],
+  );
+
   const methods = useForm<CheckoutSchema>({
     resolver: zodResolver(checkoutSchema),
     defaultValues: {
       name: authenticatedUser?.name || customerProfile.name || "",
       phone: authenticatedUser?.phone || normalizedPhone || "",
-      address: authenticatedUser?.address || customerProfile.address || "",
+      address: savedAddresses.primary,
       comment: authenticatedUser?.notes || customerProfile.notes || "",
       cutlery: authenticatedUser?.defaultCutlery ?? customerProfile.cutlery ?? 0,
       paymentMethod,
@@ -198,7 +204,7 @@ export default function CheckoutPageImpl({
       const currentValues = methods.getValues();
       const newName = authenticatedUser?.name || customerProfile.name || "";
       const newPhone = authenticatedUser?.phone || normalizedPhone || "";
-      const newAddress = authenticatedUser?.address || customerProfile.address || "";
+      const newAddress = savedAddresses.primary;
       const newCutlery = authenticatedUser?.defaultCutlery ?? customerProfile.cutlery ?? 0;
       const newComment = authenticatedUser?.notes || customerProfile.notes || "";
 
@@ -1019,6 +1025,7 @@ export default function CheckoutPageImpl({
               onValidSubmit={onValidSubmit}
               feedback={feedback}
               ibanDetails={ibanDetails}
+              savedAddresses={savedAddresses}
               balanceBreakdownList={balanceBreakdownList}
               totalBalanceDaysUsedAcrossCart={totalBalanceDaysUsedAcrossCart}
             />
