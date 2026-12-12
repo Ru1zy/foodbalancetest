@@ -10,6 +10,7 @@ import {
 import { mealSuffix, PackageType } from "@/lib/order-logic";
 import {
   isIndivPackage,
+  parseIndivDishId,
   type IndivDishQuantity,
 } from "@/lib/order-selection";
 import {
@@ -336,29 +337,41 @@ async function formatDays(
       const isCustomOrIndiv = isIndivPackage(packageType) || (day.items && day.items.length > 0);
 
       const dishes = isCustomOrIndiv
-        ? (day.items ?? []).flatMap((item) => {
-            const dishId = item.dishId || "";
-            const quantity = item.quantity || 1;
-            const separatorIndex = dishId.lastIndexOf(":");
-            
-            let dishName = dishId;
-            let categoryLabel = "";
+        ? [...(day.items ?? [])]
+            .sort((a, b) => {
+              const pa = parseIndivDishId(a.dishId || "");
+              const pb = parseIndivDishId(b.dishId || "");
+              const oa = pa ? CATEGORY_ORDER.indexOf(pa.category) : -1;
+              const ob = pb ? CATEGORY_ORDER.indexOf(pb.category) : -1;
+              const orderA = oa >= 0 ? oa : 99;
+              const orderB = ob >= 0 ? ob : 99;
+              if (orderA !== orderB) return orderA - orderB;
+              return (pa?.index ?? 99) - (pb?.index ?? 99);
+            })
+            .flatMap((item) => {
+              const dishId = item.dishId || "";
+              const quantity = typeof item.quantity === "number" ? item.quantity : 1;
+              const repeatCount = Math.max(1, Math.min(20, Math.floor(quantity)));
+              const parsed = parseIndivDishId(dishId);
 
-            if (separatorIndex > 0) {
-              const cat = dishId.slice(0, separatorIndex);
-              const idx = parseInt(dishId.slice(separatorIndex + 1));
-              categoryLabel = CATEGORY_LABELS[cat] || cat;
-              
-              const selectedDish = menu?.dishes[cat as keyof Dishes]?.[idx];
-              if (selectedDish) {
-                dishName = selectedDish.full;
-              } else {
-                dishName = `${categoryLabel} №${idx + 1}`;
+              let dishName = dishId;
+              let categoryLabel = "";
+
+              if (parsed) {
+                const { category: cat, index: idx } = parsed;
+                categoryLabel = CATEGORY_LABELS[cat] || cat;
+
+                const selectedDish = menu?.dishes[cat as keyof Dishes]?.[idx];
+                if (selectedDish) {
+                  dishName = selectedDish.full;
+                } else {
+                  dishName = `${categoryLabel} №${idx + 1}`;
+                }
               }
-            }
 
-            return [`&nbsp;&nbsp;• ${categoryLabel ? `<b>${escapeHtml(categoryLabel)}:</b> ` : ""}${escapeHtml(dishName)} (x${quantity})`];
-          })
+              const line = `&nbsp;&nbsp;• ${categoryLabel ? `<b>${escapeHtml(categoryLabel)}:</b> ` : ""}${escapeHtml(dishName)}`;
+              return Array.from({ length: repeatCount }, () => line);
+            })
         : CATEGORY_ORDER.flatMap((category) => {
             const selectedIndex = day.selections?.[category];
 

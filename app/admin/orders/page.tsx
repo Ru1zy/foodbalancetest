@@ -218,22 +218,24 @@ async function parseOrderMenuDetails(
       sortedItems.forEach((item) => {
         const dishId = item.dishId || "";
         const quantity = typeof item.quantity === "number" ? item.quantity : 1;
+        const repeatCount = Math.max(1, Math.min(20, Math.floor(quantity)));
         const parsed = parseIndivDishId(dishId);
 
+        let line: string;
         if (parsed) {
           const label = CATEGORY_LABELS[parsed.category] || parsed.category;
           const resolved = parsedDishes
             ? resolveMenuDishEntry(parsedDishes, packageType, parsed.category, parsed.index, { preferFull: true })
             : null;
 
-          if (resolved) {
-            dayDetails += `  • ${label}: ${resolved.name} (x${quantity})\n`;
-          } else {
-            dayDetails += `  • ${label}: вибір #${parsed.index + 1} (x${quantity})\n`;
-          }
+          line = resolved
+            ? `  • ${label}: ${resolved.name}\n`
+            : `  • ${label}: вибір #${parsed.index + 1}\n`;
         } else {
-          dayDetails += `  • ${dishId}: x${quantity}\n`;
+          line = `  • ${dishId}\n`;
         }
+
+        dayDetails += line.repeat(repeatCount);
       });
     }
 

@@ -100,11 +100,29 @@ async function resolveOrderDishes(order: {
             ? (JSON.parse(menu.dishes) as Record<string, unknown>)
             : (menu.dishes as Record<string, unknown>);
 
-        for (const item of day.items) {
+        const CATEGORY_SORT_ORDER: Record<string, number> = {
+          breakfast: 0,
+          lunch: 1,
+          dinner: 2,
+          snack: 3,
+          extra: 4,
+        };
+        const sortedItems = [...day.items].sort((a, b) => {
+          const pa = parseIndivDishId(a.dishId || "");
+          const pb = parseIndivDishId(b.dishId || "");
+          const oa = pa ? (CATEGORY_SORT_ORDER[pa.category] ?? 99) : 99;
+          const ob = pb ? (CATEGORY_SORT_ORDER[pb.category] ?? 99) : 99;
+          if (oa !== ob) return oa - ob;
+          return (pa?.index ?? 99) - (pb?.index ?? 99);
+        });
+
+        for (const item of sortedItems) {
           const dishId = item.dishId || "";
           const quantity = typeof item.quantity === "number" ? item.quantity : 1;
+          const repeatCount = Math.max(1, Math.min(20, Math.floor(quantity)));
           const parsed = parseIndivDishId(dishId);
 
+          let line: string;
           if (parsed) {
             const categoryLabel = CATEGORY_LABELS[parsed.category] || parsed.category;
             const resolved = resolveMenuDishEntry(
@@ -115,13 +133,15 @@ async function resolveOrderDishes(order: {
               { preferFull: true },
             );
 
-            if (resolved) {
-              dayDishes.push(`${categoryLabel}: ${resolved.name} x${quantity}`);
-            } else {
-              dayDishes.push(`${categoryLabel}: Страва не знайдена x${quantity}`);
-            }
+            line = resolved
+              ? `${categoryLabel}: ${resolved.name}`
+              : `${categoryLabel}: Страва не знайдена`;
           } else {
-            dayDishes.push(`${dishId} (x${quantity})`);
+            line = dishId;
+          }
+
+          for (let i = 0; i < repeatCount; i++) {
+            dayDishes.push(line);
           }
         }
       }
