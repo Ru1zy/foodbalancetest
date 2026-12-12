@@ -34,14 +34,25 @@ export const PACKAGE_PRICES: Record<PackageType, number> = {
   Template: 0,
 };
 
+export function isTwoDishesPackage(packageType: string): boolean {
+  const lower = packageType.trim().toLowerCase();
+  return lower.includes("2 страви") || lower === "2";
+}
+
 /**
  * Знижка за кількість обраних днів у звичайному замовленні (поза абонементом):
- * - 5-6 днів: 3%
- * - 7-13 днів: 5%
- * - 14-29 днів: 10% (для Сушки: максимум 10% від 14 днів)
- * - 30+ днів: 15%
+ * - Для «2 страви»: тиждень (7-13 дн.) = 5%, 2 тижні (14-29 дн.) = 7%, місяць (30+ дн.) = 10% (без 5-6 дн. та 15%).
+ * - Для Сушки: 5-6 дн. = 3%, 7-13 дн. = 5%, 14+ дн. = 10%.
+ * - Для решти тарифів: 5-6 дн. = 3%, 7-13 дн. = 5%, 14-29 дн. = 10%, 30+ дн. = 15%.
  */
 export function getOrderDiscount(packageType: string, totalDays: number): number {
+  if (isTwoDishesPackage(packageType)) {
+    if (totalDays >= 30) return 0.10;
+    if (totalDays >= 14) return 0.07;
+    if (totalDays >= 7) return 0.05;
+    return 0;
+  }
+
   if (totalDays < 5) return 0;
   const lower = packageType.toLowerCase();
   const isSushka = lower.includes("sushka") || lower.includes("сушка");

@@ -1,6 +1,15 @@
+import { isTwoDishesPackage } from "./order-logic.ts";
+
 export type PackageDuration = number;
 
 export function getDiscountForPackage(packageId: string, days: number): number {
+  if (isTwoDishesPackage(packageId)) {
+    if (days >= 30) return 0.10; // 10% month
+    if (days >= 14) return 0.07; // 7% 2 weeks
+    if (days >= 7) return 0.05;  // 5% 1 week
+    return 0;
+  }
+
   const lower = packageId.toLowerCase();
   const isSushka = lower.includes('sushka') || lower.includes('сушка');
 

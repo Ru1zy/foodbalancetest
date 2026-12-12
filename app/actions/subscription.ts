@@ -96,8 +96,8 @@ export async function createSubscriptionPurchaseAction(
         throw new Error("DUPLICATE_SUBMISSION");
       }
 
-      // Trial restriction: max once per user, and ONLY for new clients
-      if (days === 2) {
+      // Trial restriction: max once per user, and ONLY for new clients (when 2-day trial discount applies)
+      if (days === 2 && discountAmount > 0) {
         const existingOrder = await tx.order.findFirst({
           where: {
             userId,

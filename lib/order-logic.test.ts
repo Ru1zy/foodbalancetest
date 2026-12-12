@@ -13,6 +13,7 @@ import {
 } from "./order-logic.ts";
 import { isAlwaysCustomPackage, isIndivPackage } from "./order-selection.ts";
 import { transformMenuForPackage } from "./menu-for-package.ts";
+import { getDiscountForPackage, calculateSubscriptionPrice } from "./subscription-logic.ts";
 
 test("Sushka totals are derived from the trusted per-day tariff", () => {
   assert.equal(getOrderTotalUah("Sushka XS", 2), 1420);
@@ -148,17 +149,54 @@ test("resolveNearestYearForDayMonth crosses Dec -> Jan year boundary cleanly", (
   assert.equal(resolveNearestYearForDayMonth(10, 1, earlyJan), 2027);
 });
 
-test("2 страви tariff supports ordering, limits, standard discounts, and Slim custom snacks", () => {
+test("2 страви tariff supports ordering, limits, custom 5%/7%/10% discounts only, and Slim custom snacks", () => {
   assert.equal(isOrderablePackageType("2 страви"), true);
   assert.deepEqual(getPackageLimit("2 страви"), { limit: 2, exact: true });
   assert.equal(isAlwaysCustomPackage("2 страви"), true);
   assert.equal(isIndivPackage("2 страви"), false);
 
+  // Regular orders: 1-6 days have 0% discount (no 2-day trial, no 5-6 day 3%)
+  assert.equal(getOrderDiscount("2 страви", 1), 0);
+  assert.equal(getOrderDiscount("2 страви", 2), 0);
+  assert.equal(getOrderDiscount("2 страви", 5), 0);
+  assert.equal(getOrderDiscount("2 страви", 6), 0);
+  assert.equal(getOrderDiscount("2 страви", 7), 0.05);
+  assert.equal(getOrderDiscount("2 страви", 13), 0.05);
+  assert.equal(getOrderDiscount("2 страви", 14), 0.07);
+  assert.equal(getOrderDiscount("2 страви", 29), 0.07);
+  assert.equal(getOrderDiscount("2 страви", 30), 0.10);
+
   assert.equal(getOrderTotalUah("2 страви", 1), 440);
-  assert.equal(getOrderTotalUah("2 страви", 5), Math.round(5 * 440 * 0.97)); // 2134
+  assert.equal(getOrderTotalUah("2 страви", 2), 880);
+  assert.equal(getOrderTotalUah("2 страви", 5), 2200);
   assert.equal(getOrderTotalUah("2 страви", 7), Math.round(7 * 440 * 0.95)); // 2926
-  assert.equal(getOrderTotalUah("2 страви", 14), Math.round(14 * 440 * 0.90)); // 5544
-  assert.equal(getOrderTotalUah("2 страви", 30), Math.round(30 * 440 * 0.85)); // 11220
+  assert.equal(getOrderTotalUah("2 страви", 14), Math.round(14 * 440 * 0.93)); // 5729
+  assert.equal(getOrderTotalUah("2 страви", 30), Math.round(30 * 440 * 0.90)); // 11880
+
+  // Subscriptions: 2 days = 0%, 5-6 days = 0%, 7-13 = 5%, 14-29 = 7%, 30 = 10%
+  assert.equal(getDiscountForPackage("2 страви", 2), 0);
+  assert.equal(getDiscountForPackage("2 страви", 5), 0);
+  assert.equal(getDiscountForPackage("2 страви", 6), 0);
+  assert.equal(getDiscountForPackage("2 страви", 7), 0.05);
+  assert.equal(getDiscountForPackage("2 страви", 14), 0.07);
+  assert.equal(getDiscountForPackage("2 страви", 30), 0.10);
+
+  assert.deepEqual(calculateSubscriptionPrice(440, "2 страви", 2), {
+    totalOriginal: 880,
+    totalDiscounted: 880,
+    pricePerDay: 440,
+  });
+  assert.deepEqual(calculateSubscriptionPrice(440, "2 страви", 30), {
+    totalOriginal: 13200,
+    totalDiscounted: 11880,
+    pricePerDay: 396,
+  });
+
+  // Other tariffs preserve existing subscription discounts (2d trial 15%/10%, 5d 3%, 30d 15%)
+  assert.equal(getDiscountForPackage("Slim", 2), 0.15);
+  assert.equal(getDiscountForPackage("Slim", 5), 0.03);
+  assert.equal(getDiscountForPackage("Balance", 30), 0.15);
+  assert.equal(getDiscountForPackage("Sushka XS", 2), 0.10);
 
   const transformedSlim = transformMenuForPackage(
     {

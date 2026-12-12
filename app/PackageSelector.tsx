@@ -3,7 +3,7 @@
 import { useState, useMemo, useRef, useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import type { PackageType } from "@/lib/order-logic";
+import { isTwoDishesPackage, type PackageType } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 import { useAuthModal } from "@/lib/authModalStore";
 import { DEFAULT_DELIVERY_SHOWCASE, type DeliveryShowcaseConfig } from "@/lib/showcase-config";
@@ -91,36 +91,41 @@ const DEFAULT_PREVIEWS: Record<string, string> = {
 };
 
 // Official flyers and metadata for standard ration packages
-const RATION_FLYERS: Record<string, { flyer: string; mealsBadge: string; details: string; minPriceDay: string }> = {
+const RATION_FLYERS: Record<string, { flyer: string; mealsBadge: string; details: string; minPriceDay: string; maxDiscountPercent?: number }> = {
   "2 страви": {
     flyer: "/images/rations/programs-overview.jpg",
     mealsBadge: "2 страви на вибір",
     details: "будь-які 2 страви з меню",
-    minPriceDay: "від 374 ₴/день",
+    minPriceDay: "від 396 ₴/день",
+    maxDiscountPercent: 10,
   },
   Slim: {
     flyer: "/images/rations/slim-prices.jpg",
     mealsBadge: "3 прийоми їжі",
     details: "без перекусів",
     minPriceDay: "від 519 ₴/день",
+    maxDiscountPercent: 15,
   },
   Balance: {
     flyer: "/images/rations/balance-prices.jpg",
     mealsBadge: "4 прийоми їжі",
     details: "з перекусом",
     minPriceDay: "від 570 ₴/день",
+    maxDiscountPercent: 15,
   },
   Active: {
     flyer: "/images/rations/active-prices.jpg",
     mealsBadge: "4 прийоми їжі",
     details: "збільшені порції",
     minPriceDay: "від 638 ₴/день",
+    maxDiscountPercent: 15,
   },
   Sport: {
     flyer: "/images/rations/sport-prices.jpg",
     mealsBadge: "5 прийомів їжі",
     details: "збільшені порції + 2 перекуси",
     minPriceDay: "від 723 ₴/день",
+    maxDiscountPercent: 15,
   },
 };
 
@@ -153,10 +158,11 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
   const handleSubscriptionClick = (e: React.MouseEvent, pkgName: string) => {
     const targetUrl = `/profile?tab=subscription&pkg=${encodeURIComponent(pkgName)}#purchase-subscription`;
+    const maxDiscount = isTwoDishesPackage(pkgName) || pkgName.toLowerCase().includes("sushka") ? 10 : 15;
     if (!isAuthenticated) {
       e.preventDefault();
       openAuthModal({
-        badge: "🎟️ Персональна знижка до -15%",
+        badge: `🎟️ Персональна знижка до -${maxDiscount}%`,
         title: "Оформлення абонемента",
         subtitle: `Щоб отримати знижку на абонемент «${pkgName}» та обрати дні харчування, будь ласка, увійдіть або зареєструйтесь.`,
         promoNotice: "Увійдіть через Telegram або Google. Після швидкої авторизації ви відразу перейдете до вибору тарифу зі знижкою.",
@@ -1203,7 +1209,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                       <span>В абонементі:</span>
                     </span>
                     <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 whitespace-nowrap ml-auto sm:ml-0">
-                      {rationMeta?.minPriceDay ? `${rationMeta.minPriceDay} (-15%)` : "знижки до -15%"}
+                      {rationMeta?.minPriceDay ? `${rationMeta.minPriceDay} (-${rationMeta.maxDiscountPercent ?? 15}%)` : "знижки до -15%"}
                       <span className="group-hover:translate-x-0.5 transition-transform text-emerald-500">→</span>
                     </span>
                   </Link>

@@ -8,6 +8,7 @@ import {
   calculateSubscriptionPrice, 
   getDiscountForPackage
 } from "@/lib/subscription-logic";
+import { isTwoDishesPackage } from "@/lib/order-logic";
 import { createSubscriptionPurchaseAction } from "@/app/actions/subscription";
 import { uploadReceiptAction } from "@/app/actions/upload-receipt";
 import IbanPaymentDetails from "@/components/payment/IbanPaymentDetails";
@@ -133,6 +134,7 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
 
   const packageIdentifier = pkg.name || pkg.id;
   const isSushka = packageIdentifier.toLowerCase().includes("sushka") || packageIdentifier.toLowerCase().includes("сушка");
+  const isTwoDishes = isTwoDishesPackage(packageIdentifier);
 
   const { totalOriginal, totalDiscounted, pricePerDay } = calculateSubscriptionPrice(
     pkg.basePrice,
@@ -165,6 +167,13 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
               <li><strong>5-6 днів:</strong> знижка 3%</li>
               <li><strong>7-13 днів:</strong> знижка 5%</li>
               <li><strong>14 днів:</strong> знижка 10% (максимальний рекомендований курс)</li>
+            </>
+          ) : isTwoDishes ? (
+            <>
+              <li><strong>7-13 днів (тиждень):</strong> знижка 5%</li>
+              <li><strong>14-29 днів (2 тижні):</strong> знижка 7%</li>
+              <li><strong>30 днів (місяць):</strong> знижка 10%</li>
+              <li className="text-xs opacity-80 list-none pt-1">Для тарифу «2 страви» пробна знижка на 2 дні та знижка на 5-6 днів не діють.</li>
             </>
           ) : (
             <>

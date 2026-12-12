@@ -8,6 +8,7 @@ import {
   getSelectableMenuDayNumbers,
   getSportExtraDailyPrice,
   isNextWeekOpen,
+  isTwoDishesPackage,
   SPORT_BASE_KCAL,
 } from "@/lib/order-logic";
 import { parsePackageType } from "@/lib/package-coerce";
@@ -179,7 +180,25 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
 
       {/* Discount threshold callout */}
       <div className="mb-6 max-w-xl mx-auto text-center px-2">
-        {selectedDates.length >= 14 ? (
+        {isTwoDishesPackage(pkg) ? (
+          selectedDates.length >= 14 ? (
+            <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 text-xs sm:text-sm font-black shadow-xs animate-in fade-in duration-200 text-center">
+              <span>🎉</span>
+              <span>Застосовано знижку 7% (від 14 днів)</span>
+            </div>
+          ) : selectedDates.length >= 7 ? (
+            <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 text-xs sm:text-sm font-black shadow-xs animate-in fade-in duration-200 text-center">
+              <span>🎉</span>
+              <span className="sm:hidden">Знижка 5%! Ще {14 - selectedDates.length} дн. до 7%</span>
+              <span className="hidden sm:inline">Застосовано знижку 5%! Ще {14 - selectedDates.length} дн. до знижки 7%</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium text-center">
+              <span>💡</span>
+              <span>Для тарифу «2 страви» діють знижки: 5% (тиждень), 7% (2 тижні), 10% (місяць в абонементі)</span>
+            </div>
+          )
+        ) : selectedDates.length >= 14 ? (
           <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 text-xs sm:text-sm font-black shadow-xs animate-in fade-in duration-200 text-center">
             <span>🎉</span>
             <span>Застосовано знижку 10% (від 14 днів)</span>
