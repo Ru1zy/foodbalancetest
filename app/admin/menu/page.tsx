@@ -35,7 +35,7 @@ export default async function AdminMenuPage() {
             {
               icon: "🥗",
               title: "Sushka та Template",
-              text: "«Template» — це меню для всіх основних тарифів («2 страви», Slim, Balance, Active, Sport, Індивідуальний). «Sushka» — окреме фіксоване меню для сушки.",
+              text: "«Template» — це меню для всіх основних тарифів («2 страви», Slim, Balance, Active, Sport, Індивідуальний). «Sushka» — окреме фіксоване меню для лінійки сушки (Sushka XS, S, M).",
             },
             {
               icon: "📝",
@@ -45,7 +45,7 @@ export default async function AdminMenuPage() {
             {
               icon: "🥪",
               title: "Перекуси та «(1.5)» порції (автомат!)",
-              text: "Перекуси з Template доступні в Balance, Active, Sport, «2 страви», а також у Slim у режимі «Свій вибір». В Active і Sport сайт САМ дописує «(1.5)» до обіду та вечері — вручну вписувати «(1.5)» не потрібно!",
+              text: "Перекуси з Template доступні в Balance, Active, Sport, «2 страви», а також у Slim у режимі «Свій вибір». В Active, Sport і Сушка M сайт САМ дописує «(1.5)» до обіду та вечері — вручну вписувати «(1.5)» не потрібно!",
             },
             {
               icon: "🏷️",
