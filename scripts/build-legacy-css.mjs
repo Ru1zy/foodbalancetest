@@ -364,7 +364,8 @@ html.legacy-browser.dark .glass-panel {
   background: rgba(15, 23, 42, 0.94);
 }
 
-html.legacy-browser .animate-bubble-rise {
+html.legacy-browser .animate-bubble-rise,
+html.legacy-browser .cursor-spotlight {
   display: none !important;
 }
 

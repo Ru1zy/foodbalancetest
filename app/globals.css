@@ -260,4 +260,29 @@ body {
   color: inherit;
 }
 
+/* Lightweight ambient cursor & touch tap spotlight (no blur/backdrop filters) */
+.cursor-spotlight {
+  background-image: radial-gradient(
+    var(--spot-size, 540px) circle at var(--spot-x, -999px) var(--spot-y, -999px),
+    rgba(16, 185, 129, 0.14) 0%,
+    rgba(20, 184, 166, 0.06) 42%,
+    transparent 74%
+  );
+}
+
+.dark .cursor-spotlight {
+  background-image: radial-gradient(
+    var(--spot-size, 560px) circle at var(--spot-x, -999px) var(--spot-y, -999px),
+    rgba(52, 211, 153, 0.15) 0%,
+    rgba(45, 212, 191, 0.07) 40%,
+    transparent 74%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-spotlight {
+    display: none !important;
+  }
+}
+
 

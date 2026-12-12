@@ -4,6 +4,7 @@ import TelegramProvider from "@/components/TelegramProvider";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import AnimatedBackground from "@/components/AnimatedBackground";
+import CursorSpotlight from "@/components/CursorSpotlight";
 import GradientOrbs from "@/components/GradientOrbs";
 import ConditionalWrapper from "@/components/ConditionalWrapper";
 import SupportWidget from "@/components/SupportWidget";
@@ -141,6 +142,7 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <GradientOrbs />
+          <CursorSpotlight />
           <AnimatedBackground />
           
           <ConditionalWrapper>
