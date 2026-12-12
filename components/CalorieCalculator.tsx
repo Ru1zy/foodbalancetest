@@ -13,6 +13,7 @@ import {
   type GoalType,
   type Sex,
 } from "@/lib/calorie-calculator";
+import { getSportExtraDailyPrice } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 
 type Props = {
@@ -59,13 +60,22 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
   );
 
   const handlePickRation = (ration: FoodBalanceRationMeta, extraKcal = 0) => {
+    const effectiveExtra =
+      ration.packageType === "Sport" && extraKcal > 0
+        ? Math.min(1000, Math.floor(Math.round(extraKcal) / 100) * 100)
+        : 0;
+
     const store = useOrderStore.getState();
     store.selectWizardPackage(ration.packageType);
-    store.setDraftExtraKcal(ration.packageType === "Sport" ? extraKcal : 0);
+    store.setDraftExtraKcal(effectiveExtra);
     store.setShowSushkaOptions(false);
 
     if (pathname !== "/") {
-      router.push("/");
+      const params = new URLSearchParams({ pkg: ration.packageType });
+      if (effectiveExtra > 0) {
+        params.set("extraKcal", String(effectiveExtra));
+      }
+      router.push(`/?${params.toString()}`);
     } else if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "instant" });
       onRationPicked?.();
@@ -295,7 +305,7 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 <Flame className={`w-4 h-4 shrink-0 ${wantsSushka ? "text-amber-500" : "text-slate-400"}`} />
-                <span>Хочете посушиться?</span>
+                <span>Хочете посушитися?</span>
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
                 Спеціальна білкова програма «Сушка Light» на 7–21 день для швидкого рельєфу.
@@ -513,7 +523,7 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
                 </div>
                 {plan.primaryRation.packageType === "Sport" && plan.recommendedExtraKcal > 0 && (
                   <div className="mt-1.5 inline-block rounded-lg bg-amber-100 dark:bg-amber-900/60 px-2 py-0.5 text-[11px] font-extrabold text-amber-800 dark:text-amber-200">
-                    +{plan.recommendedExtraKcal} ккал/день під вашу норму
+                    +{plan.recommendedExtraKcal} ккал/день (+{getSportExtraDailyPrice(plan.recommendedExtraKcal)} ₴/день) під вашу норму
                   </div>
                 )}
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 leading-snug">

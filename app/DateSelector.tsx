@@ -6,7 +6,9 @@ import { getMenuRowIdsForPackageDay } from "@/lib/menu-for-package";
 import {
   getMenuWeekMonday,
   getSelectableMenuDayNumbers,
+  getSportExtraDailyPrice,
   isNextWeekOpen,
+  SPORT_BASE_KCAL,
 } from "@/lib/order-logic";
 import { parsePackageType } from "@/lib/package-coerce";
 import { useOrderStore } from "@/lib/orderStore";
@@ -54,6 +56,8 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
   const setStep = useOrderStore((s) => s.setStep);
   const setSelectedDates = useOrderStore((s) => s.setSelectedDates);
   const clearDaySelections = useOrderStore((s) => s.clearDaySelections);
+  const draftExtraKcal = useOrderStore((s) => s.draftExtraKcal);
+  const setDraftExtraKcal = useOrderStore((s) => s.setDraftExtraKcal);
 
   const [showFlyerModal, setShowFlyerModal] = useState(false);
   const [zoomScale, setZoomScale] = useState(1);
@@ -150,6 +154,26 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
             <span>🔍</span>
             <span>Таблиця цін та знижок</span>
           </button>
+        )}
+
+        {pkg === "Sport" && draftExtraKcal > 0 && (
+          <div
+            data-testid="step2-extra-kcal-badge"
+            className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/90 dark:bg-amber-950/50 px-3.5 py-2 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200 shadow-sm"
+          >
+            <span>
+              🔥 Доп. калораж: +{draftExtraKcal} ккал/день (+{getSportExtraDailyPrice(draftExtraKcal)} ₴/день • разом {SPORT_BASE_KCAL + draftExtraKcal} ккал)
+            </span>
+            <button
+              type="button"
+              onClick={() => setDraftExtraKcal(0)}
+              aria-label="Скинути додатковий калораж"
+              title="Скинути до базових 2400 ккал"
+              className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-200/80 dark:bg-amber-800/70 text-amber-900 dark:text-amber-100 hover:bg-amber-300 dark:hover:bg-amber-700 text-xs font-black transition cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
         )}
       </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import Link from "next/link";
 
 import type { MenuItem } from "@/lib/menu-types";
@@ -56,6 +56,7 @@ export default function OrderWizard({
   const setStep = useOrderStore((s) => s.setStep);
   const [isSushkaView, setIsSushkaView] = useState(false);
   const [hasHydrated, setHasHydrated] = useState(false);
+  const appliedQueryRef = useRef(false);
 
   useEffect(() => {
     const unsubHydrate = useOrderStore.persist.onHydrate(() => setHasHydrated(false));
@@ -66,6 +67,36 @@ export default function OrderWizard({
       unsubFinish();
     };
   }, []);
+
+  useEffect(() => {
+    if (!hasHydrated || appliedQueryRef.current || typeof window === "undefined") {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const pkgParam = params.get("pkg");
+    const parsedPkg = parsePackageType(pkgParam);
+    if (!parsedPkg) {
+      return;
+    }
+
+    appliedQueryRef.current = true;
+    const rawExtra = Number(params.get("extraKcal") ?? 0);
+    const normalizedExtra =
+      parsedPkg === "Sport" && Number.isFinite(rawExtra) && rawExtra > 0
+        ? Math.min(1000, Math.floor(Math.round(rawExtra) / 100) * 100)
+        : 0;
+
+    const store = useOrderStore.getState();
+    store.selectWizardPackage(parsedPkg);
+    store.setDraftExtraKcal(normalizedExtra);
+    store.setShowSushkaOptions(false);
+
+    params.delete("pkg");
+    params.delete("extraKcal");
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", cleanUrl);
+  }, [hasHydrated]);
 
   const { draftDays, draftComplete, canCheckout, totalDaysCount, totalPackagesCount, hasCartContent, cartLabel } = useMemo(() => {
     if (!hasHydrated) {

@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { createPortal } from "react-dom";
-import { getPackageLimit, isDaySelectable, type PackageType, type PackageLimitInfo } from "../lib/order-logic";
+import {
+  getPackageLimit,
+  getSportExtraDailyPrice,
+  isDaySelectable,
+  SPORT_BASE_KCAL,
+  type PackageType,
+  type PackageLimitInfo,
+} from "../lib/order-logic";
 import { getMenuRowsForPackage } from "@/lib/menu-for-package";
 import type { Dishes, DishOption, MenuItem } from "@/lib/menu-types";
 import { parsePackageType } from "@/lib/package-coerce";
@@ -297,6 +304,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
   const setSelection = useOrderStore((state) => state.setSelection);
   const customModeDays = useOrderStore((state) => state.customModeDays);
   const toggleCustomMode = useOrderStore((state) => state.toggleCustomMode);
+  const draftExtraKcal = useOrderStore((state) => state.draftExtraKcal);
 
   const [activeDayIndex, setActiveDayIndex] = useState(0);
 
@@ -442,6 +450,17 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
             >
               ← Повернутися до вибору днів
             </button>
+
+            {pkg === "Sport" && draftExtraKcal > 0 && (
+              <div
+                data-testid="step3-extra-kcal-badge"
+                className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/90 dark:bg-amber-950/50 px-3.5 py-2 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200 shadow-xs text-center"
+              >
+                <span>
+                  🔥 Sport Active+ ({SPORT_BASE_KCAL + draftExtraKcal} ккал): враховано +{draftExtraKcal} ккал/день (+{getSportExtraDailyPrice(draftExtraKcal)} ₴/день) - можна змінити у кошику
+                </span>
+              </div>
+            )}
 
             {sorted.length > 1 && (
               <div className="flex flex-wrap items-center justify-center gap-1.5 p-1.5 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-xs backdrop-blur-md">
