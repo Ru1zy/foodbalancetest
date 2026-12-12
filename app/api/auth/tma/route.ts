@@ -1,87 +1,22 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   AUTH_TOKEN_MAX_AGE,
   createAuthToken,
+  verifyAuthToken,
 } from "@/lib/auth-token";
 import { upsertTelegramLoginUser } from "@/lib/telegram-deeplink-auth";
 import { parseCutleryCount } from "@/lib/checkout";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
+import {
+  isValidTelegramInitData,
+  parseTelegramWebAppUser,
+} from "@/lib/telegram-tma";
 
 export const runtime = "nodejs";
 
-type TelegramWebAppUser = {
-  first_name?: string;
-  id: number;
-  username?: string;
-};
-
-function buildDataCheckString(initData: URLSearchParams) {
-  return Array.from(initData.entries())
-    .filter(([key]) => key !== "hash")
-    .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey))
-    .map(([key, value]) => `${key}=${value}`)
-    .join("\n");
-}
-
-function isValidTelegramInitData(initData: string, botToken: string) {
-  const searchParams = new URLSearchParams(initData);
-  const hash = searchParams.get("hash");
-
-  if (!hash) {
-    return false;
-  }
-
-  // Prevent replay attacks: check auth_date is within 24 hours
-  const authDateStr = searchParams.get("auth_date");
-  if (!authDateStr) {
-    return false;
-  }
-  const authDate = parseInt(authDateStr, 10);
-  const now = Math.floor(Date.now() / 1000);
-  if (isNaN(authDate) || Math.abs(now - authDate) > 86400) {
-    return false;
-  }
-
-  const secret = createHmac("sha256", "WebAppData").update(botToken).digest();
-  const calculatedHash = createHmac("sha256", secret)
-    .update(buildDataCheckString(searchParams))
-    .digest("hex");
-
-  const expected = Buffer.from(hash, "hex");
-  const actual = Buffer.from(calculatedHash, "hex");
-
-  if (expected.length !== actual.length) {
-    return false;
-  }
-
-  return timingSafeEqual(expected, actual);
-}
-
-function parseTelegramUser(initData: string): TelegramWebAppUser | null {
-  const searchParams = new URLSearchParams(initData);
-  const rawUser = searchParams.get("user");
-
-  if (!rawUser) {
-    return null;
-  }
-
-  try {
-    const user = JSON.parse(rawUser) as TelegramWebAppUser;
-
-    if (!user || typeof user.id !== "number") {
-      return null;
-    }
-
-    return user;
-  } catch {
-    return null;
-  }
-}
-
 export async function POST(request: Request) {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
 
   if (!botToken) {
     return NextResponse.json({ message: "Telegram bot token is not configured.", ok: false }, { status: 500 });
@@ -103,14 +38,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "Invalid Telegram initData.", ok: false }, { status: 401 });
   }
 
-  const telegramUser = parseTelegramUser(payload.initData);
+  const telegramUser = parseTelegramWebAppUser(payload.initData);
 
   if (!telegramUser) {
     return NextResponse.json({ message: "Telegram user payload is invalid.", ok: false }, { status: 400 });
   }
 
   const chatId = String(telegramUser.id);
-  const nextName = telegramUser.first_name?.trim() || telegramUser.username?.trim() || "Telegram User";
+  const fullName = [telegramUser.first_name?.trim(), telegramUser.last_name?.trim()]
+    .filter(Boolean)
+    .join(" ");
+  const nextName = fullName || telegramUser.username?.trim() || "Telegram User";
 
   try {
     const user = await upsertTelegramLoginUser({
@@ -118,19 +56,33 @@ export async function POST(request: Request) {
       userName: nextName,
     });
 
-    const token = await createAuthToken(user.id);
     const cookieStore = await cookies();
+    const existingToken = cookieStore.get("auth_token")?.value;
+    let existingUserId: string | null = null;
+    if (existingToken) {
+      try {
+        existingUserId = await verifyAuthToken(existingToken);
+      } catch {
+        existingUserId = null;
+      }
+    }
+    const needsRefresh = existingUserId !== user.id;
+
+    const token = await createAuthToken(user.id);
+    const isProduction = process.env.NODE_ENV === "production";
 
     cookieStore.set("auth_token", token, {
       httpOnly: true,
       maxAge: AUTH_TOKEN_MAX_AGE,
       path: "/",
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      // SameSite=None is required inside cross-site Telegram Web / Mini App iframes over HTTPS.
+      sameSite: isProduction ? "none" : "lax",
+      secure: isProduction,
     });
 
     return NextResponse.json({
       ok: true,
+      needsRefresh,
       user: {
         address: user.address ?? "",
         chatId,

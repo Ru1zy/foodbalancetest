@@ -3,10 +3,16 @@ import { NextResponse } from "next/server";
 
 export async function POST() {
   const cookieStore = await cookies();
+  const isProduction = process.env.NODE_ENV === "production";
 
-  // Delete the auth_token cookie
-  cookieStore.delete("auth_token");
+  // Clear with matching attributes so SameSite=None cookies in Telegram WebView also expire cleanly.
+  cookieStore.set("auth_token", "", {
+    httpOnly: true,
+    maxAge: 0,
+    path: "/",
+    sameSite: isProduction ? "none" : "lax",
+    secure: isProduction,
+  });
 
-  // Return success response
   return NextResponse.json({ success: true });
 }
