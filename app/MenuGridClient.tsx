@@ -9,6 +9,7 @@ import { parsePackageType } from "@/lib/package-coerce";
 import {
   buildIndivDishId,
   getDaySelectedCount,
+  isAlwaysCustomPackage,
   isDaySelectionComplete,
   isIndivPackage,
 } from "@/lib/order-selection";
@@ -32,7 +33,7 @@ type Props = {
   orderingMode?: "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
 };
 
-const PACKAGES: PackageType[] = ["Slim", "Balance", "Active", "Sport", "Sushka XS", "Sushka S", "Indiv"];
+const PACKAGES: PackageType[] = ["2 страви", "Slim", "Balance", "Active", "Sport", "Sushka XS", "Sushka S", "Indiv"];
 
 function buildDishOptionKey(itemId: string, category: keyof Dishes, option: DishOption, index: number) {
   return [itemId, category, option.short || option.full, option.full, index].join("::");
@@ -286,6 +287,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
 
   const pkg = parsePackageType(selectedPackageRaw);
   const isIndiv = isIndivPackage(selectedPackageRaw ?? undefined);
+  const isAlwaysCustom = isAlwaysCustomPackage(selectedPackageRaw ?? undefined);
   const isSushka = pkg?.includes("Sushka") ?? false;
 
   const filtered = useMemo(() => {
@@ -402,10 +404,13 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
   const isLastDay = activeDayIndex === sorted.length - 1;
   const canProceedToCheckout = wizardFilterActive ? allWizardDaysComplete : completedDaysCount > 0;
 
-  // Individual Selection is decided PER DAY: an Indiv tariff forces it for every
-  // day, otherwise it follows this day's own toggle. Never a global flag.
+  // Individual Selection is decided PER DAY: always-custom tariffs ("2 страви"
+  // / "Indiv") force it for every day, otherwise it follows this day's toggle.
   const currentDayCustom = currentDayItem ? !!customModeDays[currentDayItem.id] : false;
-  const indivSelected = isIndiv || currentDayCustom;
+  const indivSelected = isAlwaysCustom || currentDayCustom;
+  const currentDaySelectedCount = currentDayItem
+    ? (progressByDay[currentDayItem.id]?.selectedCount ?? 0)
+    : 0;
   const currentDayComplete = currentDayItem
     ? (progressByDay[currentDayItem.id]?.isComplete ?? false)
     : false;
@@ -568,26 +573,87 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                     </div>
                   </div>
 
-                  {!isIndiv && !isSushka && (
-                    <button
-                      type="button"
-                      onClick={() => toggleCustomMode(currentDayItem.id, !currentDayCustom)}
-                      className="mb-6 w-full rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/30 shadow-xs py-3 px-4 text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 transition-colors hover:bg-emerald-100/70 active:scale-[0.99] flex items-center justify-center gap-2"
-                    >
-                      <span>{currentDayCustom ? "🔄 Повернутися до стандарту" : "✨ Зібрати страви індивідуально"}</span>
-                    </button>
+                  {!isAlwaysCustom && !isSushka && (
+                    <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900/90 p-1.5 shadow-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (currentDayCustom) toggleCustomMode(currentDayItem.id, false);
+                        }}
+                        className={`rounded-xl py-2.5 px-2.5 sm:px-4 text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 ${
+                          !currentDayCustom
+                            ? "bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-sm border border-emerald-200/70 dark:border-emerald-700/60"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        <span>📋 Стандартний раціон</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!currentDayCustom) toggleCustomMode(currentDayItem.id, true);
+                        }}
+                        className={`rounded-xl py-2.5 px-2.5 sm:px-4 text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 ${
+                          currentDayCustom
+                            ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/20"
+                            : "text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+                        }`}
+                      >
+                        <span>✨ Свій вибір (Можна повтори!)</span>
+                      </button>
+                    </div>
                   )}
 
                   {!isDaySelectable(currentDayItem.dayOfWeek, orderingMode) && (
                     <div className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
-                      Вибір этого дня закритий за дедлайном
+                      Вибір цього дня закритий за дедлайном
                     </div>
                   )}
                   {indivSelected && (
-                    <div className="mb-4 rounded-xl bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-700">
-                      {packageLimit.exact 
-                        ? `Оберіть рівно ${packageLimit.limit} страв на день.` 
-                        : `Оберіть від 1 до ${packageLimit.limit} страв на день.`}
+                    <div className="mb-5 rounded-2xl border border-indigo-200 dark:border-indigo-800/70 bg-gradient-to-br from-indigo-50/90 to-emerald-50/60 dark:from-indigo-950/40 dark:to-emerald-950/30 p-4 shadow-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <span className="text-sm font-black text-indigo-900 dark:text-indigo-200">
+                          {isAlwaysCustom && !isIndiv
+                            ? "✌️ Вільний вибір 2 страв"
+                            : "✨ Індивідуальна збірка меню"}
+                        </span>
+                        <span
+                          className={`px-3 py-1 rounded-full text-xs font-black ${
+                            currentDayComplete
+                              ? "bg-emerald-600 text-white"
+                              : "bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700"
+                          }`}
+                        >
+                          {packageLimit.exact
+                            ? `Обрано ${currentDaySelectedCount} з ${packageLimit.limit}`
+                            : `Обрано ${currentDaySelectedCount} (до ${packageLimit.limit})`}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
+                        {packageLimit.exact ? (
+                          <>
+                            Натискайте{" "}
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600 text-white font-black text-[11px]">
+                              +
+                            </span>{" "}
+                            біля будь-яких страв з усього меню (рівно{" "}
+                            <strong>{packageLimit.limit}</strong>{" "}
+                            {packageLimit.limit === 2 ? "страви" : "порцій"} на день).{" "}
+                            <span className="text-indigo-700 dark:text-indigo-300 font-bold">
+                              Можна брати однакові страви кілька разів!
+                            </span>{" "}
+                            {pkg === "2 страви"
+                              ? "Наприклад: 2 сніданки або обід + вечеря."
+                              : pkg === "Slim"
+                                ? "Можна обирати й перекуси! Наприклад: 3 перекуси, або 2 обіди + перекус."
+                                : "Наприклад: 2 однакові обіди + 2 вечері, або будь-яка комбінація з перекусами."}
+                          </>
+                        ) : (
+                          <>
+                            Оберіть від 1 до {packageLimit.limit} будь-яких страв (макс. 3 однакові страви на день).
+                          </>
+                        )}
+                      </p>
                     </div>
                   )}
 
@@ -640,7 +706,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                       decrementDish={decrementDish}
                       setSelection={setSelection}
                     />
-                    {!(isSushka && pkg === "Sushka XS") && (
+                    {!(isSushka && pkg === "Sushka XS") && !(pkg === "Slim" && !indivSelected) && (
                       <MealSection
                         itemId={currentDayItem.id}
                         category="snack"
@@ -658,22 +724,24 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                         setSelection={setSelection}
                       />
                     )}
-                    <MealSection
-                      itemId={currentDayItem.id}
-                      category="extra"
-                      title="Додаткова страва (Sport)"
-                      options={currentDayItem.dishes.extra}
-                      disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
-                      pkg={pkg}
-                      isSushka={isSushka}
-                      indivSelected={indivSelected}
-                      packageLimit={packageLimit}
-                      selections={selections}
-                      progressByDay={progressByDay}
-                      incrementDish={incrementDish}
-                      decrementDish={decrementDish}
-                      setSelection={setSelection}
-                    />
+                    {pkg === "Sport" && !indivSelected && (
+                      <MealSection
+                        itemId={currentDayItem.id}
+                        category="extra"
+                        title="5-та страва на вибір (Sport)"
+                        options={currentDayItem.dishes.extra}
+                        disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                        pkg={pkg}
+                        isSushka={isSushka}
+                        indivSelected={indivSelected}
+                        packageLimit={packageLimit}
+                        selections={selections}
+                        progressByDay={progressByDay}
+                        incrementDish={incrementDish}
+                        decrementDish={decrementDish}
+                        setSelection={setSelection}
+                      />
+                    )}
                   </div>
 
                   <div className="mt-6 flex flex-col gap-4 border-t border-gray-100 dark:border-slate-800 pt-6">

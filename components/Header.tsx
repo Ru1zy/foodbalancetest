@@ -65,6 +65,15 @@ export default async function Header() {
               <span>{headerPhone}</span>
             </a>
             <HeaderCartButton />
+            <Link
+              href="/calculator"
+              className="flex h-8 w-8 sm:h-9 md:w-auto items-center justify-center md:gap-1.5 rounded-xl md:px-3 text-xs xl:text-sm font-bold text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-800/80 hover:border-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-400 shrink-0 transition"
+              title="Калькулятор калорій"
+              aria-label="Калькулятор калорій"
+            >
+              <span>⚖️</span>
+              <span className="hidden md:inline">Калораж</span>
+            </Link>
             <HeaderSubscriptionsButton
               isAuthenticated={isAuthenticated}
               needsOnboarding={needsOnboarding}

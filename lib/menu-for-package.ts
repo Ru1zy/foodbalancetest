@@ -1,5 +1,5 @@
-import type { DishOption, MenuItem } from "@/lib/menu-types";
-import { mealSuffix, type PackageType } from "@/lib/order-logic";
+import type { DishOption, MenuItem } from "./menu-types.ts";
+import { mealSuffix, type PackageType } from "./order-logic.ts";
 
 const normalizeDish = (dish: DishOption, suffix = "") => ({
   full: suffix ? `${dish.full}${suffix}` : dish.full,
@@ -21,7 +21,7 @@ export function transformMenuForPackage(item: MenuItem, packageType: PackageType
   const breakfast = (item.dishes.breakfast || []).map((dish) => normalizeDish(dish, ""));
   const lunch = (item.dishes.lunch || []).map((dish) => normalizeDish(dish, lunchSuffix));
   const dinner = (item.dishes.dinner || []).map((dish) => normalizeDish(dish, dinnerSuffix));
-  const snack = packageType === "Slim" ? [] : (item.dishes.snack || []).map((dish) => normalizeDish(dish, ""));
+  const snack = (item.dishes.snack || []).map((dish) => normalizeDish(dish, ""));
   const extra = packageType === "Sport" ? [...breakfast, ...lunch, ...dinner, ...snack] : undefined;
 
   return {

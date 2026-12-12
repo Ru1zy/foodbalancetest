@@ -156,7 +156,7 @@ function transformMenuForPackage(item: MenuRecord, packageType: PackageType): Me
   const breakfast = item.dishes.breakfast.map((dish) => normalizeDish(dish));
   const lunch = item.dishes.lunch.map((dish) => normalizeDish(dish, mealSuffix(packageType, "lunch")));
   const dinner = item.dishes.dinner.map((dish) => normalizeDish(dish, mealSuffix(packageType, "dinner")));
-  const snack = packageType === "Slim" ? [] : item.dishes.snack?.map((dish) => normalizeDish(dish)) || [];
+  const snack = item.dishes.snack?.map((dish) => normalizeDish(dish)) || [];
   const extra = packageType === "Sport" ? [...breakfast, ...lunch, ...dinner, ...snack] : undefined;
 
   return {

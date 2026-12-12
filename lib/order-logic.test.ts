@@ -4,12 +4,15 @@ import {
   getOrderTotalUah,
   getOrderDiscount,
   getOrderPriceBreakdown,
+  getPackageLimit,
   isOrderablePackageType,
   isNextWeekOpen,
   isDaySelectable,
   getSelectableMenuDayNumbers,
   resolveNearestYearForDayMonth,
 } from "./order-logic.ts";
+import { isAlwaysCustomPackage, isIndivPackage } from "./order-selection.ts";
+import { transformMenuForPackage } from "./menu-for-package.ts";
 
 test("Sushka totals are derived from the trusted per-day tariff", () => {
   assert.equal(getOrderTotalUah("Sushka XS", 2), 1420);
@@ -143,5 +146,37 @@ test("resolveNearestYearForDayMonth crosses Dec -> Jan year boundary cleanly", (
   const earlyJan = new Date("2027-01-03T12:00:00Z");
   assert.equal(resolveNearestYearForDayMonth(30, 12, earlyJan), 2026);
   assert.equal(resolveNearestYearForDayMonth(10, 1, earlyJan), 2027);
+});
+
+test("2 страви tariff supports ordering, limits, standard discounts, and Slim custom snacks", () => {
+  assert.equal(isOrderablePackageType("2 страви"), true);
+  assert.deepEqual(getPackageLimit("2 страви"), { limit: 2, exact: true });
+  assert.equal(isAlwaysCustomPackage("2 страви"), true);
+  assert.equal(isIndivPackage("2 страви"), false);
+
+  assert.equal(getOrderTotalUah("2 страви", 1), 440);
+  assert.equal(getOrderTotalUah("2 страви", 5), Math.round(5 * 440 * 0.97)); // 2134
+  assert.equal(getOrderTotalUah("2 страви", 7), Math.round(7 * 440 * 0.95)); // 2926
+  assert.equal(getOrderTotalUah("2 страви", 14), Math.round(14 * 440 * 0.90)); // 5544
+  assert.equal(getOrderTotalUah("2 страви", 30), Math.round(30 * 440 * 0.85)); // 11220
+
+  const transformedSlim = transformMenuForPackage(
+    {
+      id: "mon",
+      dayOfWeek: 1,
+      packageType: "Template",
+      photoUrl: null,
+      dishes: {
+        breakfast: [{ short: "Сирники", full: "Сирники зі сметаною" }],
+        lunch: [{ short: "Суп", full: "Крем-суп" }],
+        dinner: [{ short: "Салат", full: "Салат з куркою" }],
+        snack: [{ short: "Пудинг", full: "Чіа пудинг" }],
+      },
+    },
+    "Slim",
+  );
+  assert.ok(transformedSlim.dishes.snack);
+  assert.equal(transformedSlim.dishes.snack.length, 1);
+  assert.equal(transformedSlim.dishes.snack[0].short, "Пудинг");
 });
 

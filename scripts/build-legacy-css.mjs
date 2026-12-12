@@ -364,6 +364,10 @@ html.legacy-browser.dark .glass-panel {
   background: rgba(15, 23, 42, 0.94);
 }
 
+html.legacy-browser .animate-bubble-rise {
+  display: none !important;
+}
+
 @supports not (-webkit-background-clip: text) {
   html.legacy-browser .bg-clip-text.text-transparent {
     color: #059669 !important;

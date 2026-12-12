@@ -1,6 +1,7 @@
 import type { PackageType } from "@/lib/order-logic";
 
 const PACKAGE_VALUES: readonly string[] = [
+  "2 страви",
   "Slim",
   "Balance",
   "Active",

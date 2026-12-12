@@ -247,6 +247,7 @@ async function main() {
   console.log("🌱 Seeding tariffs...");
 
   const tariffs = [
+    { name: "2 страви", title: "2 страви", kcal: "750–950 ккал", price: "440 ₴", basePrice: 440, previewImageUrl: "/images/meals/slim-meals.jpg", imageUrl: "/images/rations/programs-overview.jpg" },
     { name: "Slim", title: "Slim", kcal: "1200–1300 ккал", price: "610 ₴", basePrice: 610, previewImageUrl: "/images/meals/slim-meals.jpg", imageUrl: "/images/rations/slim-prices.jpg" },
     { name: "Balance", title: "Balance", kcal: "1500–1600 ккал", price: "670 ₴", basePrice: 670, previewImageUrl: "/images/meals/balance-meals.jpg", imageUrl: "/images/rations/balance-prices.jpg" },
     { name: "Active", title: "Active", kcal: "1800–2000 ккал", price: "750 ₴", basePrice: 750, previewImageUrl: "/images/meals/active-meals.jpg", imageUrl: "/images/rations/active-prices.jpg" },

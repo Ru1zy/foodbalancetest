@@ -15,7 +15,7 @@ import {
 } from "@/lib/order-logic";
 import { kyivCalendarDateKey } from "@/lib/checkout";
 import { verifyAuthToken } from "@/lib/auth-token";
-import { isIndivPackage, type IndivDishQuantity } from "@/lib/order-selection";
+import { isAlwaysCustomPackage, isIndivPackage, type IndivDishQuantity } from "@/lib/order-selection";
 import { sendOrderNotification } from "@/lib/telegram";
 import { checkoutSchema } from "@/lib/validations";
 import { isGooglePlaceholderPhone } from "@/lib/google-auth";
@@ -165,7 +165,7 @@ function sanitizeCartData(cartData: OrderCartData): OrderCartData {
           return false;
         }
 
-        const isCustom = indivPackage || day.isCustomMode;
+        const isCustom = isAlwaysCustomPackage(cartData.packageType) || day.isCustomMode;
 
         if (isCustom) {
           if (!Array.isArray(day.items)) {
@@ -214,7 +214,7 @@ function sanitizeCartData(cartData: OrderCartData): OrderCartData {
 
   return {
     days: days.map((day) => {
-      const isCustom = indivPackage || day.isCustomMode;
+      const isCustom = isAlwaysCustomPackage(cartData.packageType) || day.isCustomMode;
       if (isCustom) {
         return {
           dayId: day.dayId,

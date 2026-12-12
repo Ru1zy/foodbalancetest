@@ -32,6 +32,7 @@ import {
   getDaySelectedCount,
   hasIndivSelections,
   isDaySelectionComplete,
+  isAlwaysCustomPackage,
   isIndivPackage,
   toIndivDishQuantities,
 } from "@/lib/order-selection";
@@ -342,10 +343,10 @@ export default function CheckoutPageImpl({
     const days = Object.entries(selections)
       .map(([dayId, daySelections]) => {
         const selectedCount = getDaySelectedCount(daySelections, pkg);
-        // Custom mode is resolved PER DAY: Indiv tariff, this day's explicit
-        // toggle, or portion-shaped selection keys all mark the day individual.
+        // Custom mode is resolved PER DAY: always-custom tariffs ("2 страви" / "Indiv"),
+        // this day's explicit toggle, or portion-shaped selection keys.
         const isCustom =
-          isIndivPackage(selectedPackageRaw ?? undefined) ||
+          isAlwaysCustomPackage(selectedPackageRaw ?? undefined) ||
           !!customModeDays[dayId] ||
           hasIndivSelections(daySelections);
 

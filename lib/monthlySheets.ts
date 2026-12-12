@@ -434,6 +434,24 @@ function appendedRowNumber(updatedRange: string | null | undefined): number | nu
   return Number.isInteger(row) && row >= DATA_START_ROW ? row : null;
 }
 
+function appendedRowSpan(
+  updatedRange: string | null | undefined,
+): { startRow: number; endRow: number } | null {
+  const match = updatedRange?.match(/![A-Z]+(\d+):[A-Z]+(\d+)$/);
+  if (!match) return null;
+  const startRow = Number(match[1]);
+  const endRow = Number(match[2]);
+  if (
+    !Number.isInteger(startRow) ||
+    !Number.isInteger(endRow) ||
+    startRow < DATA_START_ROW ||
+    endRow < startRow
+  ) {
+    return null;
+  }
+  return { startRow, endRow };
+}
+
 /**
  * Recompute and format the daily kitchen dish totals ("📊 ПІДСУМОК ДНЯ") in P:Q
  * from all active (non-strikethrough) dish cells in `H5:H`.
@@ -1217,16 +1235,18 @@ export type ReconcileMonthlyTabResult = {
   missingInSheet: number;
   extraInSheet: number;
   rebuilt?: boolean;
+  appendedCount?: number;
 };
 
 /**
  * Compares active DB orders for `targetDate` against columns B:N of the `DD.MM` tab,
- * and optionally rebuilds B5:N + P:Q from PostgreSQL without touching courier zone S:W.
+ * and either reports diffs (`check`), appends only missing DB orders without touching
+ * manual rows or courier block S:W (`sync-missing`), or rebuilds B5:N + P:Q (`rebuild`).
  */
 export async function reconcileOrRebuildMonthlyTabFromDb(params: {
   targetDate: Date;
   orders: Array<{ order: Order; user: User; deliveryTime: string | null }>;
-  mode: "check" | "rebuild";
+  mode: "check" | "sync-missing" | "rebuild";
 }): Promise<ReconcileMonthlyTabResult> {
   const { targetDate, orders, mode } = params;
   const ymd = kyivYmd(targetDate);
@@ -1269,7 +1289,10 @@ export async function reconcileOrRebuildMonthlyTabFromDb(params: {
   let sheetId =
     meta.data.sheets?.find((s) => s.properties?.title === tabName)?.properties?.sheetId ?? null;
 
-  if (sheetId == null && mode === "rebuild") {
+  if (
+    sheetId == null &&
+    (mode === "rebuild" || (mode === "sync-missing" && orders.length > 0))
+  ) {
     sheetId = await ensureDayTab(sheets, spreadsheetId, tabName, localizedDate);
   }
 
@@ -1282,12 +1305,13 @@ export async function reconcileOrRebuildMonthlyTabFromDb(params: {
       sheetActiveCount: 0,
       missingInSheet: orders.length,
       extraInSheet: 0,
+      appendedCount: 0,
     };
   }
 
   const grid = await sheets.spreadsheets.get({
     spreadsheetId,
-    ranges: [`'${tabName}'!B${DATA_START_ROW}:N500`],
+    ranges: [`'${tabName}'!B${DATA_START_ROW}:N1000`],
     fields:
       "sheets.data.rowData.values(formattedValue,effectiveFormat.textFormat.strikethrough)",
   });
@@ -1324,6 +1348,77 @@ export async function reconcileOrRebuildMonthlyTabFromDb(params: {
       missingInSheet,
       extraInSheet,
       rebuilt: false,
+    };
+  }
+
+  if (mode === "sync-missing") {
+    const missingOrders = orders.filter((o) => !sheetActiveOrderIds.has(o.order.id));
+    if (missingOrders.length === 0) {
+      return {
+        ok: true,
+        monthKey,
+        tabName,
+        dbCount: orders.length,
+        sheetActiveCount: nonEmptySheetRows,
+        missingInSheet: 0,
+        extraInSheet,
+        rebuilt: false,
+        appendedCount: 0,
+      };
+    }
+
+    const rowsToAppend: string[][] = [];
+    for (const item of missingOrders) {
+      const days = await resolveOrderDays(item.order);
+      const matchingDay = days.find((d) => d.tabName === tabName);
+      if (!matchingDay) continue;
+      rowsToAppend.push(buildRow(item.order, item.user, matchingDay, item.deliveryTime));
+    }
+
+    if (rowsToAppend.length > 0) {
+      const appendResponse = await sheets.spreadsheets.values.append({
+        spreadsheetId,
+        range: `'${tabName}'!${FIRST_COL}4:K`,
+        valueInputOption: "USER_ENTERED",
+        insertDataOption: "OVERWRITE",
+        requestBody: { values: rowsToAppend },
+      });
+
+      const span = appendedRowSpan(appendResponse.data.updates?.updatedRange);
+      if (span) {
+        await sheets.spreadsheets.batchUpdate({
+          spreadsheetId,
+          requestBody: {
+            requests: [
+              {
+                autoResizeDimensions: {
+                  dimensions: {
+                    sheetId,
+                    dimension: "ROWS",
+                    startIndex: span.startRow - 1,
+                    endIndex: span.endRow,
+                  },
+                },
+              },
+            ],
+          },
+        });
+      }
+
+      await ensureProtectedMainZone(sheets, spreadsheetId, sheetId);
+      await syncDailyDishSummary(sheets, spreadsheetId, sheetId, tabName);
+    }
+
+    return {
+      ok: true,
+      monthKey,
+      tabName,
+      dbCount: orders.length,
+      sheetActiveCount: nonEmptySheetRows + rowsToAppend.length,
+      missingInSheet,
+      extraInSheet,
+      rebuilt: false,
+      appendedCount: rowsToAppend.length,
     };
   }
 

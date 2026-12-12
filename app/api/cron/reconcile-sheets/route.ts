@@ -1,0 +1,58 @@
+import { NextResponse } from "next/server";
+import { findDeliveryOrdersForRange } from "@/lib/delivery-orders";
+import { reconcileOrRebuildMonthlyTabFromDb } from "@/lib/monthlySheets";
+import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
+
+export async function GET(request: Request) {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  if (!cronSecret) {
+    console.error("CRON_SECRET is not configured");
+    return NextResponse.json({ error: "Cron secret not configured" }, { status: 503 });
+  }
+
+  const authHeader = request.headers.get("authorization")?.trim();
+  if (
+    authHeader !== `Bearer ${cronSecret}` &&
+    request.headers.get("x-vercel-cron")?.trim() !== cronSecret
+  ) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const today = kyivTodayParts();
+    const tomorrow = kyivTodayParts(
+      new Date(Date.UTC(today.year, today.month - 1, today.day + 1, 12, 0, 0)),
+    );
+
+    const results = [];
+    for (const dayParts of [today, tomorrow]) {
+      const range = kyivDayRangeUtc(dayParts.year, dayParts.month, dayParts.day);
+      const dbOrders = await findDeliveryOrdersForRange(range.start, range.end, {
+        excludedOrderStatuses: ["cancelled", "archived"],
+      });
+
+      const res = await reconcileOrRebuildMonthlyTabFromDb({
+        targetDate: range.start,
+        orders: dbOrders.map((row) => ({
+          order: row,
+          user: row.user,
+          deliveryTime: row.deliveryTime,
+        })),
+        mode: "sync-missing",
+      });
+
+      results.push({
+        date: `${String(dayParts.day).padStart(2, "0")}.${String(dayParts.month).padStart(2, "0")}.${dayParts.year}`,
+        ...res,
+      });
+    }
+
+    return NextResponse.json({ success: true, results });
+  } catch (error) {
+    console.error("Reconcile sheets cron failed:", error);
+    return NextResponse.json(
+      { error: "Failed to reconcile monthly sheets" },
+      { status: 500 },
+    );
+  }
+}

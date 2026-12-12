@@ -27,11 +27,11 @@ const BUBBLES: BubbleSpec[] = [
 
 const TONE_CLASSES: Record<BubbleSpec["tone"], string> = {
   emerald:
-    "bg-emerald-400/30 dark:bg-emerald-400/15 border-emerald-500/40 dark:border-emerald-300/25 shadow-[0_0_24px_rgba(16,185,129,0.22)]",
+    "bg-emerald-400/25 dark:bg-emerald-400/25 border-emerald-500/45 dark:border-emerald-300/45",
   teal:
-    "bg-teal-400/30 dark:bg-cyan-400/15 border-teal-500/40 dark:border-cyan-300/25 shadow-[0_0_24px_rgba(20,184,166,0.22)]",
+    "bg-teal-400/25 dark:bg-cyan-400/25 border-teal-500/45 dark:border-cyan-300/45",
   amber:
-    "bg-amber-400/28 dark:bg-orange-400/12 border-amber-500/35 dark:border-orange-300/20 shadow-[0_0_22px_rgba(245,158,11,0.18)]",
+    "bg-amber-400/22 dark:bg-orange-400/22 border-amber-500/40 dark:border-orange-300/40",
 };
 
 /**
@@ -42,12 +42,12 @@ export default function AnimatedBackground() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none"
+      className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none"
     >
       {BUBBLES.map((bubble, idx) => (
         <span
           key={idx}
-          className={`animate-bubble-rise absolute -bottom-24 rounded-full border backdrop-blur-[1px] ${TONE_CLASSES[bubble.tone]}`}
+          className={`animate-bubble-rise ${idx >= 6 ? "hidden sm:block" : ""} absolute -bottom-24 rounded-full border ${TONE_CLASSES[bubble.tone]}`}
           style={
             {
               left: bubble.left,

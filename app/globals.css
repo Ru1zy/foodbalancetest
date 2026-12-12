@@ -35,7 +35,7 @@ html {
 }
 
 body {
-  background: var(--background);
+  background: transparent;
   color: var(--foreground);
   font-family: var(--font-comfortaa), "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
   letter-spacing: -0.01em;
@@ -154,7 +154,6 @@ body {
 .animate-bubble-rise {
   animation: bubble-rise var(--bubble-duration, 18s) linear infinite;
   animation-delay: var(--bubble-delay, 0s);
-  will-change: transform, opacity;
 }
 
 @keyframes pulse-subtle {

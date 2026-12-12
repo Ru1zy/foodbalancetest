@@ -1,9 +1,10 @@
-export type PackageType = "Slim" | "Balance" | "Active" | "Sport" | "Sushka" | "Sushka XS" | "Sushka S" | "Indiv" | "Template";
+export type PackageType = "2 страви" | "Slim" | "Balance" | "Active" | "Sport" | "Sushka" | "Sushka XS" | "Sushka S" | "Indiv" | "Template";
 
 /** Package cards that a customer can actually buy. `Sushka` is only a UI
  * grouping and `Template` is a menu source; neither may become a zero-price
  * checkout payload. */
 export const ORDERABLE_PACKAGE_TYPES = [
+  "2 страви",
   "Slim",
   "Balance",
   "Active",
@@ -21,6 +22,7 @@ export function isOrderablePackageType(value: string): value is OrderablePackage
 
 /** Базова ціна одного дня (грн) для розрахунку замовлення (для Indiv — розраховується індивідуально менеджером). */
 export const PACKAGE_PRICES: Record<PackageType, number> = {
+  "2 страви": 440,
   Slim: 610,
   Balance: 670,
   Active: 750,
@@ -181,6 +183,7 @@ export type PackageLimitInfo = {
 export function getPackageLimit(packageName?: string): PackageLimitInfo {
   if (!packageName) return { limit: 4, exact: true };
   const p = String(packageName).trim().toLowerCase();
+  if (p.includes("2 страви") || p === "2") return { limit: 2, exact: true };
   if (p.includes("слім") || p.includes("slim") || p.includes("слим")) return { limit: 3, exact: true };
   if (p.includes("sport")) return { limit: 5, exact: true };
   if (p.includes("інд") || p.includes("ind")) return { limit: 10, exact: false };

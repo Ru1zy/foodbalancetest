@@ -1,4 +1,4 @@
-import { getPackageLimit, PackageType } from "@/lib/order-logic";
+import { getPackageLimit, type PackageType } from "./order-logic.ts";
 
 export type DaySelections = Record<string, number>;
 
@@ -16,6 +16,11 @@ export function isIndivPackage(packageType?: string): packageType is PackageType
     normalized.includes("інд") ||
     normalized.includes("ind")
   );
+}
+
+export function isAlwaysCustomPackage(packageType?: string | null): boolean {
+  const normalized = (packageType || "").trim().toLowerCase();
+  return normalized === "2 страви" || isIndivPackage(normalized);
 }
 
 export function buildIndivDishId(category: string, index: number) {
@@ -51,10 +56,10 @@ export function parseIndivDishId(dishId: string) {
 }
 
 export function getDaySelectedCount(daySelections: DaySelections, packageType: PackageType) {
-  // A day counts as individual/custom when the package itself is Indiv OR the
-  // day's own selection keys are portion-shaped (`category:index`). Both checks
-  // are scoped to a single day, so one day's mode never affects another's.
-  const isCustomOrIndiv = isIndivPackage(packageType) || hasIndivSelections(daySelections);
+  // A day counts as individual/custom when the package always uses custom selection
+  // ("2 страви" / "Indiv") OR the day's own selection keys are portion-shaped
+  // (`category:index`). Scoped to a single day so one day's mode never leaks.
+  const isCustomOrIndiv = isAlwaysCustomPackage(packageType) || hasIndivSelections(daySelections);
 
   if (isCustomOrIndiv) {
     // Individual mode: validity is the SUM OF PORTION QUANTITIES, never the

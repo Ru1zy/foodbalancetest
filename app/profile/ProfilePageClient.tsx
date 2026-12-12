@@ -9,7 +9,9 @@ import { isIndivPackage } from "@/lib/order-selection";
 import { isDeliveryDayCancellable } from "@/lib/order-logic";
 import SubscriptionOptions from "@/components/SubscriptionOptions";
 import ProfileReviewsSection, { type UserReviewItem } from "@/components/ProfileReviewsSection";
+import CalorieCalculator from "@/components/CalorieCalculator";
 import { 
+  Calculator,
   Package, 
   Calendar, 
   ChevronDown, 
@@ -452,11 +454,18 @@ export default function ProfilePageClient({
   // Accordion states
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPurchaseOpen, setIsPurchaseOpen] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [isBalancesOpen, setIsBalancesOpen] = useState(false);
 
   useEffect(() => {
     const tab = searchParams?.get("tab");
     const pkgParam = searchParams?.get("pkg");
+    if (tab === "calculator") {
+      setIsCalculatorOpen(true);
+      setTimeout(() => {
+        document.getElementById("calorie-calculator")?.scrollIntoView({ behavior: "smooth" });
+      }, 100);
+    }
     if (tab === "subscription" || tab === "abonoment" || pkgParam) {
       setIsPurchaseOpen(true);
       if (pkgParam) {
@@ -793,6 +802,38 @@ export default function ProfilePageClient({
                   ibanDetails={ibanDetails}
                 />
               )}
+            </div>
+          )}
+        </div>
+
+        {/* Permanent Calorie Calculator Section */}
+        <div id="calorie-calculator" className="mb-6 rounded-xl border border-emerald-100 dark:border-emerald-800/50 bg-emerald-50/40 dark:bg-emerald-950/20 shadow-sm transition-all">
+          <button
+            type="button"
+            onClick={() => setIsCalculatorOpen(!isCalculatorOpen)}
+            className="flex w-full items-center justify-between p-4 sm:p-8"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-800/50 text-emerald-600 dark:text-emerald-400 shrink-0">
+                <Calculator className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <h2 className="text-lg sm:text-2xl font-bold text-emerald-950 dark:text-emerald-100">
+                  Калькулятор калорій (Міффліна — Сан Жеора)
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-700/80 dark:text-emerald-300/80 font-medium">
+                  Розрахунок норми КБЖВ та підбір раціону в 1 клік
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-center h-10 w-10 rounded-full bg-emerald-100/50 dark:bg-emerald-900/50 transition shrink-0">
+              {isCalculatorOpen ? <ChevronUp className="w-5 h-5 text-emerald-600" /> : <ChevronDown className="w-5 h-5 text-emerald-600" />}
+            </div>
+          </button>
+
+          {isCalculatorOpen && (
+            <div className="px-4 pb-5 sm:px-8 sm:pb-8 pt-2 border-t border-emerald-100/50 dark:border-emerald-800/30">
+              <CalorieCalculator mode="embedded" />
             </div>
           )}
         </div>
