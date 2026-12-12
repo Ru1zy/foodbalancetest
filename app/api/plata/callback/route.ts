@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { verifyMonobankWebhook, calculateAmountWithFee } from "@/lib/monobank";
+import {
+  verifyMonobankWebhook,
+  calculateAmountWithFee,
+  resolveSubscriptionWebhookTransition,
+} from "@/lib/monobank";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { syncOrderStatusInSheet } from "@/lib/googleSheets";
 import { updateOrderPaymentInMonthlySheets } from "@/lib/monthlySheets";
@@ -109,18 +113,23 @@ export async function POST(request: Request) {
       });
 
       if (purchase) {
-        if (
-          purchase.status === "PAID" ||
-          purchase.status === "CANCELLED" ||
-          purchase.status === "FAILED"
-        ) {
+        const transition = resolveSubscriptionWebhookTransition(purchase.status, status);
+
+        if (transition === "IGNORE_ALREADY_PAID" || transition === "IGNORE") {
           console.log(
-            `Monobank webhook: Subscription purchase ${reference} is already in final state ${purchase.status}. Idempotent return.`,
+            `Monobank webhook: Subscription purchase ${reference} in state ${purchase.status} ignoring event ${status}. Idempotent return.`,
           );
           return;
         }
 
-        if (status === "success") {
+        if (transition === "ALERT_CANCELLED_PAID") {
+          deferredAlerts.push(
+            `⚠️ <b>Оплата Monobank надійшла на скасований абонемент!</b>\nReference: <code>${reference}</code>\nПакет: ${purchase.packageId} (${purchase.days} дн., ${purchase.finalPrice} ₴)\nПеревірте розділ «Оплати» та за потреби нарахуйте дні клієнту вручну.`,
+          );
+          return;
+        }
+
+        if (transition === "MARK_PAID") {
           const expectedPennies = isTestMode
             ? 100
             : Math.round(calculateAmountWithFee(purchase.finalPrice) * 100);
@@ -139,11 +148,11 @@ export async function POST(request: Request) {
             return;
           }
 
-          // Atomic guard so concurrent Monobank callbacks never double-credit days
+          // Atomic guard: allow PENDING/FAILED/CREDITED_PENDING_CONFIRMATION -> PAID so retries on the same Monobank invoice succeed
           const claimed = await tx.subscriptionPurchase.updateMany({
             where: {
               id: reference,
-              status: { notIn: ["PAID", "CANCELLED", "FAILED"] },
+              status: { notIn: ["PAID", "CANCELLED"] },
             },
             data: {
               status: "PAID",
@@ -159,20 +168,22 @@ export async function POST(request: Request) {
             return;
           }
 
-          // Credit balance
-          await tx.userBalance.upsert({
-            where: {
-              userId_packageId: { userId: purchase.userId, packageId: purchase.packageId },
-            },
-            create: {
-              userId: purchase.userId,
-              packageId: purchase.packageId,
-              totalDays: purchase.days,
-            },
-            update: {
-              totalDays: { increment: purchase.days },
-            },
-          });
+          // Credit balance unless it was already credited up front (CREDITED_PENDING_CONFIRMATION)
+          if (purchase.status !== "CREDITED_PENDING_CONFIRMATION") {
+            await tx.userBalance.upsert({
+              where: {
+                userId_packageId: { userId: purchase.userId, packageId: purchase.packageId },
+              },
+              create: {
+                userId: purchase.userId,
+                packageId: purchase.packageId,
+                totalDays: purchase.days,
+              },
+              update: {
+                totalDays: { increment: purchase.days },
+              },
+            });
+          }
 
           await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION", {
             purchaseId: purchase.id,
@@ -183,15 +194,15 @@ export async function POST(request: Request) {
           });
 
           console.log(
-            `Monobank webhook: Subscription purchase ${reference} marked as paid and days credited.`,
+            `Monobank webhook: Subscription purchase ${reference} marked as paid (from ${purchase.status}) and days credited.`,
           );
-        } else if (isFailureLike) {
+        } else if (transition === "MARK_FAILED" || transition === "MARK_CANCELLED") {
           await tx.subscriptionPurchase.updateMany({
             where: {
               id: reference,
               status: { notIn: ["PAID", "CANCELLED", "FAILED"] },
             },
-            data: { status: status === "cancel" ? "CANCELLED" : "FAILED" },
+            data: { status: transition === "MARK_CANCELLED" ? "CANCELLED" : "FAILED" },
           });
           console.log(`Monobank webhook: Subscription purchase ${reference} marked as ${status}.`);
         }

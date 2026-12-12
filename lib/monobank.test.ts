@@ -4,6 +4,7 @@ import {
   calculateAmountWithFee,
   PLATA_FEE_PERCENT,
   getMonobankPublicKey,
+  resolveSubscriptionWebhookTransition,
   _resetMonobankKeyCacheForTesting,
   _setMonobankKeyCacheForTesting,
   _getMonobankKeyCacheForTesting,
@@ -114,4 +115,15 @@ test("monobank public key throws when no cached key exists and fetch fails", asy
     globalThis.fetch = originalFetch;
     _resetMonobankKeyCacheForTesting();
   }
+});
+
+test("resolveSubscriptionWebhookTransition allows Monobank retry FAILED -> PAID and protects CANCELLED/PAID", () => {
+  assert.equal(resolveSubscriptionWebhookTransition("PENDING", "failure"), "MARK_FAILED");
+  assert.equal(resolveSubscriptionWebhookTransition("FAILED", "success"), "MARK_PAID");
+  assert.equal(resolveSubscriptionWebhookTransition("PENDING", "success"), "MARK_PAID");
+  assert.equal(resolveSubscriptionWebhookTransition("PAID", "success"), "IGNORE_ALREADY_PAID");
+  assert.equal(resolveSubscriptionWebhookTransition("PAID", "failure"), "IGNORE_ALREADY_PAID");
+  assert.equal(resolveSubscriptionWebhookTransition("CANCELLED", "success"), "ALERT_CANCELLED_PAID");
+  assert.equal(resolveSubscriptionWebhookTransition("PENDING", "cancel"), "MARK_CANCELLED");
+  assert.equal(resolveSubscriptionWebhookTransition("FAILED", "failure"), "IGNORE");
 });

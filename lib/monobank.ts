@@ -151,3 +151,49 @@ export async function verifyMonobankWebhook(
     return false;
   }
 }
+
+export type SubscriptionWebhookTransition =
+  | "IGNORE_ALREADY_PAID"
+  | "ALERT_CANCELLED_PAID"
+  | "MARK_PAID"
+  | "MARK_FAILED"
+  | "MARK_CANCELLED"
+  | "IGNORE";
+
+/**
+ * Determine how a Monobank webhook final event transitions a SubscriptionPurchase.
+ * Important: Monobank `failure` on an invoice is NOT final — a user can retry on
+ * the same checkout page and subsequently trigger `success`, so `FAILED -> PAID`
+ * must be allowed.
+ */
+export function resolveSubscriptionWebhookTransition(
+  currentStatus: string,
+  webhookStatus: string,
+): SubscriptionWebhookTransition {
+  if (currentStatus === "PAID") {
+    return "IGNORE_ALREADY_PAID";
+  }
+
+  if (webhookStatus === "success") {
+    if (currentStatus === "CANCELLED") {
+      return "ALERT_CANCELLED_PAID";
+    }
+    if (
+      currentStatus === "PENDING" ||
+      currentStatus === "FAILED" ||
+      currentStatus === "CREDITED_PENDING_CONFIRMATION"
+    ) {
+      return "MARK_PAID";
+    }
+    return "IGNORE";
+  }
+
+  if (webhookStatus === "failure" || webhookStatus === "cancel" || webhookStatus === "expired") {
+    if (currentStatus === "CANCELLED" || currentStatus === "FAILED") {
+      return "IGNORE";
+    }
+    return webhookStatus === "cancel" ? "MARK_CANCELLED" : "MARK_FAILED";
+  }
+
+  return "IGNORE";
+}
