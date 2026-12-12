@@ -187,10 +187,13 @@ export default async function ProfilePage(
   const tabParam = searchParams?.tab as string | undefined;
   const pkgParam = searchParams?.pkg as string | undefined;
   const isSubscriptionReq = tabParam === "subscription" || tabParam === "abonoment" || Boolean(pkgParam);
+  const isReviewReq = tabParam === "review" || tabParam === "reviews";
   const subscriptionReturnUrl = `/profile?tab=subscription${pkgParam ? `&pkg=${encodeURIComponent(pkgParam)}` : ""}#purchase-subscription`;
   const unauthRedirect = isSubscriptionReq
     ? `/?auth=subscription&returnTo=${encodeURIComponent(subscriptionReturnUrl)}`
-    : "/?auth=required";
+    : isReviewReq
+      ? `/?auth=review&returnTo=${encodeURIComponent("/profile?tab=review#profile-reviews")}`
+      : "/?auth=required";
 
   if (!token) {
     redirect(unauthRedirect);

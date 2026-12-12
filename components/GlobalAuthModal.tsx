@@ -26,6 +26,14 @@ function AuthModalWatcher() {
         promoNotice: "Увійдіть через Telegram або Google, щоб закріпити вигідний тариф та активувати знижку.",
         returnTo,
       });
+    } else if (authType === "review") {
+      openAuthModal({
+        badge: "⭐ Відгук про Food Balance",
+        title: "Увійдіть, щоб залишити відгук",
+        subtitle: "Після швидкої авторизації ми одразу відкриємо форму відгуку у вашому профілі.",
+        promoNotice: "Залишити відгук можуть клієнти, які оформили хоча б одне замовлення або абонемент.",
+        returnTo: searchParams.get("returnTo") || "/profile?tab=review#profile-reviews",
+      });
     } else if (authType === "required") {
       openAuthModal({
         title: "Вхід до особистого кабінету",

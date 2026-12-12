@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Star, X, ChevronRight, CheckCircle2, Maximize2 } from "lucide-react";
+import Link from "next/link";
+import { Star, X, ChevronRight, CheckCircle2, Maximize2, PenLine } from "lucide-react";
 import { getPublicReviewsAction } from "@/app/actions/feedback";
 import FractionalRatingStars from "@/components/FractionalRatingStars";
 
@@ -93,21 +94,31 @@ export default function LandingReviewsSection({
           </p>
         </div>
 
-        {/* Rating Score Summary Badge */}
-        <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 shadow-sm">
-          <div className="text-3xl font-black text-amber-500 dark:text-amber-400 leading-none">
-            {summary.avgRating.toFixed(1)}
-          </div>
-          <div>
-            <FractionalRatingStars
-              rating={summary.avgRating}
-              sizeClass="h-4 w-4"
-              starSizePx={16}
-            />
-            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-              {summary.totalCount} {summary.totalCount === 1 ? "відгук" : summary.totalCount < 5 ? "відгуки" : "відгуків"}
+        {/* Rating Score Summary Badge + Write Review Shortcut */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 shadow-sm">
+            <div className="text-3xl font-black text-amber-500 dark:text-amber-400 leading-none">
+              {summary.avgRating.toFixed(1)}
+            </div>
+            <div>
+              <FractionalRatingStars
+                rating={summary.avgRating}
+                sizeClass="h-4 w-4"
+                starSizePx={16}
+              />
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                {summary.totalCount} {summary.totalCount === 1 ? "відгук" : summary.totalCount < 5 ? "відгуки" : "відгуків"}
+              </div>
             </div>
           </div>
+
+          <Link
+            href="/profile?tab=review#profile-reviews"
+            className="inline-flex items-center justify-center gap-2 min-h-[46px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm transition whitespace-nowrap"
+          >
+            <PenLine className="h-4 w-4 shrink-0" />
+            <span>Написати відгук</span>
+          </Link>
         </div>
       </div>
 

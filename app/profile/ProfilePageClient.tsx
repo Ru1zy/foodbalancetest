@@ -458,10 +458,16 @@ export default function ProfilePageClient({
   const [isPurchaseOpen, setIsPurchaseOpen] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [isBalancesOpen, setIsBalancesOpen] = useState(false);
+  const isReviewTab = searchParams?.get("tab") === "review" || searchParams?.get("tab") === "reviews";
 
   useEffect(() => {
     const tab = searchParams?.get("tab");
     const pkgParam = searchParams?.get("pkg");
+    if (tab === "review" || tab === "reviews") {
+      setTimeout(() => {
+        document.getElementById("profile-reviews")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 150);
+    }
     if (tab === "calculator") {
       setIsCalculatorOpen(true);
       setTimeout(() => {
@@ -900,7 +906,13 @@ export default function ProfilePageClient({
         )}
 
         {/* Reviews and Support Section */}
-        <ProfileReviewsSection reviews={reviews} hasEligibleOrders={hasEligibleOrders} />
+        <ProfileReviewsSection
+          key={isReviewTab ? "reviews-open" : "reviews-default"}
+          reviews={reviews}
+          hasEligibleOrders={hasEligibleOrders}
+          defaultOpen={isReviewTab}
+          defaultFormOpen={isReviewTab}
+        />
 
         {/* Action History Section */}
         <div id="action-history" className="space-y-6 pb-12">

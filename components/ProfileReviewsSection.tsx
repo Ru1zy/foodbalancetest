@@ -19,12 +19,19 @@ export type UserReviewItem = {
 type Props = {
   reviews: UserReviewItem[];
   hasEligibleOrders: boolean;
+  defaultOpen?: boolean;
+  defaultFormOpen?: boolean;
 };
 
-export default function ProfileReviewsSection({ reviews, hasEligibleOrders }: Props) {
+export default function ProfileReviewsSection({
+  reviews,
+  hasEligibleOrders,
+  defaultOpen = false,
+  defaultFormOpen = false,
+}: Props) {
   const router = useRouter();
-  const [isOpen, setIsOpen] = useState(false);
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(Boolean(defaultOpen));
+  const [isFormOpen, setIsFormOpen] = useState(Boolean(defaultFormOpen && hasEligibleOrders));
 
   // Form state
   const [rating, setRating] = useState(5);
@@ -99,7 +106,7 @@ export default function ProfileReviewsSection({ reviews, hasEligibleOrders }: Pr
   };
 
   return (
-    <div className="mb-10 rounded-2xl border border-amber-200/80 dark:border-amber-800/40 bg-white dark:bg-slate-900 shadow-sm transition-all overflow-hidden">
+    <div id="profile-reviews" className="mb-10 rounded-2xl border border-amber-200/80 dark:border-amber-800/40 bg-white dark:bg-slate-900 shadow-sm transition-all overflow-hidden">
       {/* Accordion Header */}
       <button
         onClick={() => setIsOpen(!isOpen)}
@@ -114,7 +121,7 @@ export default function ProfileReviewsSection({ reviews, hasEligibleOrders }: Pr
               Мій відгук та підтримка
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Поділіться враженнями або зв'яжіться з нашою командою
+              Поділіться враженнями або зв&apos;яжіться з нашою командою
             </p>
           </div>
         </div>
@@ -273,7 +280,7 @@ export default function ProfileReviewsSection({ reviews, hasEligibleOrders }: Pr
                   {/* Photo Upload */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Фото страви чи результату (необов'язково)
+                      Фото страви чи результату (необов&apos;язково)
                     </label>
 
                     {photoPreview ? (
