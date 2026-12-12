@@ -14,6 +14,7 @@ import {
   isExtendedPortionPlan,
 } from "@/lib/monthly-sheets-format";
 import { sendPaymentConfirmation, splitTelegramMessageChunks } from "@/lib/telegram";
+import { telegramApiFetch } from "@/lib/telegram-fetch";
 import {
   normalizePhoneForLegacy,
   archiveOrdersInSheet,
@@ -280,7 +281,7 @@ export async function notifyDeliveryTime(orderId: string, timeWindow: string): P
       deliveryDateLabel: formatKyivDayMonth(order.deliveryDate),
     });
 
-    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    const response = await telegramApiFetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -389,7 +390,7 @@ export async function broadcastMessage(htmlContent: string): Promise<{ ok: boole
           parse_mode: "HTML",
         };
 
-        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        const res = await telegramApiFetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -480,7 +481,7 @@ export async function sendDirectTelegramMessage(
   }
 
   try {
-    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    const response = await telegramApiFetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1020,7 +1021,7 @@ export async function updateOrderDeliveryInfo(
           deliveryDateLabel: formatKyivDayMonth(targetDeliveryDate ?? order.deliveryDate),
         });
         try {
-          const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          const response = await telegramApiFetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -1131,7 +1132,7 @@ export async function notifyTodayOrders(dateStr: string) {
 
       try {
         for (const chunk of chunks) {
-          const response = await fetch(
+          const response = await telegramApiFetch(
             `https://api.telegram.org/bot${botToken}/sendMessage`,
             {
               method: "POST",
@@ -1511,7 +1512,7 @@ export async function notifySingleTodayOrder(
       deliveryDateLabel: formatKyivDayMonth(deliveryDateValue),
     });
 
-    const response = await fetch(
+    const response = await telegramApiFetch(
       `https://api.telegram.org/bot${botToken}/sendMessage`,
       {
         method: "POST",

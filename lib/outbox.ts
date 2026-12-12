@@ -4,6 +4,29 @@ import { syncClientToSheet, appendOrderToSheet } from "./googleSheets";
 import { syncOrderToMonthlySheets } from "./monthlySheets";
 import { isUnpaidPlataOrder } from "./monthly-sheets-format";
 import { sendSubscriptionPendingAlert } from "./telegram";
+import { createDeliveryTracker, type TelegramDeliveryTracker } from "./telegram-fetch";
+
+async function checkpointOutboxDelivery(
+  jobId: string,
+  payload: Record<string, unknown>,
+  tracker: TelegramDeliveryTracker,
+) {
+  if (tracker.transientFailures.length === 0) return;
+
+  await prisma.outboxJob.update({
+    where: { id: jobId },
+    data: {
+      payload: {
+        ...payload,
+        deliveredKeys: Array.from(tracker.deliveredKeys),
+      } as Prisma.InputJsonValue,
+    },
+  });
+
+  throw new Error(
+    `Transient Telegram delivery failure for: ${tracker.transientFailures.join(", ")}`,
+  );
+}
 
 /**
  * Enqueues an outbox job within a Prisma transaction.
@@ -87,7 +110,7 @@ export async function processOutboxJob(jobId: string) {
         await syncOrderToMonthlySheets(order, order.user, { throwOnError: true });
       }
     } else if (job.type === "TELEGRAM_NOTIFICATION_SUBSCRIPTION") {
-      const payload = job.payload as { purchaseId?: string };
+      const payload = job.payload as { purchaseId?: string; deliveredKeys?: string[] };
       if (!payload.purchaseId) throw new Error("Missing purchaseId");
 
       const purchase = await prisma.subscriptionPurchase.findUnique({
@@ -96,10 +119,16 @@ export async function processOutboxJob(jobId: string) {
       });
 
       if (purchase) {
-        await sendSubscriptionPendingAlert(purchase, purchase.user);
+        const tracker = createDeliveryTracker(payload.deliveredKeys);
+        await sendSubscriptionPendingAlert(purchase, purchase.user, { tracker });
+        await checkpointOutboxDelivery(jobId, payload, tracker);
       }
     } else if (job.type === "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT") {
-      const payload = job.payload as { purchaseId?: string; approved?: boolean };
+      const payload = job.payload as {
+        purchaseId?: string;
+        approved?: boolean;
+        deliveredKeys?: string[];
+      };
       if (!payload.purchaseId) throw new Error("Missing purchaseId");
 
       const purchase = await prisma.subscriptionPurchase.findUnique({
@@ -109,17 +138,20 @@ export async function processOutboxJob(jobId: string) {
 
       if (purchase && (purchase.user.chatId || (purchase.sendEmailReceipt && purchase.receiptEmail))) {
         const { sendSubscriptionApprovedAlert, sendSubscriptionRejectedAlert } = await import('./telegram');
+        const tracker = createDeliveryTracker(payload.deliveredKeys);
         if (payload.approved) {
-           await sendSubscriptionApprovedAlert(purchase, purchase.user);
+          await sendSubscriptionApprovedAlert(purchase, purchase.user, { tracker });
         } else {
-           await sendSubscriptionRejectedAlert(purchase, purchase.user);
+          await sendSubscriptionRejectedAlert(purchase, purchase.user, { tracker });
         }
+        await checkpointOutboxDelivery(jobId, payload, tracker);
       }
     } else if (job.type === "TELEGRAM_ALERT_SUBSCRIPTION_CANCELLATION") {
       const payload = job.payload as {
         purchaseId: string;
         cancelledBy: string;
         skipClientNotification?: boolean;
+        deliveredKeys?: string[];
       };
       if (!payload.purchaseId) throw new Error("Missing purchaseId");
 
@@ -130,6 +162,7 @@ export async function processOutboxJob(jobId: string) {
 
       if (purchase) {
         const { sendSubscriptionCancellationAlert } = await import('./telegram');
+        const tracker = createDeliveryTracker(payload.deliveredKeys);
         await sendSubscriptionCancellationAlert({
           purchaseId: purchase.id,
           clientChatId: purchase.user?.chatId,
@@ -142,7 +175,9 @@ export async function processOutboxJob(jobId: string) {
           hasReceipt: Boolean(purchase.receiptUrl),
           cancelledBy: payload.cancelledBy,
           skipClientNotification: Boolean(payload.skipClientNotification),
+          tracker,
         });
+        await checkpointOutboxDelivery(jobId, payload, tracker);
       }
     } else if (job.type === "CANCEL_ORDER_IN_SHEETS") {
       const payload = job.payload as { orderId: string, monthKey: string, tabName: string };
@@ -163,6 +198,7 @@ export async function processOutboxJob(jobId: string) {
         balanceDaysRefunded: boolean;
         balanceDaysRefundedCount?: number;
         skipClientNotification?: boolean;
+        deliveredKeys?: string[];
       };
       const order = await prisma.order.findUnique({
         where: { id: payload.orderId },
@@ -170,6 +206,7 @@ export async function processOutboxJob(jobId: string) {
       });
       if (order) {
         const { sendOrderCancellationAlert } = await import('./telegram');
+        const tracker = createDeliveryTracker(payload.deliveredKeys);
         const deliveryDates = payload.dayDates?.length
           ? payload.dayDates.map((d) => new Date(d))
           : [new Date(payload.dayDate)];
@@ -189,12 +226,15 @@ export async function processOutboxJob(jobId: string) {
           balanceDaysRefunded: payload.balanceDaysRefunded,
           balanceDaysRefundedCount: payload.balanceDaysRefundedCount ?? (payload.balanceDaysRefunded ? 1 : 0),
           skipClientNotification: Boolean(payload.skipClientNotification),
+          tracker,
         });
+        await checkpointOutboxDelivery(jobId, payload, tracker);
       }
     } else if (job.type === "TELEGRAM_NOTIFICATION") {
-      const payload = job.payload as { orderIds?: string[] };
+      const payload = job.payload as { orderIds?: string[]; deliveredKeys?: string[] };
       if (payload.orderIds && payload.orderIds.length > 0) {
         const { sendOrderNotification } = await import('./telegram');
+        const tracker = createDeliveryTracker(payload.deliveredKeys);
         const orders = await prisma.order.findMany({
           where: { id: { in: payload.orderIds } },
           include: { user: true },
@@ -212,9 +252,14 @@ export async function processOutboxJob(jobId: string) {
           await sendOrderNotification(
             order as unknown as import("@/lib/telegram").TelegramOrder,
             order.user as unknown as import("@/lib/telegram").TelegramUser,
-            sheetMissing ? { warningPrefix: "[🔴 ТАБЛИЦА НЕ НАЙДЕНА - ВНЕСТИ ВРУЧНУЮ]" } : {}
+            {
+              warningPrefix: sheetMissing ? "[🔴 ТАБЛИЦА НЕ НАЙДЕНА - ВНЕСТИ ВРУЧНУЮ]" : undefined,
+              tracker,
+              keyPrefix: `order:${order.id}:`,
+            },
           );
         }
+        await checkpointOutboxDelivery(jobId, payload, tracker);
       }
     } else {
       throw new Error(`Unknown job type: ${job.type}`);

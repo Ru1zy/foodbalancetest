@@ -16,6 +16,11 @@ import {
   formatCancelledDatesLabel,
   formatRefundedDaysNotice,
 } from "./cancellation-alert-format";
+import {
+  sendTelegramJsonWithTracker,
+  telegramApiFetch,
+  type TelegramDeliveryTracker,
+} from "./telegram-fetch";
 
 export type TelegramOrder = {
   id: string;
@@ -387,6 +392,8 @@ export type OrderNotificationOptions = {
    * month's spreadsheet is not configured, so the order is entered manually.
    */
   warningPrefix?: string;
+  tracker?: TelegramDeliveryTracker;
+  keyPrefix?: string;
 };
 
 function sanitizeTelegramHref(rawUrl: string): string | null {
@@ -486,6 +493,7 @@ export async function sendOrderNotification(
     `📅 <b>Дні:</b>\n${daysText}`,
   ].filter(Boolean).join("\n").replace(/&nbsp;/g, ' ');
 
+  const keyPrefix = options.keyPrefix || "";
   let telegramError: Error | null = null;
   if (!token || adminIds.length === 0) {
     telegramError = new Error("Telegram environment variables are not configured.");
@@ -493,19 +501,19 @@ export async function sendOrderNotification(
     const chunks = splitTelegramMessageChunks(message);
     const results = await Promise.all(
       adminIds.map(async (chatId) => {
-        for (const chunk of chunks) {
-          const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+        for (let idx = 0; idx < chunks.length; idx++) {
+          const trackerKey = `${keyPrefix}admin:${chatId}${chunks.length > 1 ? `:c${idx}` : ""}`;
+          const res = await sendTelegramJsonWithTracker(
+            `https://api.telegram.org/bot${token}/sendMessage`,
+            {
               chat_id: chatId,
               parse_mode: "HTML",
-              text: chunk,
-            }),
-          });
-          if (!response.ok) {
-            const errText = await response.text().catch(() => "");
-            console.error(`Telegram sendMessage failed for ${chatId}: ${errText}`);
+              text: chunks[idx],
+            },
+            trackerKey,
+            options.tracker,
+          );
+          if (!res.ok) {
             return false;
           }
         }
@@ -513,12 +521,13 @@ export async function sendOrderNotification(
       }),
     );
 
-    if (results.every((ok) => !ok)) {
+    if (!options.tracker && results.every((ok) => !ok)) {
       telegramError = new Error("All Telegram admin delivery attempts failed.");
     }
   }
 
-  if (order.sendEmailReceipt && order.receiptEmail) {
+  const emailKey = `${keyPrefix}email`;
+  if (order.sendEmailReceipt && order.receiptEmail && !options.tracker?.deliveredKeys.has(emailKey)) {
     try {
       const html = generateOrderReceiptHtml({
         orderId: order.id,
@@ -532,6 +541,7 @@ export async function sendOrderNotification(
         notes: order.notes || user.notes,
       });
       await sendEmail(order.receiptEmail, "Ваше замовлення прийнято! | Food Balance", html);
+      options.tracker?.deliveredKeys.add(emailKey);
     } catch (emailError) {
       console.error("Failed to send HTML email receipt:", emailError);
     }
@@ -547,7 +557,10 @@ export async function sendOrderNotification(
  * cron failsafe to warn that an upcoming month's spreadsheet is not configured.
  * Returns the number of chats successfully notified.
  */
-export async function sendAdminAlert(text: string): Promise<number> {
+export async function sendAdminAlert(
+  text: string,
+  options?: { tracker?: TelegramDeliveryTracker; keyPrefix?: string },
+): Promise<number> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
 
@@ -557,23 +570,19 @@ export async function sendAdminAlert(text: string): Promise<number> {
   }
 
   const adminIds = adminChatId.split(",").map((id) => id.trim()).filter(Boolean);
+  const keyPrefix = options?.keyPrefix || "";
   let delivered = 0;
 
   await Promise.all(
     adminIds.map(async (chatId) => {
-      try {
-        const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", text }),
-        });
-        if (response.ok) {
-          delivered += 1;
-        } else {
-          console.error(`sendAdminAlert failed for ${chatId}: ${await response.text()}`);
-        }
-      } catch (error) {
-        console.error(`sendAdminAlert error for ${chatId}:`, error);
+      const res = await sendTelegramJsonWithTracker(
+        `https://api.telegram.org/bot${token}/sendMessage`,
+        { chat_id: chatId, parse_mode: "HTML", text },
+        `${keyPrefix}admin:${chatId}`,
+        options?.tracker,
+      );
+      if (res.ok) {
+        delivered += 1;
       }
     }),
   );
@@ -610,12 +619,12 @@ export async function sendPaymentConfirmation(user: { chatId: string | null; ema
       return;
     }
     try {
-      const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      const response = await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chat_id: user.chatId, text, parse_mode: "HTML" }),
       });
-      if (!response.ok) console.error("Telegram API error:", await response.json());
+      if (!response.ok) console.error("Telegram API error:", await response.json().catch(() => response.status));
     } catch (error) {
       console.error("Failed to send Telegram notification:", error);
     }
@@ -626,7 +635,8 @@ export async function sendPaymentConfirmation(user: { chatId: string | null; ema
 
 export async function sendSubscriptionPendingAlert(
   purchase: TelegramSubscriptionPurchase,
-  user: TelegramSubscriptionUser
+  user: TelegramSubscriptionUser,
+  options?: { tracker?: TelegramDeliveryTracker },
 ) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
@@ -653,47 +663,54 @@ export async function sendSubscriptionPendingAlert(
     : `💰 <b>Нова заявка на оплату абонемента!</b>\n\n👤 <b>Клієнт:</b> ${escapeHtml(user.name || "Клієнт")} (${escapeHtml(user.phone || "")})\n📦 <b>Пакет:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💳 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\nСпосіб: ${method}`;
 
   const safeSubReceipt = purchase.receiptUrl ? sanitizeTelegramHref(purchase.receiptUrl) : null;
+  const tracker = options?.tracker;
 
   const sendPromises = adminIds.map(async (chatId) => {
-    try {
-      if (safeSubReceipt && text.length <= 1024) {
-        const lower = safeSubReceipt.toLowerCase();
-        const isPdf = lower.includes(".pdf");
-        const isWebp = lower.includes(".webp");
-        const endpoint = isPdf ? "sendDocument" : isWebp ? "sendDocument" : "sendPhoto";
-        const mediaBody =
-          endpoint === "sendDocument"
-            ? { chat_id: chatId, document: safeSubReceipt, caption: text, parse_mode: "HTML" }
-            : { chat_id: chatId, photo: safeSubReceipt, caption: text, parse_mode: "HTML" };
+    const trackerKey = `admin:${chatId}`;
+    if (tracker?.deliveredKeys.has(trackerKey)) {
+      return;
+    }
 
-        const mediaResp = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
+    if (safeSubReceipt && text.length <= 1024) {
+      const lower = safeSubReceipt.toLowerCase();
+      const isPdf = lower.includes(".pdf");
+      const isWebp = lower.includes(".webp");
+      const endpoint = isPdf ? "sendDocument" : isWebp ? "sendDocument" : "sendPhoto";
+      const mediaBody =
+        endpoint === "sendDocument"
+          ? { chat_id: chatId, document: safeSubReceipt, caption: text, parse_mode: "HTML" }
+          : { chat_id: chatId, photo: safeSubReceipt, caption: text, parse_mode: "HTML" };
+
+      try {
+        const mediaResp = await telegramApiFetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(mediaBody),
         });
-        if (mediaResp.ok) return;
+        if (mediaResp.ok) {
+          tracker?.deliveredKeys.add(trackerKey);
+          return;
+        }
         console.warn(`sendSubscriptionPendingAlert ${endpoint} failed for ${chatId}, falling back to sendMessage`);
+      } catch (err) {
+        console.warn(`sendSubscriptionPendingAlert ${endpoint} error for ${chatId}, falling back to sendMessage:`, err);
       }
-
-      const fallbackText = safeSubReceipt
-        ? `${text}\n\n🧾 <b>Квитанція:</b> <a href="${escapeHtml(safeSubReceipt)}">Переглянути</a>`
-        : text;
-      const msgResp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: fallbackText, parse_mode: "HTML" }),
-      });
-      if (!msgResp.ok) {
-        console.error(`Failed to notify admin ${chatId}: ${await msgResp.text().catch(() => "")}`);
-      }
-    } catch (err) {
-      console.error(`Failed to notify admin ${chatId}`, err);
     }
+
+    const fallbackText = safeSubReceipt
+      ? `${text}\n\n🧾 <b>Квитанція:</b> <a href="${escapeHtml(safeSubReceipt)}">Переглянути</a>`
+      : text;
+    await sendTelegramJsonWithTracker(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      { chat_id: chatId, text: fallbackText, parse_mode: "HTML" },
+      trackerKey,
+      tracker,
+    );
   });
 
   await Promise.all(sendPromises);
 
-  if (purchase.sendEmailReceipt && purchase.receiptEmail) {
+  if (purchase.sendEmailReceipt && purchase.receiptEmail && !tracker?.deliveredKeys.has("email")) {
     try {
       const html = generateSubscriptionReceiptHtml({
         purchaseId: purchase.id || "",
@@ -706,6 +723,7 @@ export async function sendSubscriptionPendingAlert(
         status: purchase.status || "PENDING",
       });
       await sendEmail(purchase.receiptEmail, "Заявка на абонемент | Food Balance", html);
+      tracker?.deliveredKeys.add("email");
     } catch (error) {
       console.error("Failed to send HTML subscription receipt:", error);
     }
@@ -714,63 +732,59 @@ export async function sendSubscriptionPendingAlert(
 
 export async function sendSubscriptionApprovedAlert(
   purchase: TelegramSubscriptionPurchase,
-  user: TelegramSubscriptionUser
+  user: TelegramSubscriptionUser,
+  options?: { tracker?: TelegramDeliveryTracker },
 ) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const text = `✅ <b>Оплату абонемента підтверджено!</b>\n\n📅 <b>Тариф:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💰 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\n\nБаланс поповнено. Ви можете використовувати ці дні для замовлення їжі!`;
+  const tracker = options?.tracker;
 
   if (token && user.chatId) {
-    try {
-      const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: user.chatId, text, parse_mode: "HTML" }),
-      });
-      if (!resp.ok) {
-        console.error("Failed to send telegram approval alert:", await resp.text().catch(() => ""));
-      }
-    } catch (error) {
-      console.error("Failed to send telegram approval alert:", error);
-    }
+    await sendTelegramJsonWithTracker(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      { chat_id: user.chatId, text, parse_mode: "HTML" },
+      `client:${user.chatId}`,
+      tracker,
+    );
   }
   
-  if (purchase.sendEmailReceipt && purchase.receiptEmail) {
+  if (purchase.sendEmailReceipt && purchase.receiptEmail && !tracker?.deliveredKeys.has("email")) {
     const html = generateSubscriptionApprovedHtml({ packageId: purchase.packageId, days: purchase.days });
     await sendEmail(purchase.receiptEmail, "Оплату абонемента підтверджено | Food Balance", html);
-  } else if (!user.chatId && user.email) {
+    tracker?.deliveredKeys.add("email");
+  } else if (!user.chatId && user.email && !tracker?.deliveredKeys.has("email")) {
     const html = generateSubscriptionApprovedHtml({ packageId: purchase.packageId, days: purchase.days });
     await sendEmail(user.email, "Оплату абонемента підтверджено | Food Balance", html);
+    tracker?.deliveredKeys.add("email");
   }
 }
 
 export async function sendSubscriptionRejectedAlert(
   purchase: TelegramSubscriptionPurchase,
-  user: TelegramSubscriptionUser
+  user: TelegramSubscriptionUser,
+  options?: { tracker?: TelegramDeliveryTracker },
 ) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const text = `❌ <b>Оплату абонемента скасовано</b>\n\n📅 <b>Тариф:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\nНа жаль, адміністратор відхилив вашу оплату. Якщо це помилка, будь ласка, зверніться до підтримки.`;
+  const tracker = options?.tracker;
 
   if (token && user.chatId) {
-    try {
-      const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: user.chatId, text, parse_mode: "HTML" }),
-      });
-      if (!resp.ok) {
-        console.error("Failed to send telegram rejection alert:", await resp.text().catch(() => ""));
-      }
-    } catch (error) {
-      console.error("Failed to send telegram rejection alert:", error);
-    }
+    await sendTelegramJsonWithTracker(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      { chat_id: user.chatId, text, parse_mode: "HTML" },
+      `client:${user.chatId}`,
+      tracker,
+    );
   }
 
-  if (purchase.sendEmailReceipt && purchase.receiptEmail) {
+  if (purchase.sendEmailReceipt && purchase.receiptEmail && !tracker?.deliveredKeys.has("email")) {
     const html = generateSubscriptionRejectedHtml({ packageId: purchase.packageId, days: purchase.days });
     await sendEmail(purchase.receiptEmail, "Оплату абонемента скасовано | Food Balance", html);
-  } else if (!user.chatId && user.email) {
+    tracker?.deliveredKeys.add("email");
+  } else if (!user.chatId && user.email && !tracker?.deliveredKeys.has("email")) {
     const html = generateSubscriptionRejectedHtml({ packageId: purchase.packageId, days: purchase.days });
     await sendEmail(user.email, "Оплату абонемента скасовано | Food Balance", html);
+    tracker?.deliveredKeys.add("email");
   }
 }
 
@@ -790,6 +804,7 @@ export async function sendOrderCancellationAlert(data: {
   balanceDaysRefunded: boolean;
   balanceDaysRefundedCount?: number;
   skipClientNotification?: boolean;
+  tracker?: TelegramDeliveryTracker;
 }) {
   const dates = data.deliveryDates?.length ? data.deliveryDates : [data.deliveryDate];
   const { label: dateFormatted, isMultiple, count } = formatCancelledDatesLabel(dates);
@@ -839,47 +854,44 @@ export async function sendOrderCancellationAlert(data: {
     ...statusLines,
   ].filter(Boolean);
 
-  const adminDelivered = await sendAdminAlert(lines.join("\n"));
+  const adminDelivered = await sendAdminAlert(lines.join("\n"), { tracker: data.tracker });
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (token && data.clientChatId && !data.skipClientNotification) {
-    try {
-      const clientStatusLines: string[] = [];
-      if (refundedCount > 0) {
-        clientStatusLines.push(formatRefundedDaysNotice(refundedCount, "client", cancelledByAdmin));
-      }
-      if (data.isRefundNeeded) {
-        clientStatusLines.push(
-          cancelledByAdmin
-            ? "Кошти буде компенсовано на баланс або повернено за вашими реквізитами. Наш менеджер незабаром зв'яжеться з вами."
-            : "Запит на повернення коштів або перенесення замовлення передано адміністратору.",
-        );
-      }
-
-      const clientTitle = cancelledByAdmin
-        ? isMultiple
-          ? `⚠️ <b>Замовлення (${count} дн.) скасовано адміністратором</b>`
-          : "⚠️ <b>Доставку скасовано адміністратором</b>"
-        : isMultiple
-          ? `ℹ️ <b>Ви скасували замовлення (${count} дн.)</b>`
-          : "ℹ️ <b>Ви скасували доставку</b>";
-
-      const clientText = [
-        clientTitle,
-        "",
-        `${isMultiple ? "📅 <b>Дати:</b>" : "📅 <b>Дата:</b>"} ${dateFormatted}`,
-        `📦 <b>Тариф:</b> ${escapeHtml(data.packageType)}`,
-        ...(clientStatusLines.length > 0 ? ["", ...clientStatusLines] : []),
-      ].join("\n");
-
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: data.clientChatId, text: clientText.trim(), parse_mode: "HTML" }),
-      });
-    } catch (err) {
-      console.error("Failed to notify client about cancellation:", err);
+    const clientStatusLines: string[] = [];
+    if (refundedCount > 0) {
+      clientStatusLines.push(formatRefundedDaysNotice(refundedCount, "client", cancelledByAdmin));
     }
+    if (data.isRefundNeeded) {
+      clientStatusLines.push(
+        cancelledByAdmin
+          ? "Кошти буде компенсовано на баланс або повернено за вашими реквізитами. Наш менеджер незабаром зв'яжеться з вами."
+          : "Запит на повернення коштів або перенесення замовлення передано адміністратору.",
+      );
+    }
+
+    const clientTitle = cancelledByAdmin
+      ? isMultiple
+        ? `⚠️ <b>Замовлення (${count} дн.) скасовано адміністратором</b>`
+        : "⚠️ <b>Доставку скасовано адміністратором</b>"
+      : isMultiple
+        ? `ℹ️ <b>Ви скасували замовлення (${count} дн.)</b>`
+        : "ℹ️ <b>Ви скасували доставку</b>";
+
+    const clientText = [
+      clientTitle,
+      "",
+      `${isMultiple ? "📅 <b>Дати:</b>" : "📅 <b>Дата:</b>"} ${dateFormatted}`,
+      `📦 <b>Тариф:</b> ${escapeHtml(data.packageType)}`,
+      ...(clientStatusLines.length > 0 ? ["", ...clientStatusLines] : []),
+    ].join("\n");
+
+    await sendTelegramJsonWithTracker(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      { chat_id: data.clientChatId, text: clientText.trim(), parse_mode: "HTML" },
+      `client:${data.clientChatId}`,
+      data.tracker,
+    );
   }
 
   return adminDelivered;
@@ -897,6 +909,7 @@ export async function sendSubscriptionCancellationAlert(data: {
   hasReceipt: boolean;
   cancelledBy: string;
   skipClientNotification?: boolean;
+  tracker?: TelegramDeliveryTracker;
 }) {
   const lines = [
     data.hasReceipt || data.paymentMethod === "bank_transfer"
@@ -912,31 +925,28 @@ export async function sendSubscriptionCancellationAlert(data: {
     "⚠️ <b>ПОТРІБНА ДІЯ АДМІНА:</b> Перевірте виписку розрахункового рахунку банку! Заявку додано для врегулювання в адмін-панель: <b>Оплати → До повернення</b>.",
   ].filter(Boolean);
 
-  const adminDelivered = await sendAdminAlert(lines.join("\n"));
+  const adminDelivered = await sendAdminAlert(lines.join("\n"), { tracker: data.tracker });
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (token && data.clientChatId && !data.skipClientNotification) {
-    try {
-      const clientText = `ℹ️ <b>Скасування заявки на абонемент</b>\n\n📦 <b>Тариф:</b> ${escapeHtml(
-        data.packageId
-      )} (${data.days} дн.)\n💵 <b>Сума:</b> ${data.price} ₴\n\n${
-        data.hasReceipt || data.paymentMethod === "bank_transfer"
-          ? "Якщо ви вже здійснили переказ коштів, адміністратор перевірить виписку та поверне кошти або зв'яжеться з вами."
-          : "Заявку на абонемент скасовано."
-      }`;
+    const clientText = `ℹ️ <b>Скасування заявки на абонемент</b>\n\n📦 <b>Тариф:</b> ${escapeHtml(
+      data.packageId
+    )} (${data.days} дн.)\n💵 <b>Сума:</b> ${data.price} ₴\n\n${
+      data.hasReceipt || data.paymentMethod === "bank_transfer"
+        ? "Якщо ви вже здійснили переказ коштів, адміністратор перевірить виписку та поверне кошти або зв'яжеться з вами."
+        : "Заявку на абонемент скасовано."
+    }`;
 
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: data.clientChatId,
-          text: clientText.trim(),
-          parse_mode: "HTML",
-        }),
-      });
-    } catch (err) {
-      console.error("Failed to notify client about subscription cancellation:", err);
-    }
+    await sendTelegramJsonWithTracker(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      {
+        chat_id: data.clientChatId,
+        text: clientText.trim(),
+        parse_mode: "HTML",
+      },
+      `client:${data.clientChatId}`,
+      data.tracker,
+    );
   }
 
   return adminDelivered;
