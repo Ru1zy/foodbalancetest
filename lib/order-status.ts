@@ -78,3 +78,90 @@ export function getOrderPaymentBadgeLabel(order: {
   return baseLabel;
 }
 
+export type OrderCancellationActor = "client" | "admin" | "admin_silent" | "unknown";
+
+export type OrderCancellationSummary = {
+  isCancelled: boolean;
+  isPartial: boolean;
+  actor: OrderCancellationActor;
+  label: string;
+};
+
+/**
+ * Resolves whether an order (or part of its delivery days) was cancelled and by whom,
+ * so the /admin/orders «Всі замовлення» tab shows a clear badge right next to the package.
+ */
+export function getOrderCancellationSummary(order: {
+  status: string;
+  days?: Array<{ status: string; cancelReason?: string | null }>;
+}): OrderCancellationSummary | null {
+  const days = order.days ?? [];
+  const cancelledDays = days.filter((d) => d.status === "cancelled");
+  const totalDays = days.length;
+  const cancelledCount = cancelledDays.length;
+
+  const isOrderCancelled =
+    order.status === "cancelled" ||
+    order.status === "Скасовано" ||
+    (totalDays > 0 && cancelledCount === totalDays);
+  const isPartial = !isOrderCancelled && cancelledCount > 0;
+
+  if (!isOrderCancelled && !isPartial) {
+    return null;
+  }
+
+  const reasons = cancelledDays
+    .map((d) => (d.cancelReason || "").trim())
+    .filter(Boolean);
+
+  let actor: OrderCancellationActor = "unknown";
+  if (reasons.some((r) => /(?:user|клієнт)/i.test(r) && !/admin|адмін/i.test(r))) {
+    actor = "client";
+  } else if (reasons.some((r) => /silent/i.test(r))) {
+    actor = "admin_silent";
+  } else if (reasons.some((r) => /(?:admin|адмін|rejected|відхил)/i.test(r))) {
+    actor = "admin";
+  }
+
+  let label: string;
+  if (isPartial) {
+    switch (actor) {
+      case "client":
+        label = `⚠️ Скасовано ${cancelledCount}/${totalDays} дн. (клієнтом)`;
+        break;
+      case "admin_silent":
+        label = `⚠️ Скасовано ${cancelledCount}/${totalDays} дн. (адміном тихо)`;
+        break;
+      case "admin":
+        label = `⚠️ Скасовано ${cancelledCount}/${totalDays} дн. (адміном)`;
+        break;
+      default:
+        label = `⚠️ Скасовано ${cancelledCount}/${totalDays} дн.`;
+        break;
+    }
+  } else {
+    switch (actor) {
+      case "client":
+        label = "👤 Скасовано клієнтом";
+        break;
+      case "admin_silent":
+        label = "🔕 Скасовано адміном (тихо)";
+        break;
+      case "admin":
+        label = "🛡️ Скасовано адміном";
+        break;
+      default:
+        label = "🛑 Скасовано";
+        break;
+    }
+  }
+
+  return {
+    isCancelled: isOrderCancelled,
+    isPartial,
+    actor,
+    label,
+  };
+}
+
+

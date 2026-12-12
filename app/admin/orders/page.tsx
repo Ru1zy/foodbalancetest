@@ -12,10 +12,18 @@ import type { Prisma } from "@prisma/client";
 import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
 
 type AdminOrderWithUser = Prisma.OrderGetPayload<{
-  include: { user: { select: { address: true; chatId: true; name: true; phone: true } } };
+  include: {
+    user: { select: { address: true; chatId: true; name: true; phone: true } };
+    days: { select: { status: true; cancelReason: true } };
+  };
 }>;
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
-import { getOrderPaymentBadgeLabel, getOrderStatusClasses, getOrderStatusLabel } from "@/lib/order-status";
+import {
+  getOrderCancellationSummary,
+  getOrderPaymentBadgeLabel,
+  getOrderStatusClasses,
+  getOrderStatusLabel,
+} from "@/lib/order-status";
 import { isUnpaidPlataOrder, resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
 
 export const dynamic = "force-dynamic";
@@ -339,6 +347,12 @@ export default async function AdminOrdersPage(props: {
             phone: true,
           },
         },
+        days: {
+          select: {
+            status: true,
+            cancelReason: true,
+          },
+        },
       },
       orderBy: {
         createdAt: "desc",
@@ -633,9 +647,17 @@ export default async function AdminOrdersPage(props: {
               <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                 {ordersWithMenuDetails.map((order) => {
                   const daysCount = getOrderDaysCount(order.items);
+                  const cancelSummary = getOrderCancellationSummary(order);
 
                   return (
-                    <div key={order.id} className="p-4 space-y-3.5 bg-white dark:bg-slate-900 transition-colors">
+                    <div
+                      key={order.id}
+                      className={`p-4 space-y-3.5 transition-colors ${
+                        cancelSummary?.isCancelled
+                          ? "bg-rose-50/45 dark:bg-rose-950/15"
+                          : "bg-white dark:bg-slate-900"
+                      }`}
+                    >
                       {/* Top Header: ID, Date, Paid Badge */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -709,6 +731,17 @@ export default async function AdminOrdersPage(props: {
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold border border-indigo-100 dark:border-indigo-900/40">
                             📦 {order.packageType}
                           </span>
+                          {cancelSummary && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                                cancelSummary.isCancelled
+                                  ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
+                                  : "bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
+                              }`}
+                            >
+                              {cancelSummary.label}
+                            </span>
+                          )}
                           <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">
                             📅 {formatDaysLabel(daysCount, order.deliveryDate)}
                           </span>
@@ -815,9 +848,17 @@ export default async function AdminOrdersPage(props: {
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {ordersWithMenuDetails.map((order) => {
                         const daysCount = getOrderDaysCount(order.items);
+                        const cancelSummary = getOrderCancellationSummary(order);
 
                         return (
-                          <tr key={order.id} className="hover:bg-blue-50/50 dark:hover:bg-blue-900/20 transition-colors duration-150 align-top">
+                          <tr
+                            key={order.id}
+                            className={`transition-colors duration-150 align-top ${
+                              cancelSummary?.isCancelled
+                                ? "bg-rose-50/40 dark:bg-rose-950/15 hover:bg-rose-50/70 dark:hover:bg-rose-950/25"
+                                : "hover:bg-blue-50/50 dark:hover:bg-blue-900/20"
+                            }`}
+                          >
                             <td className="px-4 py-5 sm:px-6 align-top">
                               <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5">
                                 <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">{order.id.slice(0, 8)}</span>
@@ -850,8 +891,21 @@ export default async function AdminOrdersPage(props: {
                             </td>
                             <td className="px-4 py-5 sm:px-6 align-top min-w-[300px]">
                               <div className="space-y-2">
-                                <div className="inline-flex items-center gap-2 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 px-3 py-1.5">
-                                  <span className="text-sm font-bold text-indigo-700 dark:text-indigo-300">{order.packageType}</span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <div className="inline-flex items-center gap-2 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 px-3 py-1.5">
+                                    <span className="text-sm font-bold text-indigo-700 dark:text-indigo-300">{order.packageType}</span>
+                                  </div>
+                                  {cancelSummary && (
+                                    <span
+                                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold ${
+                                        cancelSummary.isCancelled
+                                          ? "border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300"
+                                          : "border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300"
+                                      }`}
+                                    >
+                                      {cancelSummary.label}
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-xs text-slate-600 dark:text-slate-400">📅 {formatDaysLabel(daysCount, order.deliveryDate)}</div>
                                 <div className="text-xs text-slate-600 dark:text-slate-400">🍴 Прибори: {order.cutlery}</div>
@@ -931,6 +985,11 @@ export default async function AdminOrdersPage(props: {
                                 >
                                   {getOrderStatusLabel(order.status)}
                                 </div>
+                                {cancelSummary && (
+                                  <div className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                                    {cancelSummary.label}
+                                  </div>
+                                )}
                                 <OrderStatusSelect orderId={order.id} currentStatus={order.status} />
                               </div>
                             </td>
