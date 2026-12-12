@@ -950,8 +950,8 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
             onClick={() => openLightbox(overviewFlyer, "Огляд програм Balance Food та розрахунок калоражу")}
             className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-300 shadow-sm hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition active:scale-95 max-w-full"
           >
-            <span>📋</span>
-            <span className="sm:hidden">Огляд програм</span>
+            <span aria-hidden="true">📋</span>
+            <span aria-hidden="true" className="sm:hidden">Огляд програм</span>
             <span className="hidden sm:inline">Огляд програм та калоражу</span>
           </button>
           <button
@@ -959,8 +959,8 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
             onClick={() => openLightbox(extraCaloriesFlyer, "Раціони понад 2500 ккал (+35 грн/100 ккал)")}
             className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-300 shadow-sm hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition active:scale-95 max-w-full"
           >
-            <span>⚡</span>
-            <span className="sm:hidden">Понад 2500 ккал (+35 ₴)</span>
+            <span aria-hidden="true">⚡</span>
+            <span aria-hidden="true" className="sm:hidden">Понад 2500 ккал (+35 ₴)</span>
             <span className="hidden sm:inline">Раціони понад 2500 ккал (+35 ₴ / 100 ккал)</span>
           </button>
         </div>
@@ -1049,7 +1049,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                   </div>
                   <div className="absolute top-3 right-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-right shadow-sm shrink-0 whitespace-nowrap">
                     <span className="text-xs font-black text-white">
-                      {sushkaPriceRange ? `від ${sushkaPriceRange.split("–")[0]}` : "від 710 ₴"}
+                      {sushkaPriceRange ? `від ${sushkaPriceRange.replace(/\s*₴$/, "").split("–")[0]} ₴` : "від 710 ₴"}
                     </span>{" "}
                     <span className="text-[10px] text-gray-400 font-medium">/ день</span>
                   </div>
@@ -1281,12 +1281,6 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                   <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
                     {pkg.kcal} {rationMeta?.details ? `• ${rationMeta.details}` : ""}
                   </p>
-                  {pkg.name.toLowerCase().includes("sport") && (
-                    <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-100/90 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-800/60 text-[11px] font-bold text-orange-800 dark:text-orange-300">
-                      <span>⚡</span>
-                      <span>До 3400 ккал (+35 ₴/100 ккал) у кошику</span>
-                    </div>
-                  )}
                 </div>
 
                 <div className="flex flex-col gap-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 
 import type { MenuItem } from "@/lib/menu-types";
@@ -38,6 +38,18 @@ type Props = {
   orderingCustomMessage?: string;
 };
 
+const subscribeHydration = (onStoreChange: () => void) => {
+  const unsubHydrate = useOrderStore.persist.onHydrate(onStoreChange);
+  const unsubFinish = useOrderStore.persist.onFinishHydration(onStoreChange);
+  return () => {
+    unsubHydrate();
+    unsubFinish();
+  };
+};
+
+const getHydrationSnapshot = () => useOrderStore.persist.hasHydrated();
+const getServerHydrationSnapshot = () => false;
+
 export default function OrderWizard({
   menuItems,
   tariffs,
@@ -55,18 +67,12 @@ export default function OrderWizard({
   const clearSelections = useOrderStore((s) => s.clearSelections);
   const setStep = useOrderStore((s) => s.setStep);
   const [isSushkaView, setIsSushkaView] = useState(false);
-  const [hasHydrated, setHasHydrated] = useState(false);
+  const hasHydrated = useSyncExternalStore(
+    subscribeHydration,
+    getHydrationSnapshot,
+    getServerHydrationSnapshot,
+  );
   const appliedQueryRef = useRef(false);
-
-  useEffect(() => {
-    const unsubHydrate = useOrderStore.persist.onHydrate(() => setHasHydrated(false));
-    const unsubFinish = useOrderStore.persist.onFinishHydration(() => setHasHydrated(true));
-    setHasHydrated(useOrderStore.persist.hasHydrated());
-    return () => {
-      unsubHydrate();
-      unsubFinish();
-    };
-  }, []);
 
   useEffect(() => {
     if (!hasHydrated || appliedQueryRef.current || typeof window === "undefined") {
@@ -251,8 +257,14 @@ export default function OrderWizard({
                 <span className="text-xs sm:text-base flex-shrink-0">
                   {isConfigured && !isActive ? "✓" : s.icon}
                 </span>
-                <span className="sm:hidden text-xs font-bold truncate">{s.shortLabel}</span>
-                <span className="hidden sm:inline truncate">{s.label}</span>
+                {s.shortLabel === s.label ? (
+                  <span className="truncate">{s.label}</span>
+                ) : (
+                  <>
+                    <span aria-hidden="true" className="sm:hidden text-xs font-bold truncate">{s.shortLabel}</span>
+                    <span className="hidden sm:inline truncate">{s.label}</span>
+                  </>
+                )}
               </button>
             );
           })}
@@ -325,7 +337,7 @@ export default function OrderWizard({
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                     </span>
-                    <span>Свіже харчування щоранку</span>
+                    <span>Свіже харчування щодня • доставка ввечері</span>
                   </span>
                   <span aria-hidden="true" className="hidden sm:inline opacity-60">•</span>
                   <span className="inline-flex items-center gap-1 whitespace-nowrap leading-snug">
