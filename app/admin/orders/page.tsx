@@ -25,6 +25,7 @@ import {
   getOrderStatusLabel,
 } from "@/lib/order-status";
 import { isUnpaidPlataOrder, resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
+import { parseIndivDishId } from "@/lib/order-selection";
 
 export const dynamic = "force-dynamic";
 
@@ -156,6 +157,14 @@ async function parseOrderMenuDetails(
     .filter((n: unknown): n is number => typeof n === "number");
   const minDayOfWeek = selectedDaysOfWeek.length > 0 ? Math.min(...selectedDaysOfWeek) : 1;
 
+  const CATEGORY_ORDER: Record<string, number> = {
+    breakfast: 0,
+    lunch: 1,
+    dinner: 2,
+    snack: 3,
+    extra: 4,
+  };
+
   const details = days.map((day: unknown, index: number) => {
     if (!day || typeof day !== "object") return "";
 
@@ -164,6 +173,9 @@ async function parseOrderMenuDetails(
     const selections = dayObj.selections || {};
     const items = dayObj.items || [];
     const menu = menuById.get(dayObj.dayId || "");
+    const parsedDishes = menu
+      ? (typeof menu.dishes === "string" ? JSON.parse(menu.dishes) : menu.dishes)
+      : null;
 
     // Calculate actual date for this day from its weekday (fallback to the
     // sequential index only when the menu row / dayOfWeek is unavailable).
@@ -176,14 +188,12 @@ async function parseOrderMenuDetails(
     let dayDetails = `День ${dayNum} (${dateStr}):\n`;
 
     // Handle regular package selections
-    if (Object.keys(selections).length > 0 && menu) {
-      const dishes = typeof menu.dishes === 'string' ? JSON.parse(menu.dishes) : menu.dishes;
-
+    if (Object.keys(selections).length > 0 && parsedDishes) {
       Object.entries(selections).forEach(([category, selectionIndex]) => {
         const label = CATEGORY_LABELS[category] || category;
         const resolved =
           typeof selectionIndex === "number"
-            ? resolveMenuDishEntry(dishes, packageType, category, selectionIndex, { preferFull: true })
+            ? resolveMenuDishEntry(parsedDishes, packageType, category, selectionIndex, { preferFull: true })
             : null;
 
         if (resolved) {
@@ -194,10 +204,36 @@ async function parseOrderMenuDetails(
       });
     }
 
-    // Handle individual package items
+    // Handle individual / custom-mode package items ("Свій вибір", "2 страви", "Indiv")
     if (items.length > 0) {
-      items.forEach((item) => {
-        dayDetails += `  • ${item.dishId}: x${item.quantity}\n`;
+      const sortedItems = [...items].sort((a, b) => {
+        const pa = parseIndivDishId(a.dishId || "");
+        const pb = parseIndivDishId(b.dishId || "");
+        const oa = pa ? (CATEGORY_ORDER[pa.category] ?? 99) : 99;
+        const ob = pb ? (CATEGORY_ORDER[pb.category] ?? 99) : 99;
+        if (oa !== ob) return oa - ob;
+        return (pa?.index ?? 99) - (pb?.index ?? 99);
+      });
+
+      sortedItems.forEach((item) => {
+        const dishId = item.dishId || "";
+        const quantity = typeof item.quantity === "number" ? item.quantity : 1;
+        const parsed = parseIndivDishId(dishId);
+
+        if (parsed) {
+          const label = CATEGORY_LABELS[parsed.category] || parsed.category;
+          const resolved = parsedDishes
+            ? resolveMenuDishEntry(parsedDishes, packageType, parsed.category, parsed.index, { preferFull: true })
+            : null;
+
+          if (resolved) {
+            dayDetails += `  • ${label}: ${resolved.name} (x${quantity})\n`;
+          } else {
+            dayDetails += `  • ${label}: вибір #${parsed.index + 1} (x${quantity})\n`;
+          }
+        } else {
+          dayDetails += `  • ${dishId}: x${quantity}\n`;
+        }
       });
     }
 
