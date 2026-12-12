@@ -7,7 +7,7 @@
   <style>
     @page {
       size: A4 portrait;
-      margin: 12mm 13mm 14mm 13mm;
+      margin: 10mm 11mm 12mm 11mm;
     }
 
     * {
@@ -19,20 +19,20 @@
     body {
       font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
       color: #0f172a;
-      background: #f1f5f9;
-      line-height: 1.5;
-      font-size: 9.8pt;
+      background: #e2e8f0;
+      line-height: 1.38;
+      font-size: 8.8pt;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
 
     .page {
-      max-width: 900px;
-      margin: 20px auto;
+      max-width: 920px;
+      margin: 22px auto;
       background: #ffffff;
-      padding: 36px 42px;
+      padding: 32px 38px;
       border-radius: 16px;
-      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
     }
 
     @media print {
@@ -53,14 +53,26 @@
       .page-break {
         page-break-before: always;
         break-before: page;
+        height: 0;
+        margin: 0;
+        border: none;
       }
-      .avoid-break, .callout, .step-card, tr {
+      .avoid-break, .callout, .step-card, .section-card, tr {
         page-break-inside: avoid;
         break-inside: avoid;
       }
-      h2 {
+      h2, h3 {
         page-break-after: avoid;
         break-after: avoid;
+      }
+    }
+
+    @media screen {
+      .page-break {
+        height: 1px;
+        border-top: 2px dashed #cbd5e1;
+        margin: 26px 0;
+        position: relative;
       }
     }
 
@@ -81,77 +93,162 @@
     }
 
     .hero {
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 58%, #065f46 100%);
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #065f46 100%);
       color: #ffffff;
-      border-radius: 14px;
-      padding: 20px 24px;
-      margin-bottom: 16px;
+      border-radius: 12px;
+      padding: 13px 18px;
+      margin-bottom: 9px;
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
     }
     .hero-badge {
       display: inline-block;
       background: rgba(16, 185, 129, 0.24);
       border: 1px solid rgba(52, 211, 153, 0.5);
       color: #a7f3d0;
-      font-size: 8.5pt;
+      font-size: 7.8pt;
       font-weight: 800;
-      padding: 3px 10px;
+      padding: 2px 9px;
       border-radius: 999px;
       text-transform: uppercase;
       letter-spacing: 0.4px;
-      margin-bottom: 8px;
+    }
+    .hero-ver {
+      font-size: 7.8pt;
+      color: #94a3b8;
+      font-weight: 700;
     }
     .hero h1 {
-      font-size: 20pt;
+      font-size: 18.5pt;
       font-weight: 900;
       line-height: 1.15;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
     .hero p {
-      font-size: 9.8pt;
+      font-size: 9pt;
       color: #cbd5e1;
       margin: 0;
     }
 
-    h2 {
-      font-size: 13.5pt;
+    .chapter-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid #059669;
+      padding-bottom: 3px;
+      margin-top: 9px;
+      margin-bottom: 6px;
+    }
+    .chapter-header.first {
+      margin-top: 2px;
+    }
+    .chapter-title {
+      font-size: 12.2pt;
       font-weight: 900;
       color: #0f172a;
-      margin-top: 22px;
-      margin-bottom: 10px;
-      padding-bottom: 5px;
-      border-bottom: 2px solid #cbd5e1;
       display: flex;
       align-items: center;
       gap: 6px;
     }
+    .section-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-top: 3px solid #0f172a;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+    }
+    .section-card.emerald { border-top-color: #059669; }
+    .section-card.blue { border-top-color: #2563eb; }
+    .section-card.amber { border-top-color: #d97706; }
+    .section-card.purple { border-top-color: #7c3aed; }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      margin-bottom: 7px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .section-head h2 {
+      font-size: 11.8pt;
+      font-weight: 900;
+      color: #0f172a;
+      margin: 0;
+      border: none;
+      padding: 0;
+    }
+
+    h2 {
+      font-size: 12pt;
+      font-weight: 900;
+      color: #0f172a;
+      margin-top: 14px;
+      margin-bottom: 7px;
+      padding-bottom: 4px;
+      border-bottom: 2px solid #cbd5e1;
+    }
     h3 {
-      font-size: 10.8pt;
+      font-size: 9.8pt;
       font-weight: 800;
       color: #1e293b;
-      margin-top: 12px;
-      margin-bottom: 6px;
+      margin-top: 6px;
+      margin-bottom: 4px;
     }
     p {
-      margin-bottom: 8px;
+      margin-bottom: 5px;
       color: #334155;
     }
     ul, ol {
-      padding-left: 18px;
-      margin-bottom: 10px;
+      padding-left: 16px;
+      margin-bottom: 6px;
+    }
+    ul:last-child, ol:last-child, p:last-child {
+      margin-bottom: 0;
     }
     li {
-      margin-bottom: 4px;
+      margin-bottom: 3.5px;
       color: #334155;
     }
+    li ul {
+      margin-top: 3px;
+      margin-bottom: 3px;
+    }
+
     code {
       background: #f1f5f9;
       border: 1px solid #e2e8f0;
       border-radius: 4px;
-      padding: 1px 5px;
-      font-size: 8.8pt;
+      padding: 0.5px 4px;
+      font-size: 8.2pt;
       font-family: Consolas, ui-monospace, monospace;
       color: #0f172a;
     }
+
+    /* Visual UI button pills */
+    .btn {
+      display: inline-block;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-size: 8pt;
+      font-weight: 700;
+      line-height: 1.3;
+      white-space: nowrap;
+      vertical-align: baseline;
+    }
+    .btn-green  { background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; }
+    .btn-red    { background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .btn-amber  { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
+    .btn-blue   { background: #eff6ff; color: #1d4ed8; border: 1px solid #93c5fd; }
+    .btn-purple { background: #f5f3ff; color: #6d28d9; border: 1px solid #c4b5fd; }
+    .btn-slate  { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .btn-dark   { background: #0f172a; color: #ffffff; border: 1px solid #0f172a; }
 
     .path {
       display: inline-block;
@@ -159,55 +256,55 @@
       color: #1d4ed8;
       border: 1px solid #bfdbfe;
       border-radius: 6px;
-      padding: 1px 8px;
-      font-size: 8.5pt;
+      padding: 1px 7px;
+      font-size: 8pt;
       font-weight: 700;
       font-family: Consolas, ui-monospace, monospace;
-      margin-left: 6px;
+      flex-shrink: 0;
     }
 
     .callout {
-      border-radius: 10px;
-      padding: 11px 14px;
-      margin: 10px 0 12px 0;
-      font-size: 9.2pt;
+      border-radius: 9px;
+      padding: 7px 11px;
+      margin: 5px 0 7px 0;
+      font-size: 8.4pt;
     }
     .callout-title {
       font-weight: 800;
-      margin-bottom: 4px;
-      font-size: 9.8pt;
+      margin-bottom: 3px;
+      font-size: 9.2pt;
     }
     .callout.gold {
       background: #fffbeb;
       border: 1.5px solid #fcd34d;
-      border-left: 6px solid #d97706;
+      border-left: 5px solid #d97706;
       color: #78350f;
     }
     .callout.gold .callout-title { color: #92400e; }
     .callout.tip {
       background: #ecfdf5;
       border: 1.5px solid #6ee7b7;
-      border-left: 6px solid #059669;
+      border-left: 5px solid #059669;
       color: #064e3b;
     }
     .callout.info {
       background: #eff6ff;
       border: 1.5px solid #93c5fd;
-      border-left: 6px solid #2563eb;
+      border-left: 5px solid #2563eb;
       color: #1e3a8a;
     }
     .callout.danger {
       background: #fef2f2;
       border: 1.5px solid #fca5a5;
-      border-left: 6px solid #dc2626;
+      border-left: 5px solid #dc2626;
       color: #7f1d1d;
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 10px 0 14px 0;
-      font-size: 8.8pt;
+      margin: 6px 0 10px 0;
+      font-size: 8.3pt;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       overflow: hidden;
@@ -216,14 +313,14 @@
       background: #0f172a;
       color: #ffffff;
       text-align: left;
-      padding: 7px 10px;
+      padding: 6px 8px;
       font-weight: 800;
-      font-size: 8.2pt;
+      font-size: 7.8pt;
       text-transform: uppercase;
       letter-spacing: 0.3px;
     }
     td {
-      padding: 7px 10px;
+      padding: 5.5px 8px;
       border-bottom: 1px solid #e2e8f0;
       vertical-align: top;
       background: #ffffff;
@@ -238,35 +335,50 @@
     .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin: 10px 0;
+      gap: 7px;
+      margin: 5px 0 7px 0;
     }
     .step-card {
       background: #f8fafc;
       border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      padding: 10px 12px;
+      border-radius: 8px;
+      padding: 6.5px 9px;
+      font-size: 8.3pt;
+    }
+    .map-table th {
+      padding: 4.5px 7px;
+      font-size: 7.5pt;
+    }
+    .map-table td {
+      padding: 3.8px 7px;
+      font-size: 8pt;
+      line-height: 1.3;
+    }
+    .step-card h3 {
+      margin-top: 0;
+      margin-bottom: 3px;
+      font-size: 9.2pt;
     }
     .step-num {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 20px;
-      height: 20px;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
       background: #059669;
       color: #ffffff;
       font-weight: 900;
-      font-size: 8.5pt;
+      font-size: 8pt;
       margin-right: 5px;
     }
 
     .footer {
-      margin-top: 24px;
-      padding-top: 10px;
-      border-top: 1px solid #e2e8f0;
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 1px solid #cbd5e1;
       text-align: center;
-      font-size: 8.3pt;
+      font-size: 8pt;
       color: #64748b;
     }
   </style>
@@ -275,226 +387,379 @@
   <button class="print-btn no-print" onclick="window.print()">🖨️ Роздрукувати / PDF</button>
 
   <div class="page">
+
+    <!-- ==================== PAGE 1 ==================== -->
     <div class="hero avoid-break">
-      <div class="hero-badge">FoodBalance • Інструкція для адміністратора</div>
-      <h1>Азбука адміністратора FoodBalance</h1>
-      <p>Простий та зрозумілий гід по кожній кнопці адмінки: від щоденної розсилки часу доставки до роботи з новими тарифами, Google Таблицями та перевіркою оплат.</p>
+      <div class="hero-top">
+        <span class="hero-badge">FoodBalance • Азбука адміністратора</span>
+        <span class="hero-ver">Актуальна версія • 10 розділів</span>
+      </div>
+      <h1>Повний гід по адмін-панелі FoodBalance</h1>
+      <p>Проста та зрозуміла інструкція по кожній кнопці: щоденна розсилка часу доставки, робота з тарифами (включно з «2 страви» і «Сушка M»), перевірка оплат, тихе скасування та Google Таблиці.</p>
     </div>
 
     <div class="callout gold avoid-break">
       <div class="callout-title">⚠️ ГОЛОВНЕ ПРАВИЛО №1 - ОБОВ’ЯЗКОВО ПРОЧИТАТИ!</div>
       <p><strong>Головний мозок системи - це САЙТ (адмін-панель). Google Таблиця - лише папірець для кухні та кур’єра.</strong></p>
       <ul>
-        <li>Усі замовлення, гроші, оплати, баланси абонементів і контакти живуть <strong>на сайті</strong>.</li>
-        <li>Коли клієнт замовляє на сайті або платить - сайт <strong>сам дописує рядок у Google Таблицю</strong>.</li>
-        <li><strong>Авто-синхронізація кожні 30 хв:</strong> робот раз на пів години сам дописує пропущені замовлення на сьогодні й завтра, але <strong>ніколи не чіпає</strong> ваші ручні рядки (з Instagram) і правий блок кур’єра <code>S:W</code>.</li>
+        <li>Усі замовлення, гроші, оплати, баланси абонементів і контакти живуть <strong>на сайті</strong>. Коли клієнт замовляє чи платить - сайт <strong>сам дописує рядок у Google Таблицю</strong>.</li>
+        <li><strong>⏱️ Робот-синхронізатор (кожні 30 хв):</strong> раз на пів години сайт сам дописує пропущені замовлення на сьогодні й завтра, але <strong>ніколи не чіпає</strong> ваші ручні рядки з Instagram і правий блок кур’єра <code>S:W</code>.</li>
         <li>Якщо стерти рядок у Google Таблиці <strong>руками</strong> - замовлення на сайті <strong>НЕ зникне</strong>, гроші не повернуться, а абонемент не перерахується.</li>
-        <li><strong>Правильний спосіб:</strong> усі скасування, підтвердження оплат і видалення робіть <strong>ТІЛЬКИ кнопками в адмінці</strong> (<code>❌ Скасувати</code>, <code>✓ Підтвердити</code>, <code>🗑️ Видалити з БД</code>).</li>
-        <li>Вільно працювати руками в Google Таблиці можна в <strong>правому блоці <code>🚚 ДОСТАВКА (S–W)</code></strong>.</li>
+        <li><strong>Правильний спосіб:</strong> усі скасування, підтвердження й видалення робіть <strong>ТІЛЬКИ кнопками на сайті</strong> (<span class="btn btn-red">❌ Скасувати</span>, <span class="btn btn-slate">🔕 Тихо</span>, <span class="btn btn-green">✓ Підтвердити</span>, <span class="btn btn-red">🗑️ Видалити з БД</span>).</li>
+        <li>Вільно працювати руками в таблиці можна у <strong>правому блоці <code>🚚 ДОСТАВКА (S–W)</code></strong>.</li>
       </ul>
     </div>
 
-    <h2 class="avoid-break">🍱 Короткий довідник: усі тарифи та як вони працюють</h2>
+    <div class="chapter-header">
+      <div class="chapter-title">🕒 Типовий робочий день адміністратора: 4 кроки</div>
+    </div>
+    <div class="grid-2 avoid-break">
+      <div class="step-card">
+        <h3><span class="step-num">1</span>Перевірити оплати та звернення</h3>
+        <p>У <strong>💳 Оплати</strong> по кожному чеку IBAN: <strong>1)</strong> клікніть по прев’ю/PDF чека → <strong>2)</strong> звірте у банку (Моно/Приват), чи реально зайшли гроші → <strong>3)</strong> тисніть <span class="btn btn-green">Підтвердити</span>. У <strong>⭐ Відгуки та підтримка</strong> відповідайте на звернення та публікуйте хороші відгуки.</p>
+      </div>
+      <div class="step-card">
+        <h3><span class="step-num">2</span>Маршрут і час у 📅 Сьогодні</h3>
+        <p>У Google Таблиці у блоці <code>S–W</code> складіть маршрут і впишіть кожному час доставки. Поверніться в <strong>📅 Сьогодні</strong> і тисніть <span class="btn btn-green">🚀 З таблиці → в Telegram</span> (або спершу <span class="btn btn-amber">📥 Підтягнути час (S:W)</span>, а потім <span class="btn btn-green">📢 Відправити сповіщення</span>).</p>
+      </div>
+      <div class="step-card">
+        <h3><span class="step-num">3</span>Скасування (1 день vs усе замовлення)</h3>
+        <p>Скасувати <strong>тільки 1 день</strong> - у <strong>📅 Сьогодні</strong> тисніть <span class="btn btn-red">❌ Скасувати</span> (або <span class="btn btn-slate">🔕 Тихо</span> без Telegram клієнту). Скасувати <strong>усе замовлення</strong> - у <strong>📦 Замовлення</strong> тисніть жовту <span class="btn btn-amber">❌ Скасувати</span> (<span class="btn btn-red">🗑️ Видалити з БД</span> тільки для тестів!).</p>
+      </div>
+      <div class="step-card">
+        <h3><span class="step-num">4</span>Меню вихідних і новий місяць</h3>
+        <p>У <strong>🍽️ Меню</strong> заповніть Суботу й натисніть <span class="btn btn-green">📅 Зберегти і дублювати в Неділю</span> - вихідні заповняться разом. На початку нового місяця перевірте у <strong>📊 Таблиці</strong>, чи створена книга <code>MM.YYYY</code>.</p>
+      </div>
+    </div>
+
+    <div class="chapter-header">
+      <div class="chapter-title">🧭 Карта всіх 10 розділів бокового меню</div>
+    </div>
+    <table class="map-table">
+      <thead>
+        <tr>
+          <th style="width: 24%">Розділ</th>
+          <th style="width: 76%">Навіщо туди заходити</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>📦 Замовлення</strong></td><td>Архів і керування замовленнями з сайту (підтвердити оплату, посилання Monobank, скасування всього замовлення, експорт).</td></tr>
+        <tr><td><strong>📅 Сьогодні</strong></td><td>Щоденний пульт: хто, куди і о котрій годині отримує їжу; підтягування часу з <code>S:W</code> і масова розсилка в Telegram.</td></tr>
+        <tr><td><strong>👥 Клієнти (CRM)</strong></td><td>База клієнтів: телефони, 2 адреси через <code>/</code>, залишок днів абонемента, ручне нарахування/списання днів, відв’язка Telegram.</td></tr>
+        <tr><td><strong>📢 Сповіщення</strong></td><td>Новини, акції або особисте повідомлення в Telegram одному клієнту чи всім підписникам бота (з редагуванням/відкликанням 48 год).</td></tr>
+        <tr><td><strong>🍽️ Меню</strong></td><td>Страви на 7 днів (<code>Template</code> і <code>Sushka</code>), короткі назви для кухні й фотографії днів тижня.</td></tr>
+        <tr><td><strong>💰 Тарифи</strong></td><td>Ціни й назви програм, додаткові платні опції (допи), промо-слайди та 4 картки доставки на головній сторінці.</td></tr>
+        <tr><td><strong>💳 Оплати</strong></td><td>Перевірка квитанцій IBAN, готівка, незавершені спроби Monobank та вкладка повернення грошей (<code>Refunds</code>).</td></tr>
+        <tr><td><strong>⭐ Відгуки та підтримка</strong></td><td>Тікети клієнтів із сайту та модерація відгуків (публікація, редагування імені, відповідь закладу).</td></tr>
+        <tr><td><strong>📊 Таблиці</strong></td><td>Прив’язка щомісячних Google Таблиць, автостворення через Google Drive (20-го числа), сортування вкладок за датою.</td></tr>
+        <tr><td><strong>⚙️ Налаштування</strong></td><td>Режим прийому замовлень (вкл. авто-повернення в суботу 23:59), IBAN, телефон, соцмережі, шаблон доставки <code>{orders}</code>.</td></tr>
+      </tbody>
+    </table>
+
+    <!-- ==================== PAGE 2 ==================== -->
+    <div class="page-break"></div>
+
+    <div class="chapter-header first">
+      <div class="chapter-title">🍱 Короткий довідник: усі тарифи, знижки та правила</div>
+    </div>
     <table>
       <thead>
         <tr>
-          <th style="width: 17%">Тариф</th>
-          <th style="width: 13%">Ціна / день</th>
-          <th style="width: 30%">Склад та правила</th>
-          <th style="width: 40%">Що бачить клієнт, кухня та кур’єр</th>
+          <th style="width: 18%">Програма</th>
+          <th style="width: 14%">Ціна / день</th>
+          <th style="width: 28%">Склад та калорійність</th>
+          <th style="width: 40%">Особливості конструктора, знижок та кухні</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td><strong>2 страви</strong></td>
           <td><code>440 ₴</code></td>
-          <td>Рівно <strong>2 будь-які страви</strong> (перше замовлення <code>2 дн.</code> <code>-15%</code>, тиждень <code>7+</code> дн. <code>-5%</code>, 2 тижні <code>14+</code> дн. <code>-7%</code>, місяць <code>30</code> дн. <code>-10%</code>; без знижки на 5-6 дн.)</td>
-          <td>Відкривається <strong>одразу у вільному виборі <code>+ / -</code></strong> (без кнопки стандарту). Можна брати 2 однакові страви або з перекусами.</td>
+          <td><strong>Рівно 2 будь-які страви</strong> (можна 2 однакові або з перекусами)</td>
+          <td>Відкривається <strong>одразу у вільному виборі <code>+ / -</code></strong>. Перше замовлення <code>2 дн.</code> = <code>-15%</code>; тиждень <code>7+</code> дн. = <code>-5%</code>; 2 тижні <code>14+</code> = <code>-7%</code>; місяць <code>30</code> дн. = <code>-10%</code> (без знижки на 5-6 дн.).</td>
         </tr>
         <tr>
           <td><strong>Slim</strong></td>
           <td><code>610 ₴</code></td>
-          <td><strong>3 страви</strong> (Сніданок + Обід + Вечеря)</td>
-          <td>У стандарті без перекусів. На вкладці <strong>«✨ Свій вибір (Можна повтори!)»</strong> відкриваються <strong>Перекуси</strong> (можна взяти хоч 3 перекуси!).</td>
+          <td><strong>3 страви</strong> (Сніданок + Обід + Вечеря)<br><code>1200–1300 ккал</code></td>
+          <td>У «Стандартному раціоні» перекусів немає. На вкладці <strong>«✨ Свій вибір (Можна повтори!)»</strong> відкриваються і <strong>Перекуси</strong> (можна взяти хоч 3 перекуси!).</td>
         </tr>
         <tr>
           <td><strong>Balance</strong></td>
           <td><code>670 ₴</code></td>
-          <td><strong>4 страви</strong> (Сніданок, Обід, Вечеря, Перекус)</td>
-          <td>Звичайні порції (<code>1.0</code>), доступні стандарт та «Свій вибір».</td>
+          <td><strong>4 страви</strong> (Сніданок + Обід + Вечеря + Перекус)<br><code>1500–1600 ккал</code></td>
+          <td>Звичайні порції (<code>1.0</code>), доступні стандарт та «Свій вибір» з повторами страв.</td>
         </tr>
         <tr>
           <td><strong>Active</strong></td>
           <td><code>750 ₴</code></td>
-          <td><strong>4 страви</strong> (Сніданок, Обід, Вечеря, Перекус)</td>
-          <td>Обід і вечеря - <strong>збільшені порції <code>(1.5)</code></strong>! Сайт сам дописує <code>(1.5)</code> в таблицю й Telegram (в меню руками писати не треба).</td>
+          <td><strong>4 страви</strong> (Сніданок + Обід + Вечеря + Перекус)<br><code>1800–2000 ккал</code></td>
+          <td>Обід і вечеря - <strong>збільшені порції <code>(1.5)</code></strong>! Сайт сам дописує <code>(1.5)</code> у таблицю, кошик та Telegram (в меню руками писати не треба).</td>
         </tr>
         <tr>
           <td><strong>Sport Active+</strong></td>
-          <td><code>850 ₴</code>+</td>
-          <td><strong>5 страв</strong> (+ доп калораж <code>+35 ₴ / 100 ккал</code>)</td>
-          <td>Обід і вечеря <code>(1.5)</code>. У стандарті є окрема секція <strong>«5-та страва на вибір»</strong>; у «Свій вибір» вона ховається (бо всюди є <code>+ / -</code>).</td>
+          <td><code>850 ₴</code><br><small>(+35 ₴ / 100 ккал)</small></td>
+          <td><strong>5 страв</strong> (+ доп калораж до +1000 ккал)<br><code>2200–3400 ккал</code></td>
+          <td>Обід і вечеря <code>(1.5)</code>. У стандарті є окрема секція <strong>«5-та страва на вибір»</strong>; у «Свій вибір» вона ховається (бо всюди є кнопки <code>+ / -</code>).</td>
         </tr>
         <tr>
-          <td><strong>Сушка «Light»</strong></td>
-          <td><code>710 / 770 / 850 ₴</code></td>
-          <td><strong>XS</strong> (3 прийоми), <strong>S</strong> (4 прийоми) або <strong>M</strong> (4 прийоми, <code>1.5x</code> обід/вечеря, <code>1800–2000 ккал</code>)</td>
-          <td>Фіксоване білкове меню від шефа. Для <strong>Сушка M</strong> сайт сам дописує <code>(1.5)</code> в таблицю й Telegram. Пробні 2 дні <code>-10%</code>, 5 дн. <code>-3%</code>, 7 дн. <code>-5%</code>, 14 дн. <code>-10%</code>.</td>
+          <td><strong>Сушка «Light»<br>XS / S / M</strong></td>
+          <td><code>710 ₴</code> (XS)<br><code>770 ₴</code> (S)<br><code>850 ₴</code> (M)</td>
+          <td><strong>XS:</strong> 3 прийоми (<code>1200–1300</code>)<br><strong>S:</strong> 4 прийоми (<code>1500–1600</code>)<br><strong>M:</strong> 4 прийоми, <code>1.5x</code> (<code>1800–2000</code>)</td>
+          <td>Фіксоване білкове меню від шефа (без ручного конструктора). Для <strong>Сушка M</strong> сайт сам дописує <code>(1.5)</code> на обід і вечерю. Знижки: пробні <code>2 дн.</code> = <code>-10%</code>, <code>5–6 дн.</code> = <code>-3%</code>, <code>7–13 дн.</code> = <code>-5%</code>, <code>14 дн.</code> = <code>-10%</code> (макс. абонемент 14 днів).</td>
         </tr>
         <tr>
-          <td><strong>⚖️ Калькулятор</strong></td>
-          <td><code>/calculator</code></td>
-          <td>Формула <strong>Міффліна-Сан Жеора</strong> + «Хочете посушитися?»</td>
-          <td>Рахує норму КБЖВ, малює діаграму і дає прямі кнопки переходу до потрібного раціону. Є в шапці сайту, банері та профілі.</td>
+          <td><strong>Індивідуальний</strong><br>(<code>Indiv</code>)</td>
+          <td>Індивід.</td>
+          <td>Довільний набір страв з усього меню</td>
+          <td>Сума узгоджується з менеджером за калоражем; після оформлення ви можете виставити клієнту рахунок через кнопку <span class="btn btn-dark">💳 Посилання Mono</span>.</td>
+        </tr>
+        <tr>
+          <td><strong>⚖️ Калькулятор</strong><br><code>/calculator</code></td>
+          <td>Безкоштовно</td>
+          <td>Формула <strong>Міффліна-Сан Жеора</strong> + тумблер <strong>«Хочете посушитися?»</strong></td>
+          <td>Рахує норму калорій і КБЖВ, малює діаграми й дає прямі кнопки замовлення потрібного раціону (<code>Slim</code> / <code>Balance</code> / <code>Active</code> / <code>Sport</code> / <code>Сушка XS/S/M</code>).</td>
         </tr>
         <tr>
           <td><strong>👥 Парне замовлення</strong></td>
           <td>Кошик</td>
-          <td>Кнопка «Додати ще один раціон (партнеру / родині)»</td>
-          <td>Клієнт додає 2+ різні раціони в один кошик і платить одним чеком. На кухню приходять окремі рядки, а в Telegram іде одне спільне повідомлення.</td>
+          <td>Кнопка <code>Додати ще один раціон (партнеру / родині)</code></td>
+          <td>Клієнт збирає 2+ різні раціони в одному кошику й оплачує одним чеком. На кухню приходять окремі рядки, а в Telegram - одне спільне повідомлення.</td>
         </tr>
       </tbody>
     </table>
 
-    <h2 class="avoid-break">🕒 Типовий робочий день: 4 прості кроки</h2>
-    <div class="grid-2 avoid-break">
-      <div class="step-card">
-        <h3><span class="step-num">1</span>Перевірити оплати та звернення</h3>
-        <p>У <strong><code>💳 Оплати</code></strong> для кожного IBAN-чека: 1) відкрийте чек → 2) перевірте у банку, чи реально зайшли гроші → 3) тисніть <code>Підтвердити</code>. У <strong><code>⭐ Відгуки та підтримка</code></strong> відповідайте на тікети та схвалюйте гарні відгуки.</p>
-      </div>
-      <div class="step-card">
-        <h3><span class="step-num">2</span>Маршрут і час у <code>📅 Сьогодні</code></h3>
-        <p>У Google Таблиці в правому блоці <code>S–W</code> складіть маршрут і впишіть час доставки. Поверніться на сайт у <strong><code>📅 Сьогодні</code></strong> і натисніть <code>🚀 З таблиці → в Telegram</code> (або спершу <code>📥 Підтягнути час (S:W)</code>).</p>
-      </div>
-      <div class="step-card">
-        <h3><span class="step-num">3</span>Скасування (1 день vs усе замовлення)</h3>
-        <p>Скасувати <strong>тільки 1 день</strong> - кнопка <code>❌ Скасувати</code> в <strong><code>📅 Сьогодні</code></strong>. Скасувати <strong>усе замовлення</strong> - жовта <code>❌ Скасувати</code> у <strong><code>📦 Замовлення</code></strong>. Червону <code>🗑️ Видалити з БД</code> - тільки для тестів!</p>
-      </div>
-      <div class="step-card">
-        <h3><span class="step-num">4</span>Меню вихідних і новий місяць</h3>
-        <p>У <strong><code>🍽️ Меню</code></strong> заповніть Суботу й тисніть <code>📅 Зберегти і дублювати в Неділю</code> - вихідні заповняться разом. На початку нового місяця гляньте у <strong><code>📊 Таблиці</code></strong>, чи є книга <code>MM.YYYY</code>.</p>
-      </div>
-    </div>
-
-    <div class="page-break"></div>
-
-    <h2>1. Розділ «📅 Сьогодні» <span class="path">/admin/today</span></h2>
-    <p>Головний щоденний пульт: хто, куди і о котрій годині отримує доставку на вибрану дату (формат <code>ДД.ММ</code>).</p>
-    <ul>
-      <li><strong><code>📥 Підтягнути час (S:W)</code></strong> - читає правий блок для кур’єра у Google Таблиці, знаходить кожного клієнта (навіть якщо рядки перемішані!) і підставляє час на сайт і в колонку <code>N</code>.</li>
-      <li><strong><code>🚀 З таблиці → в Telegram</code></strong> - підтягує час із <code>S:W</code> і після вашого підтвердження одразу розсилає клієнтам у Telegram.</li>
-      <li><strong><code>🔄 Звірити / перезібрати з БД</code></strong> - рятівна кнопка, якщо хтось випадково стер рядки в лівій частині <code>B:Q</code>. Перемальовує <code>B:Q</code>, не чіпаючи <code>S:W</code>. (Раз на 30 хв пропущені рядки дописуються й самі!)</li>
-      <li><strong><code>📢 Відправити сповіщення (Telegram)</code></strong> - розсилає час доставки (і вашу нотатку) усім із зеленою галочкою <code>✓ TELEGRAM</code> і вибраним часом. Червоний хрестик <code>✗</code> = бот не підключений (треба подзвонити).</li>
-      <li><strong>👨‍👩‍👧‍👦 Авто-об’єднання за <code>ChatID</code>:</strong> якщо на одного клієнта оформлено 2+ раціони на сьогодні (на всю сім’ю), бот об’єднає їх в <strong>одне повідомлення</strong> зі складом кожного раціону!</li>
-      <li><strong>Маленька <code>📢 Надіслати</code></strong> у рядку - надсилає час тільки цій одній людині. Синя кнопка <strong><code>ще</code></strong> розгортає довгий коментар клієнта.</li>
-      <li><strong>Червона <code>❌ Скасувати</code></strong> - скасовує тільки ЦЕЙ день, повертає 1 день на абонемент (або створює заявку на повернення грошей), закреслює рядок у таблиці червоним і повідомляє у Telegram. Поруч є <strong><code>🔕 Тихо</code></strong> - робить те саме, але <strong>без повідомлення клієнту в Telegram</strong>.</li>
-    </ul>
-
-    <h2>2. Розділ «📦 Замовлення» <span class="path">/admin/orders</span></h2>
-    <ul>
-      <li><strong>Вкладки вгорі:</strong> <code>⚡ Активні</code> (готові замовлення), <code>💳 Неоплачене Моно</code> (кинуті спроби оплати картою - вони <strong>не потрапляють</strong> у таблицю й «Сьогодні», поки не оплачені), <code>📅 Доставки сьогодні</code>, <code>📦 Архів</code>, <code>📋 Всі замовлення</code>.</li>
-      <li><strong><code>✓ Підтвердити</code></strong> - підтверджуєте оплату готівкою чи переказом; у таблиці оновлюється колонка <code>M</code>.</li>
-      <li><strong><code>💳 Посилання Mono</code></strong> - створює посилання на оплату картою Monobank (зручно для «Індивідуального» раціону).</li>
-      <li><strong><code>▶ Деталі раціону</code></strong> - розкриває перелік страв по днях (разом з <code>2 страви</code>, повторами <code>x2</code> і порціями <code>(1.5)</code>).</li>
-      <li><strong><code>📥 CSV</code> / <code>📊 Google Sheets</code></strong> - ручний експорт на обрану дату <code>ДД.ММ</code>; <strong><code>📦 Очистити стару базу</code></strong> - прибирає старі виконані замовлення в архів.</li>
-    </ul>
-    <div class="callout danger avoid-break">
-      <div class="callout-title">⚠️ Не плутайте дві кнопки скасування у «📦 Замовлення»!</div>
+    <div class="callout tip avoid-break">
+      <div class="callout-title">💡 Стандартна сітка знижок та пробних 2 днів</div>
       <ul>
-        <li><strong>Жовта <code>❌ Скасувати</code> (для РЕАЛЬНИХ клієнтів):</strong> зберігає історію, повертає дні абонемента, перекреслює червоним у Google Таблиці, і якщо було оплачено - додає заявку в <code>💳 Оплати → До повернення</code>.</li>
-        <li><strong>Червона <code>🗑️ Видалити з БД</code> (ТІЛЬКИ для тестів і дублів!):</strong> повністю стирає замовлення з бази та вирізає його з таблиці.</li>
+        <li><strong>Пробні 2 дні (тільки для нового клієнта 1 раз в історії акаунта/телефону):</strong> <code>-15%</code> на звичайні тарифи (включно з <code>2 страви</code>) і <code>-10%</code> на <code>Сушка XS / S / M</code>. Діє і в звичайному чекауті, і в абонементі.</li>
+        <li><strong>Знижки за кількість днів (<code>Slim</code>, <code>Balance</code>, <code>Active</code>, <code>Sport</code>):</strong> <code>5–6 дн.</code> = <code>-3%</code>, <code>7–13 дн.</code> = <code>-5%</code>, <code>14–29 дн.</code> = <code>-10%</code>, <code>30 дн.</code> = <code>-15%</code>.</li>
+        <li><strong>Оплата Monobank Plata:</strong> до суми для клієнта автоматично додається комісія еквайрингу <code>1.3%</code> (щоб ФОП отримував рівно суму замовлення). Якщо перша спроба оплати картою не пройшла, клієнт може повторити на тій же сторінці Моно - сайт коректно зарахує оплату після успішного повтору.</li>
       </ul>
     </div>
 
-    <h2>3. Розділ «💳 Оплати» <span class="path">/admin/pending-payments</span></h2>
-    <p>Три вкладки: <code>🎫 Абонементи (баланс)</code>, <code>🍱 Окремі раціони (чекаут)</code> і <code>💸 До повернення (Refunds)</code>, плюс фільтри <code>IBAN</code> / <code>Готівка</code> / <code>Monobank</code> і перемикач <code>Очікують</code> / <code>Історія</code>. Для скасування без повідомлень клієнту поруч із заявками Monobank і в вікні відхилення є кнопка <code>🔕 Тихо</code>.</p>
-    <div class="callout tip avoid-break">
-      <div class="callout-title">✅ Проста перевірка чека IBAN за 3 кроки</div>
-      <p>1) Натисніть <code>Переглянути квитанцію</code> або <code>Відкрити PDF</code> → 2) Відкрийте додаток банку й переконайтеся, що гроші реально зайшли на ФОП → 3) Тисніть зелену <code>Підтвердити</code> (або червону <code>Відхилити → ❌ Ні, оплати не було</code>).</p>
-    </div>
-    <p>У вкладці <strong><code>💸 До повернення</code></strong> можна: <code>🟢 Нарахувати баланс (+Xд)</code> (перенести гроші на абонемент), <code>⚪ Повернено вручну</code> (коли переказали гроші на карту клієнта) або <code>❌ Оплати не було</code>.</p>
-
-    <h2>4. Розділ «👥 Клієнти (CRM)» <span class="path">/admin/clients</span></h2>
-    <ul>
-      <li>Швидкий пошук за ім’ям, телефоном, адресою чи ChatID; кнопка <code>ще</code> розгортає довгі нотатки.</li>
-      <li><strong>Дві адреси через <code>/</code>:</strong> якщо клієнт вказав у профілі основну й додаткову адреси (дім + робота), у базі вони відображаються як <code>Основна / Додаткова</code>, а в чекауті перемикаються в 1 клік.</li>
-      <li>Всередині картки <strong><code>Редагувати</code></strong>: зміна адреси доставки, внутрішня нотатка адміна (клієнт не бачить), посилання <code>Відв’язати</code> для скидання старого Telegram, а також <strong>ручне додавання/списання днів</strong> по всіх тарифах (<code>2 страви</code>, <code>Slim</code>, <code>Balance</code>, <code>Active</code>, <code>Sport</code>, <code>Sushka M/S/XS</code>, <code>Indiv</code>).</li>
-    </ul>
-
+    <!-- ==================== PAGE 3 ==================== -->
     <div class="page-break"></div>
 
-    <h2>5. Розділ «📢 Сповіщення» <span class="path">/admin/broadcast</span></h2>
-    <ul>
-      <li><strong><code>👤 Окремому клієнту</code></strong> - точкова відправка одній людині. <strong>Завжди тестуйте текст спочатку на собі тут!</strong></li>
-      <li><strong><code>👥 Всім клієнтам</code></strong> - розсилка всім підписникам Telegram-бота (для новин та акцій; щоденний час доставки слати НЕ тут, а в <code>📅 Сьогодні</code>!).</li>
-      <li>Панель форматування HTML + живий екран <strong><code>ПОПЕРЕДНІЙ ПЕРЕГЛЯД У TELEGRAM</code></strong> праворуч.</li>
-      <li><strong>В історії розсилок (48 год):</strong> <code>Редагувати</code> (виправляє текст прямо у клієнтів в чаті) та червона <code>🚨 Відкликати у всіх</code> (видаляє помилкове повідомлення з усіх чатів).</li>
-    </ul>
+    <div class="section-card emerald">
+      <div class="section-head">
+        <h2>1. Розділ «📅 Сьогодні»</h2>
+        <span class="path">/admin/today</span>
+      </div>
+      <p>Головний щоденний пульт: хто, куди і о котрій годині отримує доставку на вибрану дату.</p>
+      <ul>
+        <li><strong><code>Дата доставки (формат: ДД.ММ)</code></strong> - введіть день і місяць (наприклад, <code>12.12</code>); таблиця завантажить усі активні доставки на цю дату (за замовчуванням - сьогодні).</li>
+        <li><span class="btn btn-amber">📥 Підтягнути час (S:W)</span> - читає правий блок для кур’єра (<code>S:W</code>) у Google Таблиці, знаходить кожного клієнта (навіть якщо рядки перемішані!) і підставляє час на сайт і в колонку <code>N</code>. Якщо у клієнта кілька замовлень - час підтягується на всі.</li>
+        <li><span class="btn btn-green">🚀 З таблиці → в Telegram</span> - робить те саме, запитує підтвердження й одразу розсилає кожному клієнту його точний час доставки в Telegram.</li>
+        <li><span class="btn btn-purple">🔄 Звірити / перезібрати з БД</span> - рятівна кнопка, якщо хтось випадково стер чи пошкодив ліву частину таблиці (<code>B:Q</code>). Перемальовує <code>B:Q</code>, <strong>не чіпаючи</strong> блок кур’єра <code>S:W</code>.</li>
+        <li><strong>⏱️ Фонова авто-синхронізація (кожні 30 хв):</strong> робот сам дописує пропущені замовлення на сьогодні й завтра, не стираючи ручні рядки з Instagram і <code>S:W</code>. Поруч також є запасна <span class="btn btn-blue">🍳 Експорт на кухню</span>.</li>
+        <li><span class="btn btn-green">📢 Відправити сповіщення (Telegram)</span> - масово надсилає час доставки (і вашу нотатку) усім із зеленою галочкою <code>✓ TELEGRAM</code> і вибраним часом. Червоний хрестик <code>✗</code> = бот не підключений (треба подзвонити).
+          <ul>
+            <li><strong>👨‍👩‍👧‍👦 Авто-об’єднання за <code>ChatID</code>:</strong> якщо на один Telegram оформлено 2+ раціони на сьогодні (на всю сім’ю), бот зведе їх в <strong>одне повідомлення</strong> зі складом кожного раціону!</li>
+          </ul>
+        </li>
+        <li><strong><code>Час доставки</code> (крок 10 хв, Вечір з <code>16:00</code>)</strong> - сайт <strong>сам запам’ятовує</strong> звичний час клієнта й підставляє на наступні дні. <strong><code>Нотатка адміна</code></strong> - підказка для клієнта (зберігається автоматично через секунду). Синя <span class="btn btn-blue">ще</span> розгортає довгий коментар клієнта.</li>
+        <li><strong>Маленька <span class="btn btn-blue">📢 Надіслати</span></strong> у рядку - надсилає час і нотатку <strong>тільки цій одній людині</strong>.</li>
+        <li><strong>Дві кнопки скасування у рядку (тільки на ЦЕЙ день):</strong>
+          <ul>
+            <li><span class="btn btn-red">❌ Скасувати</span> - прибирає день на сьогодні, повертає 1 день на абонемент (або створює заявку в <code>До повернення</code>, якщо було оплачено), акуратно закреслює рядок червоним у Google Таблиці (виключаючи з <code>ПІДСУМКУ ДНЯ</code>) і <strong>повідомляє клієнта в Telegram</strong>.</li>
+            <li><span class="btn btn-slate">🔕 Тихо</span> - робить усе те саме (база, баланс/повернення, червоне закреслення в таблиці), але <strong>НЕ надсилає нічого клієнту в Telegram</strong> (зручно, якщо вже домовилися в Instagram чи по телефону).</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
 
-    <h2>6. Розділ «🍽️ Меню» <span class="path">/admin/menu</span></h2>
-    <ul>
-      <li><strong><code>Template</code></strong> - меню для <code>2 страви</code>, <code>Slim</code>, <code>Balance</code>, <code>Active</code>, <code>Sport</code>, <code>Indiv</code>. <strong><code>Sushka</code></strong> - окреме фіксоване меню сушки (<code>XS</code>, <code>S</code>, <code>M</code>).</li>
-      <li><strong>Перекуси та <code>(1.5)</code>:</strong> перекуси з <code>Template</code> працюють у <code>Balance</code>, <code>Active</code>, <code>Sport</code>, <code>2 страви</code> та у <code>Slim</code> в режимі «Свій вибір». Позначку <code>(1.5)</code> для обіду/вечері <code>Active</code>, <code>Sport</code> і <code>Sushka M</code> сайт додає <strong>САМ</strong> - руками писати її не треба!</li>
-      <li><strong><code>Коротка назва</code></strong> - пишіть 1–2 слова однаково без зайвих пробілів, тоді <code>ПІДСУМОК ДНЯ</code> у Google Таблиці правильно підсумує страви.</li>
-      <li>У Суботі тисніть <code>📅 Зберегти і дублювати в Неділю</code>; клік по маленькому фото дня відкриває великий перегляд прямо у вікні.</li>
-    </ul>
+    <div class="section-card blue">
+      <div class="section-head">
+        <h2>2. Розділ «📦 Замовлення»</h2>
+        <span class="path">/admin/orders</span>
+      </div>
+      <ul>
+        <li><strong>Вкладки вгорі:</strong> <code>⚡ Активні</code> (готові замовлення), <code>💳 Неоплачене Моно</code> (кинуті спроби оплати картою — <strong>не потрапляють</strong> у Google Таблицю й «Сьогодні», поки не оплачені!), <code>📅 Доставки сьогодні</code>, <code>📦 Архів</code>, <code>📋 Всі замовлення</code>. Нижче - швидкі фільтри за статусом оплати і методом.</li>
+        <li><strong>Блок «Експорт на кухню» (<span class="btn btn-slate">📥 CSV</span> та <span class="btn btn-slate">📊 Google Sheets</span>):</strong> введіть <code>ДД.ММ</code>, щоб скачати CSV або дозаписати день у таблицю. <span class="btn btn-amber">📦 Очистити стару базу</span> переносить старі виконані замовлення в архів і прибирає прострочені неоплачені чернетки.</li>
+        <li><span class="btn btn-green">✓ Підтвердити</span> - підтверджує оплату готівкою чи переказом (колонка <code>M</code> у таблиці стає зеленою). <span class="btn btn-dark">💳 Посилання Mono</span> - створює посилання на оплату картою Monobank (зручно для <code>Indiv</code>).</li>
+        <li><span class="btn btn-blue">▶ Деталі раціону</span> та <span class="btn btn-blue">ще</span> - показують усі страви по днях (включно з <code>2 страви</code>, повторами <code>x2</code>/<code>x3</code> та порціями <code>(1.5)</code>) і повний коментар. Якщо горить червона плашка <code>ТАБЛИЦЯ НЕ ЗНАЙДЕНА</code> - додайте місяць у <strong>📊 Таблиці</strong>.</li>
+      </ul>
+      <div class="callout danger avoid-break">
+        <div class="callout-title">⚠️ Не плутайте дві кнопки скасування / видалення у «📦 Замовлення»!</div>
+        <ul>
+          <li><span class="btn btn-amber">❌ Скасувати</span> <strong>(для РЕАЛЬНИХ клієнтів):</strong> скасовує замовлення, зберігає історію, повертає дні абонемента, перекреслює червоним у Google Таблиці й (якщо було оплачено) переносить у <strong>💳 Оплати → До повернення</strong>.</li>
+          <li><span class="btn btn-red">🗑️ Видалити з БД</span> <strong>(ТІЛЬКИ для тестів і дублів!):</strong> повністю стирає замовлення з бази сайту й вирізає його рядки з Google Таблиці.</li>
+        </ul>
+      </div>
+    </div>
 
-    <h2>7. Розділ «💰 Тарифи» <span class="path">/admin/tariffs</span></h2>
-    <ul>
-      <li><strong><code>Базова ціна</code></strong> - головне число для розрахунку грошей і рахунків Monobank. <strong><code>Ціна (текст)</code></strong> - лише напис на картці. Колонка <strong><code>ID</code></strong> - системний код, не міняйте без потреби!</li>
-      <li><strong>🔍 Клік по фото:</strong> натискайте на мініатюри <code>Preview</code>, <code>Detail</code> або фото в блоці «Як виглядає ваша щоденна доставка» та «Промо-матеріали», щоб переглянути їх великим розміром у модалці.</li>
-      <li>Можна додавати/вимикати модульні допи (<code>+ Додати доп</code>) та редагувати тексти й фото 4 карток доставки на головній сторінці.</li>
-    </ul>
+    <!-- ==================== PAGE 4 ==================== -->
+    <div class="page-break"></div>
 
-    <h2>8. Розділ «📊 Таблиці» <span class="path">/admin/settings/sheets</span> та будова листа</h2>
-    <p>Щомісячні книги (<code>12.2026</code>, <code>01.2027</code>). При підключеному Google Drive сайт 20-го числа сам створює книгу на наступний місяць із <code>_Template</code>. Кнопка <code>↕️ Сортувати всі вкладки за датою</code> розставляє дні за порядком.</p>
-    <table>
-      <thead>
-        <tr>
-          <th style="width: 14%">Стовпці</th>
-          <th style="width: 24%">Призначення</th>
-          <th style="width: 62%">Правило роботи</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>B–K</code></td>
-          <td>Дані замовлення для кухні</td>
-          <td>Заповнює тільки сайт (+ авто-синк кожні 30 хв дописує пропуски без видалення рядків з Instagram). В <code>H</code> страви через <code>+</code>, наприклад <code>суп(1.5)+суп(1.5)</code>.</td>
-        </tr>
-        <tr>
-          <td><code>L</code></td>
-          <td>Секретний <code>ID</code></td>
-          <td>Не змінюйте й не видаляйте! За цим ID сайт знаходить замовлення при оплаті, скасуванні та синхронізації часу.</td>
-        </tr>
-        <tr>
-          <td><code>M–N</code></td>
-          <td><code>Оплата</code> та <code>Час доставки</code></td>
-          <td>Оновлюються сайтом при оплаті, підтвердженні або підтягуванні часу з <code>S:W</code> / <code>📅 Сьогодні</code>.</td>
-        </tr>
-        <tr>
-          <td><code>P–Q</code></td>
-          <td><code>📊 ПІДСУМОК ДНЯ</code></td>
-          <td>Автоматичний підрахунок усіх страв для кухні. Закреслені червоним скасовані замовлення туди НЕ рахуються.</td>
-        </tr>
-        <tr>
-          <td><code>S–W</code></td>
-          <td><code>🚚 ДОСТАВКА (праворуч)</code></td>
-          <td><strong>Ваша вільна зона!</strong> Копіюйте туди рядки з <code>B:E</code> у потрібному порядку для кур’єра, вписуйте час у кінці рядка (зазвичай <code>W</code>) і тисніть кнопку синхронізації в <code>📅 Сьогодні</code>.</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="section-card emerald">
+      <div class="section-head">
+        <h2>3. Розділ «💳 Оплати»</h2>
+        <span class="path">/admin/pending-payments</span>
+      </div>
+      <p>Три вкладки: <code>🎫 Абонементи (баланс)</code>, <code>🍱 Окремі раціони (чекаут)</code> та <code>💸 До повернення (Refunds)</code>. Зверху - лічильники-фільтри (<code>IBAN</code> / <code>Готівка</code> / <code>Monobank</code>) та перемикач <code>Очікують підтвердження</code> / <code>Історія оплат</code> (повний журнал усіх оплачених, відхилених і провалених спроб із підсумками сум).</p>
+      <div class="callout tip avoid-break">
+        <div class="callout-title">✅ Простий 3-кроковий алгоритм перевірки IBAN</div>
+        <p><strong>1)</strong> Натисніть <code>Переглянути квитанцію</code> або <code>Відкрити PDF</code> → <strong>2)</strong> Обов’язково відкрийте свій банк (Моно / Приват) і звірте, чи реально зайшли гроші на ФОП (ніколи не вірте лише скріншоту!) → <strong>3)</strong> Тисніть <span class="btn btn-green">Підтвердити</span> (або <span class="btn btn-red">Відхилити</span> / <span class="btn btn-slate">🔕 Тихо</span>).</p>
+      </div>
+      <ul>
+        <li><strong>Кнопки у вікні відхилення (<span class="btn btn-red">Відхилити</span>) та на картках Monobank:</strong>
+          <ul>
+            <li><span class="btn btn-slate">❌ Ні, оплати не було</span> - гроші не заходили (фейк/помилка), скасовує заявку зі сповіщенням клієнту.</li>
+            <li><span class="btn btn-slate">🔕 Тихо</span> / <span class="btn btn-slate">🔕 Тихо скасувати (без сповіщення клієнту в Telegram)</span> - скасовує заявку мовчки, не турбуючи клієнта в боті.</li>
+            <li><span class="btn btn-amber">💸 Так, гроші отримано</span> - гроші реально прийшли на рахунок → заявка переходить у вкладку <code>До повернення</code>.</li>
+          </ul>
+        </li>
+        <li><strong>Кнопки у вкладці <code>💸 До повернення (Refunds)</code>:</strong> <span class="btn btn-green">🟢 Нарахувати баланс (+Xд)</span> (перенести дні на абонемент), <span class="btn btn-slate">⚪ Повернено вручну</span> (вже переказали гроші на карту клієнта) або <span class="btn btn-red">❌ Оплати не було</span>.</li>
+      </ul>
+    </div>
 
-    <h2>9–10. «⚙️ Налаштування» <span class="path">/admin/settings</span> та «⭐ Відгуки» <span class="path">/admin/feedback</span></h2>
-    <ul>
-      <li><strong>Режим прийому замовлень:</strong> у робочому режимі тримайте <code>Автоматично</code> (відкриття нового тижня щосуботи о 12:00, дедлайн на день - за 2 дні о 14:00). Якщо вмикали <code>Примусово ВІДКРИТИ</code>, сайт <strong>сам поверне <code>Автоматично</code> в суботу о 23:59</strong> за Києвом; <code>Примусово ЗАКРИТИ</code> вимикається тільки вручну.</li>
-      <li><strong>Реквізити, контакти та шаблон <code>{orders}</code>:</strong> змінили IBAN, телефон, соцмережі або шаблон повідомлення Telegram (змінні <code>{name}</code>, <code>{time}</code>, <code>{date}</code>, <code>{note}</code>, <code>{orders}</code>; нотатку <code>{note}</code> <strong>вручну додавати НЕ потрібно</strong> - вона сама додасться в кінці, якщо заповнена) - тисніть зелену <code>Зберегти зміни</code>.</li>
-      <li><strong>⚠️ Червоний блок «Danger Zone» внизу налаштувань - НІКОЛИ не чіпати під час роботи!</strong> Створений лише для початкового очищення тестів.</li>
-      <li><strong>Відгуки та підтримка:</strong> на сайті відображається тільки ім’я без прізвища (<code>Ім'я на сайті</code>, можна виправити перед публікацією). Нові відгуки спершу сховані - тисніть <code>🟢 Опублікувати на сайті</code> або залишайте відповідь закладу.</li>
-    </ul>
+    <div class="section-card blue">
+      <div class="section-head">
+        <h2>4. Розділ «👥 Клієнти (CRM)»</h2>
+        <span class="path">/admin/clients</span>
+      </div>
+      <ul>
+        <li>Швидкий пошук вгорі (за ім’ям, телефоном чи ChatID); зелені плашки показують залишок днів абонементів; <span class="btn btn-blue">ще</span> розгортає довгі адмінські нотатки.</li>
+        <li><strong>Дві адреси через <code>/</code>:</strong> якщо клієнт вказав у профілі основну й додаткову адреси (дім + робота), у базі вони відображаються як <code>вул. Соборна, 14 / пр. Металургів, 5</code> (перша до <code>/</code> - основна, друга - додаткова).</li>
+        <li>Всередині кнопки <span class="btn btn-blue">Редагувати</span>:
+          <ul>
+            <li>статус Telegram і червоне посилання <code>Відв’язати</code> (натискайте, якщо клієнт змінив Telegram-акаунт);</li>
+            <li>зміна адреси доставки й поля <code>Внутрішні нотатки (не видно клієнту)</code> (після правки тисніть <span class="btn btn-blue">Зберегти зміни</span>);</li>
+            <li><strong>зелений блок «Керування балансом»:</strong> оберіть тариф (<code>2 страви</code>, <code>Slim</code>, <code>Balance</code>, <code>Active</code>, <code>Sport</code>, <code>Sushka M/S/XS</code>, <code>Indiv</code>), впишіть число днів (напр., <code>1</code> подарувати або <code>-1</code> списати) й тисніть <span class="btn btn-green">Додати дні</span>; значок <code>🗑️</code> видаляє абонемент;</li>
+            <li>червона кнопка <span class="btn btn-red">Видалити</span> повністю видаляє клієнта з історією (<strong>тільки для тестових профілів!</strong>).</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <div class="section-card purple">
+      <div class="section-head">
+        <h2>5. Розділ «📢 Сповіщення»</h2>
+        <span class="path">/admin/broadcast</span>
+      </div>
+      <p><strong>Важливо:</strong> щоденний <strong>час доставки</strong> розсилається НЕ тут, а в <strong>📅 Сьогодні</strong>! Тут роблять акції, новини чи особисті повідомлення.</p>
+      <ul>
+        <li><strong>Вкладки:</strong> <span class="btn btn-slate">👤 Окремому клієнту</span> (точкова відправка - <strong>завжди тестуйте спочатку на собі!</strong>) та <span class="btn btn-slate">👥 Всім клієнтам</span> (масова розсилка всім підписникам бота з вікном підтвердження).</li>
+        <li>Панель форматування HTML + живий екран <code>ПОПЕРЕДНІЙ ПЕРЕГЛЯД У TELEGRAM</code> праворуч.</li>
+        <li><strong>Історія повідомлень та відкликання (48 год):</strong> <span class="btn btn-slate">Оновити список</span>, <span class="btn btn-blue">Редагувати</span> (виправляє текст прямо у клієнтів в чаті) та червона <span class="btn btn-red">🚨 Відкликати у всіх</span> (видаляє помилкове повідомлення з усіх чатів Telegram).</li>
+      </ul>
+    </div>
+
+    <!-- ==================== PAGE 5 ==================== -->
+    <div class="page-break"></div>
+
+    <div class="section-card emerald">
+      <div class="section-head">
+        <h2>6. Розділ «🍽️ Меню»</h2>
+        <span class="path">/admin/menu</span>
+      </div>
+      <ul>
+        <li><strong>Два набори по 7 днів:</strong> <code>Template</code> (для <code>2 страви</code>, <code>Slim</code>, <code>Balance</code>, <code>Active</code>, <code>Sport</code>, <code>Indiv</code>) і <code>Sushka</code> (фіксоване меню для <code>Sushka XS</code>, <code>Sushka S</code>, <code>Sushka M</code>).</li>
+        <li><strong>Перекуси та <code>(1.5)</code> на автоматі:</strong> категорія «Перекус» із <code>Template</code> працює в <code>Balance</code>, <code>Active</code>, <code>Sport</code>, <code>2 страви</code> та в <code>Slim</code> у «Свій вибір». Позначку <code>(1.5)</code> для обіду/вечері <code>Active</code>, <code>Sport</code> та <code>Сушка M</code> сайт дописує <strong>САМ</strong> - вручну в назві страви писати НЕ треба!</li>
+        <li><strong>Фото дня + перегляд по кліку:</strong> кнопка <span class="btn btn-slate">📤 Змінити фото</span> (<code>JPG/PNG/WebP</code> до 5 МБ); клік по маленькій мініатюрі відкриває фото великим розміром.</li>
+        <li><strong>Синя кнопка <span class="btn btn-blue">📝 Редагувати страви</span>:</strong>
+          <ul>
+            <li><span class="btn btn-slate">+ Додати варіант</span> / <code>🗑️</code> - додає чи прибирає страву; <strong><code>Повна назва</code></strong> - красива назва для клієнтів; <strong><code>Коротка назва</code></strong> - 1–2 слова для кухні й <code>ПІДСУМКУ ДНЯ</code> (пишіть однаково без зайвих пробілів!).</li>
+            <li>У Суботі тисніть <span class="btn btn-green">📅 Зберегти і дублювати в Неділю</span>; у Неділі є <span class="btn btn-slate">📋 Скопіювати з Суботи</span>.</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <div class="section-card amber">
+      <div class="section-head">
+        <h2>7. Розділ «💰 Тарифи»</h2>
+        <span class="path">/admin/tariffs</span>
+      </div>
+      <ul>
+        <li><strong>Таблиця тарифів (<code>2 страви</code>, <code>Slim</code>, <code>Balance</code>, <code>Active</code>, <code>Sport</code>, <code>Sushka XS/S/M</code>, <code>Indiv</code>):</strong>
+          <ul>
+            <li><strong><code>ID</code></strong> - системний код пакета (<strong>не міняйте!</strong> до нього прив’язані абонементи клієнтів).</li>
+            <li><strong><code>Базова ціна</code> (НАЙГОЛОВНІША ЦИФРА!)</strong> - саме по ній сайт рахує суму в кошику, знижки та рахунки Monobank (для <code>Indiv</code> - ціна за 1 страву). <strong><code>Ціна (текст)</code></strong> - лише напис на картці.</li>
+            <li><strong>🔍 Перегляд і завантаження фото:</strong> клік по мініатюрі <code>Preview</code> чи <code>Detail</code> відкриває велике вікно перегляду; зелена <span class="btn btn-green">Preview</span> і фіолетова <span class="btn btn-purple">Detail</span> оновлюють фото страв і таблицю цін (для нової <code>Сушка M</code> можна будь-коли замінити тут).</li>
+          </ul>
+        </li>
+        <li><strong>Модульні допи, промо-слайди та доставка:</strong> налаштування додаткових платних опцій (<code>+ Додати доп</code>), інфо-слайдів (<code>Змінити фото</code> / <code>Скинути</code>) і 4 фотокарток «Як виглядає ваша щоденна доставка» (після редагування тисніть <span class="btn btn-green">Зберегти блок</span>).</li>
+      </ul>
+    </div>
+
+    <div class="section-card blue">
+      <div class="section-head">
+        <h2>8. Розділ «📊 Таблиці» та будова Google Таблиці</h2>
+        <span class="path">/admin/settings/sheets</span>
+      </div>
+      <p>Тут прив’язані щомісячні книги (<code>12.2026</code>, <code>01.2027</code>). У блоці <strong>Автоматизація Google Drive</strong> сайт 20-го числа сам створює книгу на наступний місяць із шаблону <code>_Template</code>; кнопка <span class="btn btn-slate">↕️ Сортувати всі вкладки за датою</span> розставляє вкладки днів по порядку (для ручної прив’язки дайте сервісній пошті права <strong>Редактор</strong>).</p>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 13%">Стовпці</th>
+            <th style="width: 24%">Призначення</th>
+            <th style="width: 63%">Хто заповнює та правила</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>B–K</code></td><td><code>№</code>, ПІБ, Телефон, Адреса, ChatID, Пакет, Страва, Прибори, Коментар, Ціна</td><td>Заповнює <strong>сайт</strong> (+ авто-синк кожні 30 хв дописує пропуски, не видаляючи рядки з Instagram). В <code>H</code> (<code>Страва</code>) пишеться через <code>+</code>, напр. <code>суп(1.5)+суп(1.5)</code>.</td></tr>
+          <tr><td><code>L</code></td><td>Секретний <code>ID</code></td><td><strong>Не видаляйте і не змінюйте!</strong> За ним сайт знаходить рядок при оплаті, скасуванні та синхронізації часу.</td></tr>
+          <tr><td><code>M–N</code></td><td><code>Оплата</code> та <code>Час доставки</code></td><td>Оновлює <strong>сайт</strong> (<code>⏳ Очікує</code>, <code>✅ Оплачено</code>, <code>✅ Абонемент</code>) та підтягує час із <code>S:W</code> / <code>📅 Сьогодні</code>.</td></tr>
+          <tr><td><code>P–Q</code></td><td><code>📊 ПІДСУМОК ДНЯ</code></td><td><strong>Автоматична формула для кухні.</strong> Рахує, скільки яких страв готувати; скасовані (закреслені червоним) туди НЕ входять.</td></tr>
+          <tr><td><code>S–W</code></td><td><code>🚚 ДОСТАВКА</code> (праворуч)</td><td><strong>Ваша вільна зона!</strong> Копіюйте сюди рядки з <code>B:E</code> у порядку маршруту кур’єра, вписуйте час у кінці рядка (зазвичай <code>W</code>) і тисніть кнопку синхронізації в <code>📅 Сьогодні</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ==================== PAGE 6 ==================== -->
+    <div class="page-break"></div>
+
+    <div class="section-card amber">
+      <div class="section-head">
+        <h2>9. Розділ «⚙️ Налаштування»</h2>
+        <span class="path">/admin/settings</span>
+      </div>
+      <p>Головний пульт сайту (у правому верхньому куті є швидка кнопка <span class="btn btn-slate">📊 Таблиці Sheets</span>).</p>
+      <ul>
+        <li><strong>Блок «Режим прийому замовлень»:</strong>
+          <ul>
+            <li><span class="btn btn-green">Автоматично</span> (має стояти у 99% випадків) - новий тиждень відкривається щосуботи о <code>12:00</code>, дедлайн на день - за 2 дні о <code>14:00</code>.</li>
+            <li><span class="btn btn-blue">Примусово ВІДКРИТИ</span> - відкрити наступний тиждень завчасно; система <strong>сама поверне режим в «Автоматично» у суботу о <code>23:59</code></strong> за Києвом, щоб ви не забули.</li>
+            <li><span class="btn btn-red">Примусово ЗАКРИТИ</span> - пауза прийому замовлень із текстовим оголошенням (вимикається тільки вручну).</li>
+          </ul>
+        </li>
+        <li><strong>Реквізити IBAN, Контактний телефон, Соціальні мережі</strong> - усе це бачать клієнти на сайті + бот автоматично відповідає цими контактами в Telegram.</li>
+        <li><strong>💬 Шаблон повідомлення про час доставки (Telegram):</strong>
+          <ul>
+            <li>змінні в один клік: <code>{name}</code> (ім’я), <code>{time}</code> (час доставки), <code>{date}</code> (дата <code>ДД.ММ</code>), <code>{note}</code> (нотатка адміна - <strong>вручну додавати НЕ потрібно</strong>, вона сама дописується в кінці, коли заповнена!), <code>{orders}</code> (автоматично вставляє список усіх раціонів і страв клієнта, якщо у нього 2+ замовлення на день);</li>
+            <li><strong>після будь-яких змін прокрутіть вниз і обов’язково натисніть <span class="btn btn-green">Зберегти зміни</span>!</strong></li>
+          </ul>
+        </li>
+        <li><strong>Технічні кнопки (<code>Імпортувати клієнтів</code>, <code>Оновити Webhook Telegram</code>)</strong> - імпорт бази зі старої таблиці <code>Info</code> або оновлення адреси бота.</li>
+      </ul>
+      <div class="callout danger avoid-break">
+        <div class="callout-title">🚨 Червоний блок «Danger Zone» внизу налаштувань - НЕ ЧІПАТИ ПІД ЧАС РОБОТИ!</div>
+        <p>Кнопки очищення замовлень / клієнтів / БД потрібні виключно перед першим запуском сайту. Натискання зітре робочу базу!</p>
+      </div>
+    </div>
+
+    <div class="section-card purple">
+      <div class="section-head">
+        <h2>10. Розділ «⭐ Відгуки та підтримка»</h2>
+        <span class="path">/admin/feedback</span>
+      </div>
+      <ul>
+        <li><strong>Звернення (тікети із сайту, дублюються адміну в Telegram):</strong> швидкі кнопки <span class="btn btn-blue">📞 Дзвінок</span>, <span class="btn btn-blue">Telegram</span>, внутрішня <code>Примітка адміна</code> (клієнт не бачить), <span class="btn btn-amber">Взяти в роботу</span> / <span class="btn btn-green">✓ Вирішено</span>, кошик <code>🗑️</code>.</li>
+        <li><strong>Відгуки (модерація):</strong>
+          <ul>
+            <li>нові відгуки за замовчуванням <strong>сховані</strong> від інших відвідувачів сайту;</li>
+            <li>на сайті показується <strong>тільки ім’я</strong> без прізвища (<code>Ім'я на сайті</code>), яке клієнт може поправити у профілі, а ви - відредагувати перед публікацією кнопкою <span class="btn btn-slate">Зберегти ім'я</span>;</li>
+            <li><span class="btn btn-green">🟢 Опублікувати на сайті</span> робить відгук видимим у розділі відгуків; <span class="btn btn-red">🔴 Відхилити</span> / <code>🗑️</code> приховує чи видаляє;</li>
+            <li>клік по фото у відгуку відкриває велике зображення; <strong><code>Офіційна відповідь клієнту</code></strong> додає публічну відповідь від FoodBalance прямо під відгуком.</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
 
     <div class="footer">
-      FoodBalance Admin Manual • Актуалізовано під версію сайту з тарифом «2 страви», порціями (1.5), груповими сповіщеннями Telegram, калькулятором калорій та авто-синком Google Sheets.
+      FoodBalance Admin Manual • Повна редакція: тарифи («2 страви», «Сушка M 1.5x»), тихе скасування «🔕 Тихо», авто-синк Google Sheets, групові сповіщення Telegram «{orders}» та оновлення налаштувань.
     </div>
   </div>
 </body>
