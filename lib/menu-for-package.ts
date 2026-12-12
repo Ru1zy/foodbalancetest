@@ -1,17 +1,22 @@
 import type { DishOption, MenuItem } from "./menu-types.ts";
 import { mealSuffix, type PackageType } from "./order-logic.ts";
 
-const normalizeDish = (dish: DishOption, suffix = "") => ({
-  full: suffix ? `${dish.full}${suffix}` : dish.full,
-  short: suffix ? `${dish.short}${suffix}` : dish.short,
-});
+const normalizeDish = (dish: DishOption, suffix = "") => {
+  if (!suffix) return { full: dish.full, short: dish.short };
+  const appendSuffix = (value: string) =>
+    /\(\s*1[.,]5\s*\)$/i.test(value.trim()) ? value : `${value}${suffix}`;
+  return {
+    full: appendSuffix(dish.full),
+    short: appendSuffix(dish.short),
+  };
+};
 
 export function transformMenuForPackage(item: MenuItem, packageType: PackageType): MenuItem {
   if (packageType === "Sushka") {
     return item;
   }
 
-  if (item.packageType !== "Template") {
+  if (item.packageType !== "Template" && item.packageType !== "Sushka") {
     return item;
   }
 

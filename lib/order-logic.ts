@@ -1,7 +1,4 @@
-/** Feature flag for upcoming "Сушка 1.5 / Active" ration (keep hidden until finalized). */
-export const ENABLE_SUSHKA_ACTIVE = false;
-
-export type PackageType = "2 страви" | "Slim" | "Balance" | "Active" | "Sport" | "Sushka" | "Sushka XS" | "Sushka S" | "Sushka Active" | "Indiv" | "Template";
+export type PackageType = "2 страви" | "Slim" | "Balance" | "Active" | "Sport" | "Sushka" | "Sushka XS" | "Sushka S" | "Sushka M" | "Indiv" | "Template";
 
 /** Package cards that a customer can actually buy. `Sushka` is only a UI
  * grouping and `Template` is a menu source; neither may become a zero-price
@@ -14,16 +11,13 @@ export const ORDERABLE_PACKAGE_TYPES = [
   "Sport",
   "Sushka XS",
   "Sushka S",
-  ...(ENABLE_SUSHKA_ACTIVE ? (["Sushka Active"] as const) : []),
+  "Sushka M",
   "Indiv",
 ] as const;
 
 export type OrderablePackageType = (typeof ORDERABLE_PACKAGE_TYPES)[number];
 
 export function isOrderablePackageType(value: string): value is OrderablePackageType {
-  if (value === "Sushka Active" && !ENABLE_SUSHKA_ACTIVE) {
-    return false;
-  }
   return (ORDERABLE_PACKAGE_TYPES as readonly string[]).includes(value);
 }
 
@@ -37,7 +31,7 @@ export const PACKAGE_PRICES: Record<PackageType, number> = {
   Sushka: 0,
   "Sushka XS": 710,
   "Sushka S": 770,
-  "Sushka Active": 830,
+  "Sushka M": 850,
   Indiv: 0,
   Template: 0,
 };
@@ -49,7 +43,7 @@ export function isTwoDishesPackage(packageType: string): boolean {
 
 /**
  * Пробна знижка на перші 2 дні для нових клієнтів:
- * - Сушка (XS / S / Active): 10%
+ * - Сушка (XS / S / M): 10%
  * - Решта стандартних тарифів (2 страви, Slim, Balance, Active, Sport): 15%
  */
 export function getTrialDiscountRate(packageType: string): number {
@@ -238,16 +232,20 @@ export function getPackageLimit(packageName?: string): PackageLimitInfo {
   if (p.includes("sport")) return { limit: 5, exact: true };
   if (p.includes("інд") || p.includes("ind")) return { limit: 10, exact: false };
   if (p.includes("sushka xs")) return { limit: 3, exact: true };
-  if (p.includes("sushka s") || p.includes("sushka active")) return { limit: 4, exact: true };
+  if (p.includes("sushka s") || p.includes("sushka m")) return { limit: 4, exact: true };
   return { limit: 4, exact: true };
 }
 
 export function mealSuffix(packageName?: string, mealType?: string): string {
   if (!packageName || !mealType) return "";
   const p = String(packageName).trim().toLowerCase();
-  const isActiveOrSport = p.includes("active") || p.includes("sport");
+  const isExtended =
+    p.includes("active") ||
+    p.includes("sport") ||
+    p.includes("sushka m") ||
+    p.includes("сушка m");
 
-  if (isActiveOrSport && (mealType === "lunch" || mealType === "dinner")) {
+  if (isExtended && (mealType === "lunch" || mealType === "dinner")) {
     return " (1,5)";
   }
   return "";

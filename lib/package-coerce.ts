@@ -9,7 +9,7 @@ const PACKAGE_VALUES: readonly string[] = [
   "Sushka",
   "Sushka XS",
   "Sushka S",
-  "Sushka Active",
+  "Sushka M",
   "Indiv",
   "Template",
 ];

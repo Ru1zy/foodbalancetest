@@ -3,7 +3,7 @@
 import { useState, useMemo, useRef, useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ENABLE_SUSHKA_ACTIVE, isTwoDishesPackage, type PackageType } from "@/lib/order-logic";
+import { isTwoDishesPackage, type PackageType } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 import { useAuthModal } from "@/lib/authModalStore";
 import { DEFAULT_DELIVERY_SHOWCASE, type DeliveryShowcaseConfig } from "@/lib/showcase-config";
@@ -70,7 +70,7 @@ const SUSHKA_INFO_SLIDES = [
     image: "/images/sushka/tariffs-info.jpg",
     summary: "Максимум чистого білка та мінімум простих вуглеводів у кожній страві.",
     bullets: [
-      "2 варіанти на вибір: Сушка XS (3 прийоми) та S (4 прийоми)",
+      "3 варіанти на вибір: Сушка XS (3 прийоми), S (4 прийоми) та M (4 прийоми • 1.5x)",
       "Меню розроблене шеф-кухарем для максимального протеїну",
       "Мінімум швидких вуглеводів та шкідливих жирів",
       "Меню фіксоване - щодня шеф готує свіжі корисні страви",
@@ -87,6 +87,7 @@ const DEFAULT_PREVIEWS: Record<string, string> = {
   Sport: "/images/meals/sport-meals.jpg",
   "Sushka XS": "/images/meals/sushka-xs-meals.jpg",
   "Sushka S": "/images/meals/sushka-s-meals.jpg",
+  "Sushka M": "/images/meals/sushka-s-meals.jpg",
   Indiv: "/images/meals/individual-meals.jpg",
 };
 
@@ -235,14 +236,12 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
   // while per-day individual selection remains enabled inside standard packages)
   const { sortedMainItems, sushkaOptions } = useMemo(() => {
     const standards = tariffs.filter(t => ["2 страви", "Slim", "Balance", "Active", "Sport"].includes(t.name));
-    const sushkas = tariffs.filter(
-      t => t.name.includes("Sushka") && (ENABLE_SUSHKA_ACTIVE || t.name !== "Sushka Active"),
-    );
+    const sushkas = tariffs.filter(t => t.name.includes("Sushka"));
     
     // 1. Sort standard packages by basePrice ("2 страви" 440 -> Slim 610 -> Balance 670 -> Active 750 -> Sport 850)
     standards.sort((a, b) => a.basePrice - b.basePrice);
 
-    // Sort Sushka packages (XS first, S second)
+    // Sort Sushka packages (XS 710 -> S 770 -> M 850)
     sushkas.sort((a, b) => a.basePrice - b.basePrice);
 
     // 2. Reconstruct the array (6 cards -> two symmetric 3-card rows on desktop)
@@ -495,6 +494,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
     const currentSlide = sushkaSlides[activeSlideIndex];
     const xsOption = sushkaOptions.find(o => o.name === "Sushka XS" || o.name.toLowerCase().endsWith("xs") || o.title.toLowerCase().endsWith("xs")) || sushkaOptions[0];
     const sOption = sushkaOptions.find(o => o.name === "Sushka S" || (o.name.toLowerCase().endsWith("s") && !o.name.toLowerCase().endsWith("xs")) || (o.title.toLowerCase().endsWith("s") && !o.title.toLowerCase().endsWith("xs"))) || sushkaOptions[1];
+    const mOption = sushkaOptions.find(o => o.name === "Sushka M" || o.name.toLowerCase().endsWith(" m") || o.title.toLowerCase().endsWith(" m")) || sushkaOptions[2];
 
     return (
       <div className="w-full max-w-5xl mx-auto flex flex-col gap-8 pt-2 pb-12">
@@ -516,7 +516,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
               🥩 Високий вміст білка
             </span>
             <span className="rounded-full bg-blue-100 dark:bg-blue-950/60 border border-blue-300 dark:border-blue-700/50 px-3 py-1 text-xs font-bold text-blue-800 dark:text-blue-300">
-              🎯 2 варіанти: XS та S
+              🎯 3 варіанти: XS, S та M (1.5x)
             </span>
           </div>
 
@@ -655,7 +655,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
             </p>
           </div>
 
-          <div className="grid gap-6 sm:grid-cols-2">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {/* Card 1: Sushka XS */}
             {xsOption && (() => {
               const xsFlyer = xsOption.imageUrl || "/images/sushka/prices-xs.jpg";
@@ -833,6 +833,95 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                 </div>
               );
             })()}
+
+            {/* Card 3: Sushka M */}
+            {mOption && (() => {
+              const mFlyer = mOption.imageUrl || "/images/sushka/prices-s.jpg";
+              const mPreview = mOption.previewImageUrl || DEFAULT_PREVIEWS["Sushka M"] || "/images/meals/sushka-s-meals.jpg";
+              return (
+                <div className="w-full flex flex-col rounded-3xl border border-gray-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm hover:shadow-xl hover:border-amber-400/50 dark:hover:border-amber-500/40 transition-all duration-300">
+                  <div
+                    className="group relative h-60 sm:h-64 w-full cursor-pointer overflow-hidden bg-slate-950 flex items-center justify-center border-b border-gray-100 dark:border-slate-800/80"
+                    onClick={() => openLightbox(mPreview, "Сушка M (1800–2000 ккал • 1.5x) • приклад страв")}
+                  >
+                    {/* Clean radial surface without blur-xl iOS Safari compositing bugs */}
+                    <div className="absolute inset-0 bg-gradient-to-b from-slate-800/90 to-slate-950 pointer-events-none" />
+
+                    {/* Uncropped, centered full meal photo */}
+                    <img
+                      src={mPreview}
+                      alt="Сушка M"
+                      className="relative z-10 h-full w-auto max-w-full object-contain p-2.5 drop-shadow-xl transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35 pointer-events-none z-10" />
+
+                    <div
+                      title="4 прийоми • 1.5x"
+                      className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[10px] sm:text-xs font-bold text-amber-300 shadow-sm max-w-[65%] truncate"
+                    >
+                      4 прийоми • 1.5x
+                    </div>
+                    <div className="absolute top-3 right-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-right shadow-sm shrink-0 whitespace-nowrap">
+                      <span className="text-xs font-black text-white">{mOption.price}</span>{" "}
+                      <span className="text-[10px] text-gray-400 font-medium">/ день</span>
+                    </div>
+
+                    <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none">
+                      <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
+                        <span>🔍</span>
+                        <span>Фото страв</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openLightbox(mFlyer, "Ціни та знижки: Сушка M");
+                        }}
+                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-amber-600 border border-white/20 text-[10px] sm:text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
+                      >
+                        <span>📋</span>
+                        <span>Таблиця цін</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3">
+                    <div>
+                      <h4 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white leading-tight">
+                        {mOption.title}
+                      </h4>
+                      <p className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-1">
+                        {mOption.kcal} • збільшені порції (1.5)
+                      </p>
+                    </div>
+
+                    <Link
+                      href="/profile?tab=subscription&pkg=Sushka+M#purchase-subscription"
+                      onClick={(e) => handleSubscriptionClick(e, mOption.title)}
+                      className="flex flex-wrap items-center justify-between gap-1 px-3 py-2 sm:px-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-800/40 text-[11px] sm:text-xs text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition group"
+                    >
+                      <span className="flex items-center gap-1.5 font-semibold">
+                        <span>🎟️</span>
+                        <span>В абонементі:</span>
+                      </span>
+                      <span className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1 whitespace-nowrap ml-auto sm:ml-0">
+                        від 765 ₴/день (-10%)
+                        <span className="group-hover:translate-x-0.5 transition-transform text-amber-500">→</span>
+                      </span>
+                    </Link>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectPackage(mOption)}
+                      className="w-full rounded-2xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] min-h-[44px] py-3 sm:py-3.5 text-xs sm:text-sm font-black text-white shadow-md shadow-amber-600/20 hover:shadow-amber-600/30 transition-all text-center flex items-center justify-center gap-1.5 mt-auto"
+                    >
+                      <span>Обрати {mOption.title}</span>
+                      <span className="text-sm sm:text-base leading-none">→</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -984,7 +1073,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                       Сушка «Light»
                     </h3>
                     <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                      XS (3 прийоми) та S (4 прийоми) • білковий раціон
+                      XS, S та M (1.5x) • 3–4 прийоми • білковий раціон
                     </p>
                   </div>
 

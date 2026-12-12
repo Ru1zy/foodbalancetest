@@ -34,7 +34,7 @@
 
 **FoodBalance** is a full-stack web application built for a healthy-meal delivery service operating in **Zaporizhzhia, Ukraine** ([@food.balance.zp](https://instagram.com/food.balance.zp)).
 
-Customers choose a nutrition program (**2 страви** `440 ₴`, **Slim**, **Balance**, **Active**, **Sport Active+**, **Sushka XS/S**, or custom **Individual** meal builder), calculate daily macros in the built-in **Mifflin-St Jeor Calorie Calculator (`/calculator`)**, pick delivery days, customize dishes day-by-day (with repeats and Slim custom snacks) through a guided **Order Wizard**, assemble paired/family multi-ration carts to pay in one checkout, manage both primary and secondary Zaporizhzhia addresses (`primary / secondary` in profile + 1-click checkout switcher), and pay online via **Monobank acquiring (Plata)**, IBAN bank transfer (with receipt upload), cash, or prepaid **day-balances**.
+Customers choose a nutrition program (**2 страви** `440 ₴`, **Slim**, **Balance**, **Active**, **Sport Active+**, **Sushka XS/S/M**, or custom **Individual** meal builder), calculate daily macros in the built-in **Mifflin-St Jeor Calorie Calculator (`/calculator`)**, pick delivery days, customize dishes day-by-day (with repeats and Slim custom snacks) through a guided **Order Wizard**, assemble paired/family multi-ration carts to pay in one checkout, manage both primary and secondary Zaporizhzhia addresses (`primary / secondary` in profile + 1-click checkout switcher), and pay online via **Monobank acquiring (Plata)**, IBAN bank transfer (with receipt upload), cash, or prepaid **day-balances**.
 
 ---
 
@@ -157,13 +157,13 @@ tests/            Manual smoke-test scripts (`test-db.js`, `test-gmail-api.js`, 
 
 **FoodBalance** — повноцінна вебплатформа та Telegram Mini App для сервісу доставки збалансованого харчування **в межах м. Запоріжжя** ([@food.balance.zp](https://instagram.com/food.balance.zp)).
 
-Клієнти обирають раціон (**2 страви** `440 ₴`, **Slim**, **Balance**, **Active**, **Sport Active+**, **Сушка XS/S** або **Індивідуальний** конструктор), можуть розрахувати КБЖВ у **калькуляторі калорій Міффліна-Сан Жеора (`/calculator`)**, збирають меню по днях (із повторами страв, перекусами у `Slim` та порціями `(1.5)`), оформлюють **парні чи сімейні замовлення** (кілька раціонів для себе та близьких одним чеком), зберігають основну й додаткову адресу доставки (`Основна / Додаткова` у профілі з перемиканням в 1 клік при оформленні) та оплачують через **Monobank Plata**, **IBAN**, готівкою або **абонементом**.
+Клієнти обирають раціон (**2 страви** `440 ₴`, **Slim**, **Balance**, **Active**, **Sport Active+**, **Сушка XS/S/M** або **Індивідуальний** конструктор), можуть розрахувати КБЖВ у **калькуляторі калорій Міффліна-Сан Жеора (`/calculator`)**, збирають меню по днях (із повторами страв, перекусами у `Slim` та порціями `(1.5)`), оформлюють **парні чи сімейні замовлення** (кілька раціонів для себе та близьких одним чеком), зберігають основну й додаткову адресу доставки (`Основна / Додаткова` у профілі з перемиканням в 1 клік при оформленні) та оплачують через **Monobank Plata**, **IBAN**, готівкою або **абонементом**.
 
 ---
 
 ### Ключові можливості
 
-- 🧙 **Майстер замовлення, 1.5x порції та парні/сімейні замовлення** - тарифи `2 страви` (одразу вільний вибір `+/-`), `Slim` (відкриті перекуси у «Свій вибір»), `Active`/`Sport` з авто-позначкою `(1.5)` для обіду та вечері, окрема 5-та страва в `Sport`, допи калоражу та зручний мульти-кошик для замовлення на кількох людей в одному чеку.
+- 🧙 **Майстер замовлення, 1.5x порції та парні/сімейні замовлення** - тарифи `2 страви` (одразу вільний вибір `+/-`), `Slim` (відкриті перекуси у «Свій вибір»), `Active`/`Sport`/`Sushka M` з авто-позначкою `(1.5)` для обіду та вечері, окрема 5-та страва в `Sport`, допи калоражу та зручний мульти-кошик для замовлення на кількох людей в одному чеку.
 - ⚖️ **Калькулятор калорій Міффліна-Сан Жеора (`/calculator`)** - інтерактивний розрахунок норми калорій і КБЖВ із SVG-діаграмами, перемикачем сушки та прямим переходом до обраного раціону (на окремій сторінці, у банері на головній і в профілі).
 - 🗺️ **Зона доставки м. Запоріжжя, дві адреси у профілі та інтерактивна карта (Leaflet)** - полігональна межа міста, пошук по 1600+ вулицях + Nominatim, збереження основної та додаткової адрес через `/` у профілі з перемикачем в 1 клік у чекауті та ручний фоллбек **«Не можете знайти? Ввести вручну»**.
 - 💳 **Еквайринг Monobank (Plata) та контроль IBAN** - оплата карткою / Apple Pay / Google Pay із перевіркою ECDSA-підпису та суми, генератор адмін-посилань, завантаження чеків у Cloudflare R2.

@@ -19,26 +19,42 @@ const TWO_DISHES_TARIFF_DEFAULTS = {
   imageUrl: "/images/rations/programs-overview.jpg",
 };
 
+const SUSHKA_M_TARIFF_DEFAULTS = {
+  name: "Sushka M",
+  title: "Сушка M",
+  kcal: "1800–2000 ккал",
+  price: "850 ₴",
+  basePrice: 850,
+  previewImageUrl: "/images/meals/sushka-s-meals.jpg",
+  imageUrl: "/images/sushka/prices-s.jpg",
+};
+
+const AUTO_SEEDED_TARIFFS = [TWO_DISHES_TARIFF_DEFAULTS, SUSHKA_M_TARIFF_DEFAULTS] as const;
+
 export const getCachedTariffs = unstable_cache(
   async () => {
     const tariffs = await prisma.tariff.findMany();
-    if (!tariffs.some((t) => t.name === "2 страви")) {
+    const ensured = [...tariffs];
+
+    for (const defaults of AUTO_SEEDED_TARIFFS) {
+      if (ensured.some((t) => t.name === defaults.name)) continue;
       try {
         const created = await prisma.tariff.upsert({
-          where: { name: "2 страви" },
+          where: { name: defaults.name },
           update: {},
-          create: TWO_DISHES_TARIFF_DEFAULTS,
+          create: defaults,
         });
-        return [...tariffs, created];
+        ensured.push(created);
       } catch (err) {
-        console.warn("Auto-upsert for '2 страви' skipped, using fallback:", err);
-        return [
-          ...tariffs,
-          { id: "fallback-2-stravy", ...TWO_DISHES_TARIFF_DEFAULTS },
-        ];
+        console.warn(`Auto-upsert for '${defaults.name}' skipped, using fallback:`, err);
+        ensured.push({
+          id: `fallback-${defaults.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+          ...defaults,
+        });
       }
     }
-    return tariffs;
+
+    return ensured;
   },
   ["tariffs-cache"],
   { tags: ["tariffs"] },

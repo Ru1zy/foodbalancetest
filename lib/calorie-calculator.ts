@@ -1,5 +1,3 @@
-import { ENABLE_SUSHKA_ACTIVE } from "./order-logic.ts";
-
 export type Sex = "male" | "female";
 
 export type ActivityLevel =
@@ -18,7 +16,7 @@ export type CalculatorRationType =
   | "Sport"
   | "Sushka XS"
   | "Sushka S"
-  | "Sushka Active";
+  | "Sushka M";
 
 export type CalorieInput = {
   sex: Sex;
@@ -152,15 +150,15 @@ export const FOODBALANCE_RATIONS: Record<CalculatorRationType, FoodBalanceRation
     tagline: "Інтенсивна сушка з перекусом для збереження м’язів",
     isSushka: true,
   },
-  "Sushka Active": {
-    packageType: "Sushka Active",
-    title: "Сушка Active (1.5)",
+  "Sushka M": {
+    packageType: "Sushka M",
+    title: "Сушка M",
     kcalRange: "1800–2000 ккал",
     minKcal: 1800,
     maxKcal: 2000,
-    pricePerDay: 830,
+    pricePerDay: 850,
     mealsLabel: "4 прийоми • 1.5x • білкова",
-    badge: "🔥 Інтенсив-сушка 1.5x",
+    badge: "🔥 Посилена сушка 1.5x",
     tagline: "Високобілкова сушка зі збільшеними порціями (1.5x) для активних тренувань",
     isSushka: true,
   },
@@ -255,12 +253,12 @@ export function calculateCaloriePlan(input: CalorieInput): CaloriePlan {
     if (targetKcal <= 1400) {
       primaryKey = "Sushka XS";
       secondaryKey = "Sushka S";
-    } else if (ENABLE_SUSHKA_ACTIVE && targetKcal > 1700) {
-      primaryKey = "Sushka Active";
+    } else if (targetKcal > 1700) {
+      primaryKey = "Sushka M";
       secondaryKey = "Sushka S";
     } else {
       primaryKey = "Sushka S";
-      secondaryKey = targetKcal <= 1700 ? "Sushka XS" : "Active";
+      secondaryKey = "Sushka XS";
     }
   } else if (targetKcal <= 1400) {
     primaryKey = "Slim";
@@ -282,8 +280,8 @@ export function calculateCaloriePlan(input: CalorieInput): CaloriePlan {
   const sushkaSuggestion =
     targetKcal <= 1400
       ? FOODBALANCE_RATIONS["Sushka XS"]
-      : ENABLE_SUSHKA_ACTIVE && targetKcal > 1700
-        ? FOODBALANCE_RATIONS["Sushka Active"]
+      : targetKcal > 1700
+        ? FOODBALANCE_RATIONS["Sushka M"]
         : FOODBALANCE_RATIONS["Sushka S"];
 
   const spectrumPercent = clamp(((targetKcal - 1100) / (3200 - 1100)) * 100, 0, 100);

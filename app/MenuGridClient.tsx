@@ -41,7 +41,7 @@ type Props = {
   orderingMode?: "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
 };
 
-const PACKAGES: PackageType[] = ["2 страви", "Slim", "Balance", "Active", "Sport", "Sushka XS", "Sushka S", "Indiv"];
+const PACKAGES: PackageType[] = ["2 страви", "Slim", "Balance", "Active", "Sport", "Sushka XS", "Sushka S", "Sushka M", "Indiv"];
 
 function buildDishOptionKey(itemId: string, category: keyof Dishes, option: DishOption, index: number) {
   return [itemId, category, option.short || option.full, option.full, index].join("::");

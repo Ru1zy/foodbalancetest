@@ -28,6 +28,7 @@ const QUICK_RATION_ORDER: CalculatorRationType[] = [
   "Sport",
   "Sushka XS",
   "Sushka S",
+  "Sushka M",
 ];
 
 const DONUT_RADIUS = 46;

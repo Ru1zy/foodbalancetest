@@ -119,10 +119,22 @@ const SAMPLE_TEMPLATE_DISHES = {
   snack: [{ short: "салат", full: "Салат Цезар" }],
 };
 
-test("formatMonthlyOrderDayDishes adds (1.5) for Sport & Active lunch/dinner and resolves Sport extra repeats", () => {
+test("formatMonthlyOrderDayDishes adds (1.5) for Sport, Active & Sushka M lunch/dinner and resolves Sport extra repeats", () => {
   assert.equal(isExtendedPortionPlan("Sport"), true);
   assert.equal(isExtendedPortionPlan("Active"), true);
+  assert.equal(isExtendedPortionPlan("Sushka M"), true);
+  assert.equal(isExtendedPortionPlan("Sushka S"), false);
   assert.equal(isExtendedPortionPlan("Balance"), false);
+
+  // Sushka M: 4 picks with (1.5) on lunch and dinner
+  assert.equal(
+    formatMonthlyOrderDayDishes(
+      { selections: { breakfast: 0, lunch: 0, dinner: 0, snack: 0 } },
+      SAMPLE_TEMPLATE_DISHES,
+      "Sushka M",
+    ),
+    "омлет+суп(1.5)+паста(1.5)+салат",
+  );
 
   // Sport: 5 picks where extra (idx 1) selects "суп" from lunch -> суп(1.5) twice!
   const sportDishes = formatMonthlyOrderDayDishes(

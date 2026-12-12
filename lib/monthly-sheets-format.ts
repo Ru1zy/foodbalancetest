@@ -161,11 +161,16 @@ const TEMPLATE_MEAL_CATEGORIES = ["breakfast", "lunch", "dinner", "snack"] as co
 const COMPACT_CATEGORY_ORDER = ["breakfast", "lunch", "dinner", "snack", "extra"] as const;
 
 /**
- * Packages with 1.5x increased portions on lunch and dinner ("Active" and "Sport").
+ * Packages with 1.5x increased portions on lunch and dinner ("Active", "Sport", and "Sushka M").
  */
 export function isExtendedPortionPlan(packageType?: string | null): boolean {
   const normalized = (packageType || "").trim().toLowerCase();
-  return normalized.includes("active") || normalized.includes("sport");
+  return (
+    normalized.includes("active") ||
+    normalized.includes("sport") ||
+    normalized.includes("sushka m") ||
+    normalized.includes("сушка m")
+  );
 }
 
 function parseDishJson(rawMenuDishes: unknown): Record<string, MenuDishRaw[]> | null {

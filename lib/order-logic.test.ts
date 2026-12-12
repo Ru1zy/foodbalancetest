@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  ENABLE_SUSHKA_ACTIVE,
   getOrderTotalUah,
   getOrderDiscount,
   getOrderPriceBreakdown,
@@ -222,10 +221,11 @@ test("2 страви tariff supports ordering, limits, custom 5%/7%/10% discount
   assert.equal(transformedSlim.dishes.snack[0].short, "Пудинг");
 });
 
-test("new-client 2-day trial discount (-15% standard / -10% Sushka) and hidden Sushka Active gate", () => {
+test("new-client 2-day trial discount (-15% standard / -10% Sushka) and Sushka M 1.5x rules", () => {
   assert.equal(getTrialDiscountRate("2 страви"), 0.15);
   assert.equal(getTrialDiscountRate("Balance"), 0.15);
   assert.equal(getTrialDiscountRate("Sushka XS"), 0.10);
+  assert.equal(getTrialDiscountRate("Sushka M"), 0.10);
   assert.equal(getTrialDiscountRate("Indiv"), 0);
 
   assert.equal(
@@ -246,11 +246,45 @@ test("new-client 2-day trial discount (-15% standard / -10% Sushka) and hidden S
     2010,
   );
 
-  // Sushka Active groundwork is hidden until ENABLE_SUSHKA_ACTIVE is flipped to true
-  assert.equal(ENABLE_SUSHKA_ACTIVE, false);
-  assert.equal(isOrderablePackageType("Sushka Active"), false);
-  assert.deepEqual(getPackageLimit("Sushka Active"), { limit: 4, exact: true });
-  assert.equal(isExtendedPortionPlan("Sushka Active"), true);
-  assert.equal(mealSuffix("Sushka Active", "lunch"), " (1,5)");
+  // Sushka M is live & orderable at 850 UAH/day with Sushka discounts and 1.5x lunch/dinner
+  assert.equal(isOrderablePackageType("Sushka M"), true);
+  assert.equal(getOrderTotalUah("Sushka M", 1), 850);
+  const sushkaMTrial = getOrderPriceBreakdown("Sushka M", 2, undefined, undefined, {
+    isNewClientTrial: true,
+  });
+  assert.equal(sushkaMTrial.discountPercent, 10);
+  assert.equal(sushkaMTrial.finalTotal, 1530);
+  assert.equal(getOrderDiscount("Sushka M", 5), 0.03);
+  assert.equal(getOrderDiscount("Sushka M", 7), 0.05);
+  assert.equal(getOrderDiscount("Sushka M", 14), 0.10);
+  assert.equal(getOrderTotalUah("Sushka M", 14), 10710);
+  assert.deepEqual(getPackageLimit("Sushka M"), { limit: 4, exact: true });
+  assert.equal(isExtendedPortionPlan("Sushka M"), true);
+  assert.equal(mealSuffix("Sushka M", "lunch"), " (1,5)");
+  assert.equal(mealSuffix("Sushka M", "dinner"), " (1,5)");
+  assert.equal(mealSuffix("Sushka M", "breakfast"), "");
+  assert.equal(mealSuffix("Sushka M", "snack"), "");
+
+  // Menu transform adds (1,5) suffix for Sushka M lunch/dinner while leaving Sushka S unchanged
+  const sampleSushkaItem = {
+    id: "s1",
+    dayOfWeek: 1,
+    packageType: "Sushka",
+    imageUrl: null,
+    dishes: {
+      breakfast: [{ short: "омлет", full: "Омлет білковий" }],
+      lunch: [{ short: "суп", full: "Суп курячий" }],
+      dinner: [{ short: "філе", full: "Куряче філе" }],
+      snack: [{ short: "сир", full: "Сир кисломолочний" }],
+    },
+  };
+  const transformedM = transformMenuForPackage(sampleSushkaItem, "Sushka M");
+  assert.equal(transformedM.dishes.breakfast[0].full, "Омлет білковий");
+  assert.equal(transformedM.dishes.lunch[0].full, "Суп курячий (1,5)");
+  assert.equal(transformedM.dishes.dinner[0].full, "Куряче філе (1,5)");
+  assert.equal(transformedM.dishes.snack?.[0].full, "Сир кисломолочний");
+
+  const transformedS = transformMenuForPackage(sampleSushkaItem, "Sushka S");
+  assert.equal(transformedS.dishes.lunch[0].full, "Суп курячий");
 });
 

@@ -130,9 +130,12 @@ function formatDishWord(count: number) {
 }
 
 function normalizeDish(dish: DishOption, suffix = "") {
+  if (!suffix) return { full: dish.full, short: dish.short };
+  const appendSuffix = (value: string) =>
+    /\(\s*1[.,]5\s*\)$/i.test(value.trim()) ? value : `${value}${suffix}`;
   return {
-    full: suffix ? `${dish.full}${suffix}` : dish.full,
-    short: suffix ? `${dish.short}${suffix}` : dish.short,
+    full: appendSuffix(dish.full),
+    short: appendSuffix(dish.short),
   };
 }
 
@@ -153,7 +156,7 @@ function normalizeDishes(rawDishes: unknown): Dishes {
 }
 
 function transformMenuForPackage(item: MenuRecord, packageType: PackageType): MenuRecord {
-  if (packageType === "Sushka" || item.packageType !== "Template") {
+  if (packageType === "Sushka" || (item.packageType !== "Template" && item.packageType !== "Sushka")) {
     return item;
   }
 

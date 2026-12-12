@@ -31,6 +31,7 @@ const RATION_DEFAULT_FLYERS: Record<string, string> = {
   Sport: "/images/rations/sport-prices.jpg",
   "Sushka XS": "/images/sushka/prices-xs.jpg",
   "Sushka S": "/images/sushka/prices-s.jpg",
+  "Sushka M": "/images/sushka/prices-s.jpg",
   Indiv: "/images/rations/programs-overview.jpg",
 };
 

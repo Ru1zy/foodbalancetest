@@ -39,7 +39,7 @@ test("Mifflin-St Jeor computes exact BMR and TDEE for male and female profiles",
   assert.equal(femalePlan.primaryRation.packageType, "Slim");
 });
 
-test("wantsSushka picks Sushka XS or Sushka S with 35/25/40 macro split", () => {
+test("wantsSushka picks Sushka XS, Sushka S, or Sushka M with 35/25/40 macro split", () => {
   const sushkaXs = calculateCaloriePlan({
     sex: "female",
     age: 26,
@@ -65,9 +65,36 @@ test("wantsSushka picks Sushka XS or Sushka S with 35/25/40 macro split", () => 
     wantsSushka: true,
   });
 
-  assert.equal(sushkaS.primaryRation.packageType, "Sushka S");
+  // Note: calculate targetKcal for this profile — if > 1700 it picks Sushka M, otherwise Sushka S
+  assert.equal(sushkaS.primaryRation.packageType, sushkaS.targetKcal > 1700 ? "Sushka M" : "Sushka S");
   assert.equal(sushkaS.macros.proteinPct + sushkaS.macros.fatPct + sushkaS.macros.carbsPct, 100);
   assert.ok(sushkaS.macros.proteinGrams > 0 && sushkaS.macros.fatGrams > 0 && sushkaS.macros.carbsGrams > 0);
+
+  const sushkaM = calculateCaloriePlan({
+    sex: "male",
+    age: 28,
+    heightCm: 186,
+    weightKg: 92,
+    activity: "active",
+    goal: "lose",
+    wantsSushka: true,
+  });
+  assert.ok(sushkaM.targetKcal > 1700);
+  assert.equal(sushkaM.primaryRation.packageType, "Sushka M");
+  assert.equal(sushkaM.sushkaSuggestion.packageType, "Sushka M");
+  assert.equal(sushkaM.primaryRation.pricePerDay, 850);
+
+  const sushkaMid = calculateCaloriePlan({
+    sex: "female",
+    age: 30,
+    heightCm: 168,
+    weightKg: 62,
+    activity: "moderate",
+    goal: "lose",
+    wantsSushka: true,
+  });
+  assert.ok(sushkaMid.targetKcal > 1400 && sushkaMid.targetKcal <= 1700);
+  assert.equal(sushkaMid.primaryRation.packageType, "Sushka S");
 });
 
 test("recommendedExtraKcal caps cleanly at 1000 kcal for high mass-gain targets", () => {

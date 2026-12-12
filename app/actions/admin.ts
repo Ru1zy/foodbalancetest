@@ -1771,7 +1771,7 @@ export async function exportToKitchenSheet(
         const pkgLower = order.packageType.toLowerCase();
         const isSushka = pkgLower.includes("sushka");
         const isIndiv = pkgLower.includes("ind");
-        const isExtendedPlan = pkgLower.includes("active") || pkgLower.includes("sport");
+        const isExtendedPlan = isExtendedPortionPlan(order.packageType);
         
         if (isSushka) {
           // Format Sushka dishes
@@ -1785,8 +1785,15 @@ export async function exportToKitchenSheet(
               ['breakfast', 'lunch', 'dinner', 'snack'].forEach(cat => {
                 if (isXS && cat === 'snack') return;
                 const d = dishes[cat]?.[0];
-                const name = typeof d === "object" ? d.short || d.full : d;
-                if (name) names.push(String(name).trim());
+                const rawName = typeof d === "object" ? d.short || d.full : d;
+                if (rawName) {
+                  let dishName = String(rawName).trim();
+                  if (isExtendedPlan && (cat === "lunch" || cat === "dinner")) {
+                    dishName = dishName.replace(/\s*\(\s*1[.,]5\s*\)$/i, "(1.5)");
+                    if (!dishName.endsWith("(1.5)")) dishName += "(1.5)";
+                  }
+                  names.push(dishName);
+                }
               });
               formattedDishes = names.join(" + ");
             } catch {
