@@ -116,7 +116,11 @@ export async function processOutboxJob(jobId: string) {
         }
       }
     } else if (job.type === "TELEGRAM_ALERT_SUBSCRIPTION_CANCELLATION") {
-      const payload = job.payload as { purchaseId: string; cancelledBy: string };
+      const payload = job.payload as {
+        purchaseId: string;
+        cancelledBy: string;
+        skipClientNotification?: boolean;
+      };
       if (!payload.purchaseId) throw new Error("Missing purchaseId");
 
       const purchase = await prisma.subscriptionPurchase.findUnique({
@@ -137,6 +141,7 @@ export async function processOutboxJob(jobId: string) {
           paymentMethod: purchase.paymentMethod,
           hasReceipt: Boolean(purchase.receiptUrl),
           cancelledBy: payload.cancelledBy,
+          skipClientNotification: Boolean(payload.skipClientNotification),
         });
       }
     } else if (job.type === "CANCEL_ORDER_IN_SHEETS") {
@@ -157,6 +162,7 @@ export async function processOutboxJob(jobId: string) {
         isRefundNeeded: boolean;
         balanceDaysRefunded: boolean;
         balanceDaysRefundedCount?: number;
+        skipClientNotification?: boolean;
       };
       const order = await prisma.order.findUnique({
         where: { id: payload.orderId },
@@ -182,6 +188,7 @@ export async function processOutboxJob(jobId: string) {
           isRefundNeeded: payload.isRefundNeeded,
           balanceDaysRefunded: payload.balanceDaysRefunded,
           balanceDaysRefundedCount: payload.balanceDaysRefundedCount ?? (payload.balanceDaysRefunded ? 1 : 0),
+          skipClientNotification: Boolean(payload.skipClientNotification),
         });
       }
     } else if (job.type === "TELEGRAM_NOTIFICATION") {

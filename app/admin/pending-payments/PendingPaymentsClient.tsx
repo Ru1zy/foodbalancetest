@@ -166,10 +166,14 @@ export default function PendingPaymentsClient({
     router.refresh();
   };
 
-  const handleRejectPurchaseWithOption = async (id: string, moneyReceived: boolean) => {
+  const handleRejectPurchaseWithOption = async (
+    id: string,
+    moneyReceived: boolean,
+    silent: boolean = false,
+  ) => {
     setProcessingId(id);
     setRejectingTarget(null);
-    const res = await rejectPaymentAction(id, moneyReceived);
+    const res = await rejectPaymentAction(id, moneyReceived, { silent });
     if (!res.ok) {
       alert(res.error || "Помилка при скасуванні");
     }
@@ -188,10 +192,14 @@ export default function PendingPaymentsClient({
     router.refresh();
   };
 
-  const handleRejectOrderWithOption = async (id: string, moneyReceived: boolean) => {
+  const handleRejectOrderWithOption = async (
+    id: string,
+    moneyReceived: boolean,
+    silent: boolean = false,
+  ) => {
     setProcessingId(id);
     setRejectingTarget(null);
-    const res = await rejectOrderPaymentAction(id, moneyReceived);
+    const res = await rejectOrderPaymentAction(id, moneyReceived, { silent });
     if (!res.ok) {
       alert(res.error || "Помилка при відхиленні замовлення");
     }
@@ -669,11 +677,11 @@ export default function PendingPaymentsClient({
                     )}
 
                     {!isHistory && (
-                      <div className="flex gap-2 pt-2">
+                      <div className="flex flex-wrap gap-2 pt-2">
                         <button
                           onClick={() =>
                             kind === "plata"
-                              ? handleRejectPurchaseWithOption(purchase.id, false)
+                              ? handleRejectPurchaseWithOption(purchase.id, false, false)
                               : setRejectingTarget({
                                   id: purchase.id,
                                   type: "subscription",
@@ -687,6 +695,25 @@ export default function PendingPaymentsClient({
                         >
                           {kind === "plata" ? "Скасувати" : "Відхилити"}
                         </button>
+                        {kind === "plata" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  `🔕 Тихо скасувати заявку на абонемент клієнта ${purchase.user?.name || "Клієнт"} (${purchase.finalPrice} ₴)?\n\nКлієнту в Telegram нічого не прийде.`,
+                                )
+                              ) {
+                                handleRejectPurchaseWithOption(purchase.id, false, true);
+                              }
+                            }}
+                            disabled={processingId === purchase.id}
+                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 transition hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+                            title="Тихо скасувати без повідомлення клієнту в Telegram"
+                          >
+                            🔕 Тихо
+                          </button>
+                        )}
                         <button
                           onClick={() => handleConfirmPurchase(purchase.id)}
                           disabled={processingId === purchase.id}
@@ -1147,15 +1174,29 @@ export default function PendingPaymentsClient({
               <button
                 onClick={() => {
                   if (rejectingTarget.type === "subscription") {
-                    handleRejectPurchaseWithOption(rejectingTarget.id, false);
+                    handleRejectPurchaseWithOption(rejectingTarget.id, false, false);
                   } else {
-                    handleRejectOrderWithOption(rejectingTarget.id, false);
+                    handleRejectOrderWithOption(rejectingTarget.id, false, false);
                   }
                 }}
                 disabled={Boolean(processingId)}
                 className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 py-2.5 text-xs font-bold text-slate-200 transition cursor-pointer"
               >
                 ❌ Ні, оплати не було (скасувати без виплати)
+              </button>
+
+              <button
+                onClick={() => {
+                  if (rejectingTarget.type === "subscription") {
+                    handleRejectPurchaseWithOption(rejectingTarget.id, false, true);
+                  } else {
+                    handleRejectOrderWithOption(rejectingTarget.id, false, true);
+                  }
+                }}
+                disabled={Boolean(processingId)}
+                className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 py-2.5 text-xs font-bold text-slate-300 transition cursor-pointer"
+              >
+                🔕 Тихо скасувати (без сповіщення клієнту в Telegram)
               </button>
 
               <button

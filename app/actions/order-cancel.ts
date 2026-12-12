@@ -24,12 +24,12 @@ async function getUserId(): Promise<string | null> {
 /**
  * Admin bypass for cancellation
  */
-export async function adminCancelOrderDay(orderDayId: string) {
+export async function adminCancelOrderDay(orderDayId: string, options?: { silent?: boolean }) {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     throw new Error("Unauthorized");
   }
-  const result = await performCancellation(orderDayId, true);
+  const result = await performCancellation(orderDayId, true, undefined, options);
   revalidatePath("/admin/today");
   revalidatePath("/admin/orders");
   revalidatePath("/admin/pending-payments");
@@ -198,7 +198,13 @@ export async function userCancelOrderDays(
   return res;
 }
 
-async function performCancellation(orderDayId: string, isAdmin: boolean, userId?: string) {
+async function performCancellation(
+  orderDayId: string,
+  isAdmin: boolean,
+  userId?: string,
+  options?: { silent?: boolean },
+) {
+  const isSilent = isAdmin && Boolean(options?.silent);
   const res = await prisma.$transaction(async (tx) => {
     const orderDay = await tx.orderDay.findUnique({
       where: { id: orderDayId },
@@ -222,7 +228,11 @@ async function performCancellation(orderDayId: string, isAdmin: boolean, userId?
       data: {
         status: "cancelled",
         cancelledAt: new Date(),
-        cancelReason: isAdmin ? "Cancelled by Admin" : "Cancelled by User",
+        cancelReason: isAdmin
+          ? isSilent
+            ? "Cancelled by Admin (silent)"
+            : "Cancelled by Admin"
+          : "Cancelled by User",
       },
     });
     if (updatedDay.count !== 1) {
@@ -278,17 +288,20 @@ async function performCancellation(orderDayId: string, isAdmin: boolean, userId?
       tabName,
     });
 
-    // Enqueue telegram alert to admin chat
+    // Enqueue telegram alert to admin chat (and client unless silent cancel)
     const hasPotentialPayment = order.isPaid || Boolean(order.receiptUrl) || order.paymentMethod === "bank_transfer";
     const isRefundNeeded = hasPotentialPayment && (order.price ?? 0) > 0 && !willRefundBalance;
 
-    await enqueueOutboxJob(tx, "TELEGRAM_ALERT_CANCELLATION", {
-      orderId: order.id,
-      dayDate: orderDay.deliveryDate.toISOString(),
-      cancelledBy: isAdmin ? "Адміністратор" : "Клієнт",
-      isRefundNeeded,
-      balanceDaysRefunded: willRefundBalance,
-    });
+    if (!isSilent || isRefundNeeded) {
+      await enqueueOutboxJob(tx, "TELEGRAM_ALERT_CANCELLATION", {
+        orderId: order.id,
+        dayDate: orderDay.deliveryDate.toISOString(),
+        cancelledBy: isAdmin ? "Адміністратор" : "Клієнт",
+        isRefundNeeded,
+        balanceDaysRefunded: willRefundBalance,
+        skipClientNotification: isSilent,
+      });
+    }
 
     return { success: true };
   });

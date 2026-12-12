@@ -789,6 +789,7 @@ export async function sendOrderCancellationAlert(data: {
   isRefundNeeded: boolean;
   balanceDaysRefunded: boolean;
   balanceDaysRefundedCount?: number;
+  skipClientNotification?: boolean;
 }) {
   const dates = data.deliveryDates?.length ? data.deliveryDates : [data.deliveryDate];
   const { label: dateFormatted, isMultiple, count } = formatCancelledDatesLabel(dates);
@@ -833,6 +834,7 @@ export async function sendOrderCancellationAlert(data: {
       ? `💵 <b>Сума замовлення:</b> ${data.price} ₴ (Метод: ${escapeHtml(data.paymentMethod)})`
       : "",
     `🛑 <b>Скасовано:</b> ${escapeHtml(data.cancelledBy)}`,
+    data.skipClientNotification ? "🔕 <i>Тихе скасування (клієнту в Telegram нічого не надіслано)</i>" : "",
     "",
     ...statusLines,
   ].filter(Boolean);
@@ -840,7 +842,7 @@ export async function sendOrderCancellationAlert(data: {
   const adminDelivered = await sendAdminAlert(lines.join("\n"));
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (token && data.clientChatId) {
+  if (token && data.clientChatId && !data.skipClientNotification) {
     try {
       const clientStatusLines: string[] = [];
       if (refundedCount > 0) {
@@ -894,6 +896,7 @@ export async function sendSubscriptionCancellationAlert(data: {
   paymentMethod: string;
   hasReceipt: boolean;
   cancelledBy: string;
+  skipClientNotification?: boolean;
 }) {
   const lines = [
     data.hasReceipt || data.paymentMethod === "bank_transfer"
@@ -904,6 +907,7 @@ export async function sendSubscriptionCancellationAlert(data: {
     `💵 <b>Сума:</b> ${data.price} ₴ (Метод: ${escapeHtml(data.paymentMethod)})`,
     `🛑 <b>Скасовано:</b> ${escapeHtml(data.cancelledBy)}`,
     data.hasReceipt ? "📎 <b>Клієнт надав квитанцію про оплату!</b>" : "",
+    data.skipClientNotification ? "🔕 <i>Тихе скасування (клієнту в Telegram нічого не надіслано)</i>" : "",
     "",
     "⚠️ <b>ПОТРІБНА ДІЯ АДМІНА:</b> Перевірте виписку розрахункового рахунку банку! Заявку додано для врегулювання в адмін-панель: <b>Оплати → До повернення</b>.",
   ].filter(Boolean);
@@ -911,7 +915,7 @@ export async function sendSubscriptionCancellationAlert(data: {
   const adminDelivered = await sendAdminAlert(lines.join("\n"));
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (token && data.clientChatId) {
+  if (token && data.clientChatId && !data.skipClientNotification) {
     try {
       const clientText = `ℹ️ <b>Скасування заявки на абонемент</b>\n\n📦 <b>Тариф:</b> ${escapeHtml(
         data.packageId

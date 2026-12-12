@@ -94,12 +94,17 @@ export async function confirmPaymentAction(purchaseId: string) {
   }
 }
 
-export async function rejectPaymentAction(purchaseId: string, moneyReceived: boolean = false) {
+export async function rejectPaymentAction(
+  purchaseId: string,
+  moneyReceived: boolean = false,
+  options?: { silent?: boolean },
+) {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     return { ok: false, error: "Unauthorized" };
   }
   const adminName = admin.name || "Admin";
+  const isSilent = Boolean(options?.silent);
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -123,8 +128,8 @@ export async function rejectPaymentAction(purchaseId: string, moneyReceived: boo
         data: {
           status: "CANCELLED",
           confirmedBy: moneyReceived
-            ? `[NEED_REFUND: Rejected by ${adminName} after payment received]`
-            : `[RESOLVED: REJECTED_NO_PAYMENT by ${adminName}]`,
+            ? `[NEED_REFUND: Rejected by ${adminName} after payment received${isSilent ? " (silent)" : ""}]`
+            : `[RESOLVED: REJECTED_NO_PAYMENT${isSilent ? " (silent)" : ""} by ${adminName}]`,
           confirmedAt: new Date(),
         },
       });
@@ -156,15 +161,18 @@ export async function rejectPaymentAction(purchaseId: string, moneyReceived: boo
         }
       }
 
-      await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", {
-        purchaseId,
-        approved: false,
-      });
+      if (!isSilent) {
+        await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", {
+          purchaseId,
+          approved: false,
+        });
+      }
 
       if (moneyReceived) {
         await enqueueOutboxJob(tx, "TELEGRAM_ALERT_SUBSCRIPTION_CANCELLATION", {
           purchaseId: purchase.id,
           cancelledBy: `Адміністратор (${adminName}) [ВІДХИЛЕНО ПІСЛЯ ОПЛАТИ]`,
+          skipClientNotification: isSilent,
         });
       }
     });
@@ -240,12 +248,17 @@ export async function confirmOrderPaymentAction(orderId: string) {
   }
 }
 
-export async function rejectOrderPaymentAction(orderId: string, moneyReceived: boolean = false) {
+export async function rejectOrderPaymentAction(
+  orderId: string,
+  moneyReceived: boolean = false,
+  options?: { silent?: boolean },
+) {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     return { ok: false, error: "Unauthorized" };
   }
   const adminName = admin.name || "Admin";
+  const isSilent = Boolean(options?.silent);
 
   try {
     const order = await prisma.order.findUnique({
@@ -325,6 +338,7 @@ export async function rejectOrderPaymentAction(orderId: string, moneyReceived: b
           cancelledBy: `Адміністратор (${adminName}) [ВІДМОВА ПІСЛЯ ОПЛАТИ]`,
           isRefundNeeded: true,
           balanceDaysRefunded: false,
+          skipClientNotification: isSilent,
         });
       });
 
