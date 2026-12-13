@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
 import { normalizePhone } from "@/lib/phone-utils";
+import { recordUsedTrialPhones } from "@/lib/trial-eligibility";
 
 // ---------------------------------------------------------------------------
 // Result types
@@ -69,6 +70,18 @@ export async function importClientsFromSheet(): Promise<ImportResult> {
       const name = String(row[1] || "").trim();
       const chatId = String(row[4] || "").trim() || null;
 
+      const phone = normalizePhone(rawPhone);
+
+      // Phone must be a valid 10-digit UA number
+      if (!/^0\d{9}$/.test(phone)) {
+        skipped++;
+        errors.push(`Рядок ${i + 1}: невалідний телефон "${rawPhone}"`);
+        continue;
+      }
+
+      // Mark every imported CRM phone as an existing non-trial customer
+      await recordUsedTrialPhones(prisma, [phone], "legacy_import");
+
       // Skip rows without chatId — importing phone-only records creates
       // orphan accounts that block real Telegram registrations (phone
       // unique constraint). Let them register fresh on the site instead.
@@ -79,15 +92,6 @@ export async function importClientsFromSheet(): Promise<ImportResult> {
 
       if (!rawPhone || !name) {
         skipped++;
-        continue;
-      }
-
-      const phone = normalizePhone(rawPhone);
-
-      // Phone must be a valid 10-digit UA number
-      if (!/^0\d{9}$/.test(phone)) {
-        skipped++;
-        errors.push(`Рядок ${i + 1}: невалідний телефон "${rawPhone}"`);
         continue;
       }
 
@@ -102,12 +106,20 @@ export async function importClientsFromSheet(): Promise<ImportResult> {
 
         if (existing) {
           // Update only empty fields — don't overwrite existing data
-          const updates: Record<string, string | null> = {};
+          const updates: {
+            address?: string | null;
+            chatId?: string | null;
+            defaultPackage?: string | null;
+            defaultCutlery?: string | null;
+            notes?: string | null;
+            trialUsed?: boolean;
+          } = {};
           if (!existing.address && address) updates.address = address;
           if (!existing.chatId && chatId) updates.chatId = chatId;
           if (!existing.defaultPackage && defaultPackage) updates.defaultPackage = defaultPackage;
           if (!existing.defaultCutlery && defaultCutlery) updates.defaultCutlery = defaultCutlery;
           if (!existing.notes && notes) updates.notes = notes;
+          if (!existing.trialUsed) updates.trialUsed = true;
 
           if (Object.keys(updates).length > 0) {
             await prisma.user.update({ where: { phone }, data: updates });
@@ -132,6 +144,7 @@ export async function importClientsFromSheet(): Promise<ImportResult> {
               defaultPackage,
               defaultCutlery,
               notes,
+              trialUsed: true,
             },
           });
           created++;

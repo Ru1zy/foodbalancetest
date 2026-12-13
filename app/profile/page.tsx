@@ -9,6 +9,7 @@ import { parseCutleryCount, kyivCalendarDateKey } from "@/lib/checkout";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { parseIndivDishId } from "@/lib/order-selection";
 import { resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
+import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
 import { getAllTariffs } from "@/app/actions/tariff-impl";
 import { getCachedMenus } from "@/lib/cache";
 import { getPublicSettings } from "@/app/actions/settings";
@@ -343,12 +344,13 @@ export default async function ProfilePage(
     }
   }).filter(a => a.data !== undefined);
 
-  const [userReviews, totalEligibleOrders] = await Promise.all([
+  const [userReviews, totalEligibleOrders, isNewClient] = await Promise.all([
     prisma.review.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
     }),
     prisma.order.count({ where: { userId } }),
+    isCustomerEligibleForTrial(prisma, userId, dbUser.phone),
   ]);
   const hasEligibleOrders = totalEligibleOrders > 0 || allPurchases.length > 0;
 
@@ -359,7 +361,7 @@ export default async function ProfilePage(
         actions={actions} 
         balances={activeBalances} 
         tariffs={tariffs} 
-        isNewClient={allOrders.length === 0}
+        isNewClient={isNewClient}
         currentPage={page}
         totalPages={totalPages}
         totalActions={totalActions}

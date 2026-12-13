@@ -12,6 +12,7 @@ import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { subscriptionLimiter } from "@/lib/rate-limit";
 import { isTrustedReceiptUrl } from "@/lib/server-security";
+import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
 
 const ALLOWED_SUB_PAYMENT_METHODS = new Set(["bank_transfer", "cash", "plata"]);
 const MAX_PENDING_ADVANCE_DAYS = 30;
@@ -134,30 +135,10 @@ export async function createSubscriptionPurchaseAction(
         }
       }
 
-      // Trial restriction: max once per user, and ONLY for new clients (when 2-day trial discount applies).
-      // Ignore abandoned unpaid Monobank Plata invoices so retrying payment doesn't consume eligibility.
+      // Trial restriction: max once per client/phone, excluding abandoned Plata attempts.
       if (days === 2 && discountAmount > 0) {
-        const existingOrder = await tx.order.findFirst({
-          where: {
-            userId,
-            status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
-            NOT: {
-              paymentMethod: { in: ["plata", "monobank"] },
-              isPaid: false,
-            },
-          },
-        });
-        const existingSubscription = await tx.subscriptionPurchase.findFirst({
-          where: {
-            userId,
-            status: { notIn: ["CANCELLED", "FAILED"] },
-            NOT: {
-              paymentMethod: "plata",
-              status: "PENDING",
-            },
-          },
-        });
-        if (existingOrder || existingSubscription) {
+        const eligible = await isCustomerEligibleForTrial(tx, userId, user.phone);
+        if (!eligible) {
           throw new Error("TRIAL_NOT_ELIGIBLE");
         }
       }

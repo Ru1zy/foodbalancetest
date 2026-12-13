@@ -29,6 +29,7 @@ import { isUnpaidPlataOrder, resolveMenuDishEntry } from "@/lib/monthly-sheets-f
 import { mergeCheckoutAddressIntoSaved } from "@/lib/address-utils";
 import { isValidIdempotencyKey } from "@/lib/security-utils";
 import { getClientIpFromHeaders, isTrustedReceiptUrl } from "@/lib/server-security";
+import { isCustomerEligibleForTrial, recordUsedTrialPhones } from "@/lib/trial-eligibility";
 
 export type StandardSelections = Record<string, number>;
 
@@ -112,76 +113,6 @@ type PreparedOrder = {
 };
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
-
-async function isCustomerEligibleForTrial(
-  db: DbClient,
-  userId: string | null,
-  rawPhone: string,
-): Promise<boolean> {
-  const nonAbandonedOrderFilter = {
-    status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
-    NOT: {
-      paymentMethod: { in: ["plata", "monobank"] },
-      isPaid: false,
-    },
-  };
-  const nonAbandonedSubFilter = {
-    status: { notIn: ["CANCELLED", "FAILED"] },
-    NOT: {
-      paymentMethod: "plata",
-      status: "PENDING",
-    },
-  };
-
-  if (userId) {
-    const [orderCount, subCount] = await Promise.all([
-      db.order.count({
-        where: {
-          userId,
-          ...nonAbandonedOrderFilter,
-        },
-      }),
-      db.subscriptionPurchase.count({
-        where: {
-          userId,
-          ...nonAbandonedSubFilter,
-        },
-      }),
-    ]);
-    if (orderCount > 0 || subCount > 0) {
-      return false;
-    }
-  }
-
-  const normalized = normalizePhone(rawPhone);
-  if (isValidUkrainianPhone(normalized)) {
-    const phoneUser = await db.user.findUnique({
-      where: { phone: normalized },
-      select: { id: true },
-    });
-    if (phoneUser && phoneUser.id !== userId) {
-      const [phoneOrders, phoneSubs] = await Promise.all([
-        db.order.count({
-          where: {
-            userId: phoneUser.id,
-            ...nonAbandonedOrderFilter,
-          },
-        }),
-        db.subscriptionPurchase.count({
-          where: {
-            userId: phoneUser.id,
-            ...nonAbandonedSubFilter,
-          },
-        }),
-      ]);
-      if (phoneOrders > 0 || phoneSubs > 0) {
-        return false;
-      }
-    }
-  }
-
-  return true;
-}
 
 /**
  * Checks whether a customer (by session and/or guest phone) qualifies for the
@@ -832,6 +763,15 @@ async function persistOrderInTransaction(
         // Subscription balance takes precedence over fiat trial discount
         throw new Error("TRIAL_NOT_ELIGIBLE");
       }
+
+      // If an already-used/ordered account switches phone on checkout, lock the old phone too
+      if (currentUser.phone !== validatedData.phone) {
+        const wasEligibleBefore = await isCustomerEligibleForTrial(tx, userId, currentUser.phone);
+        if (!wasEligibleBefore) {
+          await recordUsedTrialPhones(tx, [currentUser.phone], "phone_change");
+        }
+      }
+
       const user = await tx.user.update({
         where: {
           id: userId,

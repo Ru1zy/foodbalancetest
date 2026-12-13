@@ -16,6 +16,7 @@ function buildLocalDevAdmin(adminChatId: string | undefined): User {
     defaultPackage: null,
     defaultCutlery: null,
     notes: null,
+    trialUsed: true,
   };
 }
 

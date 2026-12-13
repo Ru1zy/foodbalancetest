@@ -12,6 +12,7 @@ import {
 } from "@/lib/validations";
 import { formatCombinedAddresses } from "@/lib/address-utils";
 import { profileUpdateLimiter } from "@/lib/rate-limit";
+import { isCustomerEligibleForTrial, recordUsedTrialPhones } from "@/lib/trial-eligibility";
 
 export type UpdateUserProfileResult =
   | { ok: true }
@@ -110,6 +111,18 @@ export async function updateUserProfile(
   }
 
   try {
+    const currentUser = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { phone: true },
+    });
+
+    if (currentUser && normalizedPhone && currentUser.phone !== normalizedPhone) {
+      const wasEligible = await isCustomerEligibleForTrial(prisma, userId, currentUser.phone);
+      if (!wasEligible) {
+        await recordUsedTrialPhones(prisma, [currentUser.phone, normalizedPhone], "phone_change");
+      }
+    }
+
     await prisma.user.update({
       where: { id: userId },
       data: {

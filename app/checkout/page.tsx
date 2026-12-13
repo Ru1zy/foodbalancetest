@@ -7,6 +7,7 @@ import { getCachedMenus, getCachedTariffs } from "@/lib/cache";
 import { parseCutleryCount } from "@/lib/checkout";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { getPublicSettings } from "@/app/actions/settings";
+import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
 
 export default async function CheckoutPage() {
   const cookieStore = await cookies();
@@ -23,38 +24,16 @@ export default async function CheckoutPage() {
     }
 
     if (userId) {
-      const [dbUser, existingOrdersCount, existingSubsCount] = await Promise.all([
-        prisma.user.findUnique({
-          where: { id: userId },
-          select: {
-            name: true,
-            phone: true,
-            address: true,
-            defaultCutlery: true,
-            notes: true,
-          },
-        }),
-        prisma.order.count({
-          where: {
-            userId,
-            status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
-            NOT: {
-              paymentMethod: { in: ["plata", "monobank"] },
-              isPaid: false,
-            },
-          },
-        }),
-        prisma.subscriptionPurchase.count({
-          where: {
-            userId,
-            status: { notIn: ["CANCELLED", "FAILED"] },
-            NOT: {
-              paymentMethod: "plata",
-              status: "PENDING",
-            },
-          },
-        }),
-      ]);
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          name: true,
+          phone: true,
+          address: true,
+          defaultCutlery: true,
+          notes: true,
+        },
+      });
 
       if (dbUser?.phone.startsWith("google_")) {
         redirect("/onboarding");
@@ -68,7 +47,7 @@ export default async function CheckoutPage() {
           defaultCutlery: parseCutleryCount(dbUser.defaultCutlery),
           notes: dbUser.notes,
         };
-        initialTrialEligible = existingOrdersCount === 0 && existingSubsCount === 0;
+        initialTrialEligible = await isCustomerEligibleForTrial(prisma, userId, dbUser.phone);
       }
     }
   }
