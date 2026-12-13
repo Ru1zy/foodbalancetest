@@ -194,6 +194,9 @@ export default function CheckoutPageImpl({
   const [isUploading, setIsUploading] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [isTrialEligible, setIsTrialEligible] = useState<boolean>(Boolean(initialTrialEligible));
+  const [trialCheckStatus, setTrialCheckStatus] = useState<"idle" | "checking" | "eligible" | "ineligible">(
+    initialTrialEligible ? "eligible" : "idle",
+  );
   const normalizedPhone = sanitizeTelegramPhone(customerProfile.phone);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -243,8 +246,12 @@ export default function CheckoutPageImpl({
     const normalized = normalizePhone(raw);
     if (!isValidUkrainianPhone(normalized)) {
       const timer = setTimeout(() => {
-        if (active && !authenticatedUser) {
+        if (!active) return;
+        if (!authenticatedUser) {
           setIsTrialEligible(false);
+          setTrialCheckStatus("idle");
+        } else {
+          setTrialCheckStatus(initialTrialEligible ? "eligible" : "ineligible");
         }
       }, 0);
       return () => {
@@ -254,19 +261,23 @@ export default function CheckoutPageImpl({
     }
 
     const timer = setTimeout(() => {
+      if (!active) return;
+      setTrialCheckStatus("checking");
       void checkPhoneTrialEligibilityAction(normalized)
         .then((res) => {
           if (!active) return;
-          if (authenticatedUser) {
-            setIsTrialEligible(Boolean(initialTrialEligible) && res.eligible);
-          } else {
-            setIsTrialEligible(res.eligible);
-          }
+          const nextEligible = authenticatedUser
+            ? Boolean(initialTrialEligible) && res.eligible
+            : res.eligible;
+          setIsTrialEligible(nextEligible);
+          setTrialCheckStatus(nextEligible ? "eligible" : "ineligible");
         })
         .catch(() => {
-          if (active && !authenticatedUser) {
+          if (!active) return;
+          if (!authenticatedUser) {
             setIsTrialEligible(false);
           }
+          setTrialCheckStatus("idle");
         });
     }, 350);
 
@@ -1141,6 +1152,14 @@ export default function CheckoutPageImpl({
             <CheckoutSummaryAside
               isAuthenticated={customerProfile.isAuthenticated}
               isTrialEligible={isTrialEligible}
+              trialCheckStatus={trialCheckStatus}
+              phoneValue={watchedPhone || ""}
+              onPhoneChange={(val) =>
+                methods.setValue("phone", val, {
+                  shouldValidate: true,
+                  shouldDirty: true,
+                })
+              }
               hasTwoDayInCheckout={
                 cartItems.some((it) => it.dayCount === 2 && !isIndivPackage(it.packageType)) ||
                 (currentDraftValid && cartData.totalDays === 2 && !isIndivCurrent)

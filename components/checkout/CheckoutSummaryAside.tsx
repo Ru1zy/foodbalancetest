@@ -21,6 +21,9 @@ export type AllocatedCartItem = CartItem & {
 type Props = {
   isAuthenticated?: boolean;
   isTrialEligible?: boolean;
+  trialCheckStatus?: "idle" | "checking" | "eligible" | "ineligible";
+  phoneValue?: string;
+  onPhoneChange?: (value: string) => void;
   hasTwoDayInCheckout?: boolean;
   cartData: OrderCartData;
   selectedPackageRaw: string | null;
@@ -62,6 +65,9 @@ type Props = {
 export function CheckoutSummaryAside({
   isAuthenticated,
   isTrialEligible = false,
+  trialCheckStatus = "idle",
+  phoneValue = "",
+  onPhoneChange,
   hasTwoDayInCheckout = false,
   cartData,
   selectedPackageRaw,
@@ -98,6 +104,8 @@ export function CheckoutSummaryAside({
   const totalDaysInCart = cartItems.reduce((acc, item) => acc + (item.dayCount * item.quantity), 0);
   const grandTotalDays = (currentDraftValid ? summaryDays.length * draftQuantity : 0) + totalDaysInCart;
   const totalRationLines = cartItems.length + (currentDraftValid ? 1 : 0);
+  const resolvedTrialStatus =
+    trialCheckStatus !== "idle" ? trialCheckStatus : isTrialEligible ? "eligible" : "idle";
 
   // We can track expanded states for each item. 
   // Let's use a simple Set for expanded IDs.
@@ -133,9 +141,55 @@ export function CheckoutSummaryAside({
         </div>
       </div>
 
-      {!isAuthenticated && !isTrialEligible && hasTwoDayInCheckout && (
-        <div className="mb-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/75 dark:bg-emerald-950/35 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
-          🎁 <b>Перше замовлення?</b> Введіть ваш номер телефону нижче або увійдіть в акаунт — знижка <b>-15%</b> (або <b>-10%</b> на Сушку) на 2 пробні дні застосується автоматично!
+      {!isAuthenticated && hasTwoDayInCheckout && (
+        <div
+          className={`mb-4 rounded-2xl border px-4 py-3.5 text-xs leading-relaxed transition-colors ${
+            resolvedTrialStatus === "ineligible"
+              ? "border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 text-amber-950 dark:text-amber-200"
+              : "border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/35 text-emerald-950 dark:text-emerald-200"
+          }`}
+        >
+          <div className="font-bold">
+            🎁 Перше замовлення? Знижка -15% (-10% на Сушку) на 2 пробні дні
+          </div>
+          {onPhoneChange && (
+            <div className="mt-2.5">
+              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phoneValue}
+                onChange={(e) => onPhoneChange(e.target.value)}
+                placeholder="050 123 45 67"
+                aria-label="Номер телефону для перевірки пробної знижки"
+                className={`w-full rounded-xl border bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:ring-2 ${
+                  resolvedTrialStatus === "ineligible"
+                    ? "border-amber-300 dark:border-amber-700 focus:border-amber-500 focus:ring-amber-200/60"
+                    : "border-emerald-300 dark:border-emerald-700 focus:border-emerald-500 focus:ring-emerald-200/60"
+                }`}
+              />
+            </div>
+          )}
+          <div className="mt-2 font-medium">
+            {resolvedTrialStatus === "checking" && (
+              <span>⏳ Перевіряємо номер...</span>
+            )}
+            {resolvedTrialStatus === "eligible" && (
+              <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                ✅ Вітаємо! Вам доступна знижка для нових клієнтів — ціну в кошику вже перераховано.
+              </span>
+            )}
+            {resolvedTrialStatus === "ineligible" && (
+              <span className="text-amber-800 dark:text-amber-300">
+                ℹ️ За цим номером уже оформлювалися замовлення — пробна знижка діє лише раз для нових клієнтів. Увійдіть в акаунт, щоб бачити історію та абонементи.
+              </span>
+            )}
+            {resolvedTrialStatus === "idle" && (
+              <span>
+                Введіть номер телефону — він синхронізується з формою замовлення, і знижка активується автоматично.
+              </span>
+            )}
+          </div>
         </div>
       )}
 
