@@ -62,11 +62,13 @@ export function decryptGoogleDriveRefreshToken(encrypted: string): string {
   const iv = Buffer.from(ivPart, "base64url");
   const tag = Buffer.from(tagPart, "base64url");
   const ciphertext = Buffer.from(ciphertextPart, "base64url");
-  if (iv.length !== IV_BYTES) {
-    throw new Error("Stored Google Drive token has an invalid IV.");
+  if (iv.length !== IV_BYTES || tag.length !== 16) {
+    throw new Error("Stored Google Drive token has an invalid IV or auth tag.");
   }
 
-  const decipher = createDecipheriv("aes-256-gcm", getEncryptionKey(), iv);
+  const decipher = createDecipheriv("aes-256-gcm", getEncryptionKey(), iv, {
+    authTagLength: 16,
+  });
   decipher.setAuthTag(tag);
   return Buffer.concat([
     decipher.update(ciphertext),

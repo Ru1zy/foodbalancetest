@@ -23,6 +23,7 @@ import {
   getOrderDiscount,
   getOrderTotalUah,
   getPackageLimit,
+  getSportExtraDailyPrice,
   type PackageType,
 } from "@/lib/order-logic";
 import {
@@ -103,6 +104,15 @@ function allocateOrderCopies(params: {
     balanceDaysUsed += copyBalance;
     const copyFiatDays = dayCount - copyBalance;
     fiatDays += copyFiatDays;
+
+    const balanceExtraKcalSurcharge =
+      packageType === "Sport" && extraKcal && extraKcal > 0 && copyBalance > 0
+        ? getSportExtraDailyPrice(extraKcal) * copyBalance
+        : 0;
+    if (balanceExtraKcalSurcharge > 0) {
+      fiatPrice += balanceExtraKcalSurcharge;
+      undiscountedFiatSum += balanceExtraKcalSurcharge;
+    }
     if (copyFiatDays > 0) {
       const canApplyTrial =
         trialRemaining &&

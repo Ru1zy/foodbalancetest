@@ -42,8 +42,11 @@ const allowedOrigins = [
   "www.foodbalance.com.ua",
   "foodbalancetest-production-5092.up.railway.app",
   "foodbalance.zp.ua",
-  "localhost:3000",
 ];
+
+if (process.env.NODE_ENV !== "production") {
+  allowedOrigins.push("localhost:3000");
+}
 
 const appBaseUrl = process.env.APP_BASE_URL;
 if (appBaseUrl) {
@@ -91,7 +94,20 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Content-Security-Policy",
-            value: "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org telegram:;",
+            value: "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org telegram:; object-src 'none'; base-uri 'self';",
+          },
+        ],
+      },
+      {
+        source: "/admin/:path*",
+        headers: [
+          {
+            key: "X-Frame-Options",
+            value: "DENY",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
           },
         ],
       },

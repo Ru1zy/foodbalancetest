@@ -8,6 +8,8 @@ import {
   getGoogleRedirectUri 
 } from "@/lib/google-auth";
 import { createPublicRedirectUrl } from "@/lib/site-config";
+import { safeRelativePath } from "@/lib/security-utils";
+import { timingSafeStringEqual } from "@/lib/server-security";
 
 export const runtime = "nodejs";
 
@@ -24,7 +26,7 @@ export async function GET(request: Request) {
   const savedState = cookieStore.get("google_oauth_state")?.value;
   cookieStore.delete("google_oauth_state");
 
-  if (!returnedState || !savedState || returnedState !== savedState) {
+  if (!returnedState || !savedState || !timingSafeStringEqual(returnedState, savedState)) {
     return NextResponse.redirect(redirectTo("/auth/error?error=csrf_state_mismatch"));
   }
 
@@ -97,9 +99,7 @@ export async function GET(request: Request) {
     // Check for saved returnTo path
     const savedReturnTo = cookieStore.get("google_oauth_return_to")?.value;
     cookieStore.delete("google_oauth_return_to");
-    const safeReturn = savedReturnTo && savedReturnTo.startsWith("/") && !savedReturnTo.startsWith("//")
-      ? savedReturnTo
-      : "/profile";
+    const safeReturn = savedReturnTo ? safeRelativePath(savedReturnTo) : "/profile";
 
     // Redirect based on phone status
     const redirectPath = user.phone.startsWith("google_") ? "/onboarding" : safeReturn;

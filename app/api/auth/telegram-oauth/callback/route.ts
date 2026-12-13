@@ -65,13 +65,15 @@ export async function GET(request: Request) {
 
   const oauthData: TelegramOAuthData = {
     id: searchParams.get("id") || "",
-    first_name: searchParams.get("first_name") || undefined,
-    last_name: searchParams.get("last_name") || undefined,
-    username: searchParams.get("username") || undefined,
-    photo_url: searchParams.get("photo_url") || undefined,
     auth_date: searchParams.get("auth_date") || "",
     hash: searchParams.get("hash") || "",
   };
+  for (const field of ["first_name", "last_name", "username", "photo_url"] as const) {
+    const val = searchParams.get(field);
+    if (val) {
+      oauthData[field] = val;
+    }
+  }
 
   if (!oauthData.id || !oauthData.hash) {
     return NextResponse.redirect(createPublicRedirectUrl("/auth/error?error=invalid_oauth_data", request));

@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { getAllMenuItems } from "@/app/actions/menu-impl";
 import { MenuItem } from "@/lib/menu-types";
 import MenuPhotoUpload from "./MenuPhotoUpload";
@@ -15,6 +17,10 @@ const dayNames: Record<number, string> = {
 };
 
 export default async function AdminMenuPage() {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    notFound();
+  }
   const menuItems = await getAllMenuItems();
 
   return (

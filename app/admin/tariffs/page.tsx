@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { getAllTariffs, getPromoMaterialsAction, getTariffAddonsAction, getDeliveryShowcaseAction } from "@/app/actions/tariff-impl";
 import TariffRow from "./TariffRow";
 import TariffAddonsManager from "./TariffAddonsManager";
@@ -6,6 +8,10 @@ import DeliveryShowcaseManager from "./DeliveryShowcaseManager";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 
 export default async function TariffsPage() {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    notFound();
+  }
   const [tariffs, promoMaterials, addons, showcaseConfig] = await Promise.all([
     getAllTariffs(),
     getPromoMaterialsAction(),

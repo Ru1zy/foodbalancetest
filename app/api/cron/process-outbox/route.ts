@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { processAllOutboxJobs } from "@/lib/outbox";
+import { timingSafeStringEqual } from "@/lib/server-security";
 
 // This endpoint can be called by Vercel Cron or any other scheduler
 // Example: GET /api/cron/process-outbox
@@ -11,9 +12,10 @@ export async function GET(request: Request) {
   }
 
   const authHeader = request.headers.get("authorization")?.trim();
+  const vercelCronHeader = request.headers.get("x-vercel-cron")?.trim();
   if (
-    authHeader !== `Bearer ${cronSecret}` &&
-    request.headers.get("x-vercel-cron")?.trim() !== cronSecret
+    !timingSafeStringEqual(authHeader, `Bearer ${cronSecret}`) &&
+    !timingSafeStringEqual(vercelCronHeader, cronSecret)
   ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

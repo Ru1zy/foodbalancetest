@@ -22,6 +22,7 @@ import {
 } from "@/lib/googleSheets";
 import { kyivDayRangeUtc, kyivTodayParts, resolveNearestYearForDayMonth } from "@/lib/order-logic";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
+import { escapeSheetCell } from "@/lib/security-utils";
 import {
   reconcileOrRebuildMonthlyTabFromDb,
   syncDeliveryScheduleFromMonthlySheet,
@@ -1858,14 +1859,14 @@ export async function exportToKitchenSheet(
         const sheetPhone = cleanPhone ? "'" + cleanPhone : "";
 
         return [
-          order.user.name || "", // C
+          escapeSheetCell(order.user.name || ""), // C
           sheetPhone, // D (Add apostrophe to preserve 0)
-          order.user.address || "", // E
+          escapeSheetCell(order.user.address || ""), // E
           order.user.chatId || "", // F
           order.packageType || "", // G
           formattedDishes || "Меню не знайдено", // H
           order.cutlery ? `${order.cutlery} шт` : "0 шт", // I
-          order.deliveryNote || "", // J
+          escapeSheetCell(order.deliveryNote || ""), // J
           dailyPrice, // K
         ];
       })

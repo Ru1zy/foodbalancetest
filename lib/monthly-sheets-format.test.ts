@@ -66,16 +66,16 @@ test("formatMonthlyPaymentCell avoids duplicating 'Абонемент' for pure 
   assert.equal(formatMonthlyPaymentCell(subscriptionOrder), "✅ Оплачено");
 });
 
-test("formatMonthlyPaymentCell preserves fiat payment status on split subscription + cash/mono orders", () => {
-  assert.equal(
-    formatMonthlyPaymentCell({
-      balanceDaysUsed: 1,
-      price: 670,
-      isPaid: false,
-      paymentMethod: "plata",
-    }),
-    "💳 Моно — ⏳ Очікує",
-  );
+test("formatMonthlyPaymentCell preserves fiat payment status and cash price on split subscription + cash/mono orders", () => {
+  const splitOrder = {
+    balanceDaysUsed: 1,
+    price: 670,
+    isPaid: false,
+    paymentMethod: "plata",
+    packageType: "Balance",
+  };
+  assert.equal(formatMonthlyPriceCell(splitOrder, false, () => false), "670");
+  assert.equal(formatMonthlyPaymentCell(splitOrder), "💳 Моно — ⏳ Очікує");
 });
 
 test("joinDishesCompact expands quantities without spaces around '+'", () => {

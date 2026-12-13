@@ -8,6 +8,7 @@ import prisma from "@/lib/prisma";
 import { getPublicAppUrl } from "@/lib/site-config";
 import { getPublicSettings } from "@/app/actions/settings";
 import { buildTelegramAutoReplyPayload } from "@/lib/telegram-auto-reply";
+import { timingSafeStringEqual } from "@/lib/server-security";
 
 export const runtime = "nodejs";
 
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false }, { status: 503 });
     }
 
-    if (headerToken !== webhookSecret) {
+    if (!timingSafeStringEqual(headerToken, webhookSecret)) {
       console.warn("Telegram webhook rejected: invalid secret token");
       return NextResponse.json({ ok: false }, { status: 401 });
     }
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
 
         await sendTelegramRequest("sendMessage", {
           chat_id: chatId,
-          text: "🔐 Підтвердіть вхід на сайт FoodBalance\n\nНатисніть кнопку нижче для авторизації.",
+          text: "🔐 Підтвердіть вхід на сайт FoodBalance\n\nНатискайте кнопку лише якщо ВИ самі щойно почали вхід на сайті.",
           reply_markup: {
             inline_keyboard: [[
               { text: "✅ Підтвердити вхід", callback_data: `confirm_${token}` }

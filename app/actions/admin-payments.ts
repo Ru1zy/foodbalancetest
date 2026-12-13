@@ -289,6 +289,19 @@ export async function rejectOrderPaymentAction(
             cancelReason: `Rejected by ${adminName}: No payment received`,
           },
         });
+
+        // Refund subscription days spent on a split order so they don't burn
+        if (order.balanceDaysUsed > 0 && order.status !== "cancelled" && order.status !== "Скасовано") {
+          const bal = await tx.userBalance.findFirst({
+            where: { userId: order.userId, packageId: order.packageType },
+          });
+          if (bal) {
+            await tx.userBalance.update({
+              where: { id: bal.id },
+              data: { usedDays: Math.max(0, bal.usedDays - order.balanceDaysUsed) },
+            });
+          }
+        }
       });
     } else {
       // Money WAS received! Client paid via IBAN/money, but admin refused/cancelled the order.
@@ -312,6 +325,18 @@ export async function rejectOrderPaymentAction(
             cancelReason: `Cancelled by ${adminName} (Money received - refund required)`,
           },
         });
+
+        if (order.balanceDaysUsed > 0 && order.status !== "cancelled" && order.status !== "Скасовано") {
+          const bal = await tx.userBalance.findFirst({
+            where: { userId: order.userId, packageId: order.packageType },
+          });
+          if (bal) {
+            await tx.userBalance.update({
+              where: { id: bal.id },
+              data: { usedDays: Math.max(0, bal.usedDays - order.balanceDaysUsed) },
+            });
+          }
+        }
 
         // Cancel in sheets if any day tabs exist
         for (const d of order.days) {
@@ -642,7 +667,7 @@ export async function resolveSubscriptionRefundWithBalanceAction(purchaseId: str
       const claimed = await tx.subscriptionPurchase.updateMany({
         where: {
           id: purchaseId,
-          status: { not: "PAID" },
+          status: { in: ["CANCELLED", "PENDING", "FAILED"] },
         },
         data: {
           status: "PAID",

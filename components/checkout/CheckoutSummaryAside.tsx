@@ -133,6 +133,12 @@ export function CheckoutSummaryAside({
         </div>
       </div>
 
+      {!isAuthenticated && !isTrialEligible && hasTwoDayInCheckout && (
+        <div className="mb-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/75 dark:bg-emerald-950/35 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
+          🎁 <b>Перше замовлення?</b> Введіть ваш номер телефону нижче або увійдіть в акаунт — знижка <b>-15%</b> (або <b>-10%</b> на Сушку) на 2 пробні дні застосується автоматично!
+        </div>
+      )}
+
       <div className="space-y-4">
         {/* Render Finalized Cart Items */}
         {cartItems.map((item, idx) => {
@@ -389,12 +395,6 @@ export function CheckoutSummaryAside({
       {incompleteDaysCount > 0 && (
         <div className="mt-5 rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
           Увага: {incompleteDaysCount} дн. зібрані не повністю і не потраплять у замовлення.
-        </div>
-      )}
-
-      {!isAuthenticated && !isTrialEligible && hasTwoDayInCheckout && (
-        <div className="mt-5 rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/75 dark:bg-emerald-950/35 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
-          🎁 <b>Перше замовлення?</b> Введіть ваш номер телефону нижче або увійдіть в акаунт — знижка <b>-15%</b> (або <b>-10%</b> на Сушку) на 2 пробні дні застосується автоматично!
         </div>
       )}
 

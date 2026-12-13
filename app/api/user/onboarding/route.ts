@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import prisma from "@/lib/prisma";
 import { verifyAuthToken } from "@/lib/auth-token";
-import { normalizePhone } from "@/lib/phone-utils";
+import { isValidUkrainianPhone, normalizePhone } from "@/lib/phone-utils";
 import { generateOTPCode, sendTelegramOTP } from "@/lib/telegram-otp";
+import { isGooglePlaceholderPhone } from "@/lib/google-auth";
+import { assertSameOriginRequest } from "@/lib/server-security";
+import { profileUpdateLimiter, otpRequestLimiter, otpGuessLimiter } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -12,6 +15,10 @@ type OnboardingRequest = {
 };
 
 export async function POST(request: Request) {
+  if (!assertSameOriginRequest(request)) {
+    return NextResponse.json({ message: "Forbidden", ok: false }, { status: 403 });
+  }
+
   try {
     // Get current user from session
     const cookieStore = await cookies();
@@ -24,7 +31,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = await verifyAuthToken(authToken);
+    let userId: string | null = null;
+    try {
+      userId = await verifyAuthToken(authToken);
+    } catch {
+      userId = null;
+    }
 
     if (!userId) {
       return NextResponse.json(
@@ -46,21 +58,50 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!isGooglePlaceholderPhone(currentUser.phone)) {
+      return NextResponse.json(
+        { message: "Номер телефону вже прив'язано. Змініть його у профілі.", ok: false },
+        { status: 403 }
+      );
+    }
+
+    if (!profileUpdateLimiter.check(`onboarding:${currentUser.id}`)) {
+      return NextResponse.json(
+        { message: "Забагато спроб. Зачекайте кілька хвилин.", ok: false },
+        { status: 429 }
+      );
+    }
+
     // Parse request body
     const body = (await request.json()) as OnboardingRequest;
     const normalizedPhone = normalizePhone(body.phone);
 
-    if (!normalizedPhone || normalizedPhone.length < 10) {
+    if (!normalizedPhone || !isValidUkrainianPhone(normalizedPhone)) {
       return NextResponse.json(
-        { message: "Неправильний формат телефону", ok: false },
+        { message: "Неправильний або недійсний формат українського номера телефону", ok: false },
         { status: 400 }
+      );
+    }
+
+    if (otpGuessLimiter.isBlocked(currentUser.id) || otpGuessLimiter.isBlocked(normalizedPhone)) {
+      const remaining = Math.max(
+        otpGuessLimiter.getRemainingCooldownSeconds(currentUser.id),
+        otpGuessLimiter.getRemainingCooldownSeconds(normalizedPhone)
+      );
+      const mins = Math.max(1, Math.ceil(remaining / 60));
+      return NextResponse.json(
+        {
+          message: `Забагато невірних спроб введення коду. Зачекайте ${mins} хв перед новою спробою.`,
+          ok: false,
+        },
+        { status: 429 }
       );
     }
 
     // Check if phone already exists
     const existingUser = await prisma.user.findUnique({
       where: { phone: normalizedPhone },
-      select: { id: true, chatId: true, name: true },
+      select: { id: true, chatId: true },
     });
 
     // SCENARIO A: Phone is free
@@ -93,24 +134,6 @@ export async function POST(request: Request) {
           ok: false,
         },
         { status: 400 }
-      );
-    }
-
-    // Rate limit OTP requests to prevent Telegram spam
-    const { otpRequestLimiter, otpGuessLimiter } = await import("@/lib/rate-limit");
-
-    if (otpGuessLimiter.isBlocked(currentUser.id) || otpGuessLimiter.isBlocked(normalizedPhone)) {
-      const remaining = Math.max(
-        otpGuessLimiter.getRemainingCooldownSeconds(currentUser.id),
-        otpGuessLimiter.getRemainingCooldownSeconds(normalizedPhone)
-      );
-      const mins = Math.max(1, Math.ceil(remaining / 60));
-      return NextResponse.json(
-        {
-          message: `Забагато невірних спроб введення коду. Зачекайте ${mins} хв перед новою спробою.`,
-          ok: false,
-        },
-        { status: 429 }
       );
     }
 
@@ -162,7 +185,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       requireOtp: true,
       ok: true,
-      message: `Код підтвердження надіслано в Telegram на акаунт ${existingUser.name}`,
+      message: "Код підтвердження надіслано в Telegram власника цього номера",
     });
   } catch (error) {
     console.error("Onboarding error:", error);

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getGoogleRedirectUri } from "@/lib/google-auth";
+import { safeRelativePath } from "@/lib/security-utils";
 
 export const runtime = "nodejs";
 
@@ -27,7 +28,8 @@ export async function GET(request: Request) {
   googleAuthUrl.searchParams.set("state", state);
 
   const { searchParams } = new URL(request.url);
-  const returnTo = searchParams.get("returnTo");
+  const rawReturnTo = searchParams.get("returnTo");
+  const returnTo = rawReturnTo ? safeRelativePath(rawReturnTo) : null;
 
   const response = NextResponse.redirect(googleAuthUrl.toString());
   response.cookies.set("google_oauth_state", state, {
@@ -38,7 +40,7 @@ export async function GET(request: Request) {
     path: "/",
   });
 
-  if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
+  if (rawReturnTo && returnTo) {
     response.cookies.set("google_oauth_return_to", returnTo, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

@@ -1,7 +1,11 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { assertSameOriginRequest } from "@/lib/server-security";
 
-export async function POST() {
+export async function POST(request: Request) {
+  if (!assertSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const cookieStore = await cookies();
   const isProduction = process.env.NODE_ENV === "production";
 

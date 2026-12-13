@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
 /**
@@ -98,16 +99,16 @@ export async function uploadPublicObject(
 
   const client = getClient(env);
 
-  const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-  const randomSuffix = Math.random().toString(36).slice(2, 10);
+  const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_").slice(-80) || "upload";
+  const randomSuffix = randomUUID().replace(/-/g, "").slice(0, 12);
   const prefix = options?.prefix ? `${options.prefix.replace(/\/+$/, "")}/` : "";
   const key = `${prefix}${Date.now()}-${randomSuffix}-${safeName}`;
 
   const arrayBuffer = await file.arrayBuffer();
   const body = new Uint8Array(arrayBuffer);
 
-  const isPdf = file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
-  const contentType = isPdf ? "application/pdf" : (file.type || "application/octet-stream");
+  const contentType = file.type || "application/octet-stream";
+  const isPdf = contentType === "application/pdf";
 
   await client.send(
     new PutObjectCommand({
@@ -115,6 +116,7 @@ export async function uploadPublicObject(
       Key: key,
       Body: body,
       ContentType: contentType,
+      ...(isPdf ? { ContentDisposition: "attachment" } : {}),
       CacheControl: "public, max-age=31536000, immutable",
     }),
   );

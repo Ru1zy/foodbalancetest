@@ -5,6 +5,7 @@ import { headers, cookies } from "next/headers";
 import { receiptUploadLimiter } from "@/lib/rate-limit";
 import { verifyAuthToken } from "@/lib/auth-token";
 import { detectReceiptMimeType } from "@/lib/file-validation";
+import { getClientIpFromHeaders } from "@/lib/server-security";
 
 const MAX_RECEIPT_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf"];
@@ -23,10 +24,7 @@ export async function uploadReceiptAction(formData: FormData) {
   }
 
   // Allow guest IBAN checkouts to upload receipts too, rate-limited by client IP
-  const clientIp =
-    headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    headerList.get("x-real-ip")?.trim() ||
-    "unknown";
+  const clientIp = getClientIpFromHeaders(headerList);
   const rateLimitKey = userId ? `user:${userId}` : `ip:${clientIp}`;
 
   if (!receiptUploadLimiter.check(rateLimitKey)) {
@@ -78,7 +76,6 @@ export async function uploadReceiptAction(formData: FormData) {
     return { ok: true, url: result.url };
   } catch (error: unknown) {
     console.error("Failed to upload receipt:", error);
-    const message = error instanceof Error ? error.message : "Не вдалося завантажити квитанцію";
-    return { ok: false, error: message };
+    return { ok: false, error: "Не вдалося завантажити квитанцію. Спробуйте пізніше." };
   }
 }

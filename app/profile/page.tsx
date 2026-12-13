@@ -232,6 +232,14 @@ export default async function ProfilePage(
 
   const dbUser = await prisma.user.findUnique({
     where: { id: userId },
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      address: true,
+      defaultCutlery: true,
+      notes: true,
+    },
   });
 
   if (!dbUser) {
@@ -244,7 +252,10 @@ export default async function ProfilePage(
   }
 
   const user = {
-    ...dbUser,
+    id: dbUser.id,
+    name: dbUser.name,
+    address: dbUser.address,
+    notes: dbUser.notes,
     defaultCutlery: parseCutleryCount(dbUser.defaultCutlery),
     phone: sanitizeTelegramPhone(dbUser.phone),
   };
@@ -290,7 +301,19 @@ export default async function ProfilePage(
       where: { id: { in: orderIds } }, 
       include: { days: { select: { id: true, deliveryDate: true, status: true } } } 
     }) : Promise.resolve([]),
-    purchaseIds.length > 0 ? prisma.subscriptionPurchase.findMany({ where: { id: { in: purchaseIds } } }) : Promise.resolve([])
+    purchaseIds.length > 0
+      ? prisma.subscriptionPurchase.findMany({
+          where: { id: { in: purchaseIds } },
+          select: {
+            id: true,
+            packageId: true,
+            days: true,
+            finalPrice: true,
+            status: true,
+            createdAt: true,
+          },
+        })
+      : Promise.resolve([]),
   ]);
 
   // Resolve dish names for all orders

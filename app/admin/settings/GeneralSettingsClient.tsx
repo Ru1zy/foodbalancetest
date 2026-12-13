@@ -45,6 +45,7 @@ import {
   DELIVERY_TEMPLATE_VARIABLES,
   renderDeliveryNotificationMessage,
 } from "@/lib/delivery-notification-template";
+import { sanitizeTelegramPreviewHtml } from "@/lib/security-utils";
 
 interface Props {
   initialSettings: AdminSettingsFormData;
@@ -464,16 +465,18 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                 <div
                   className="rounded-xl bg-slate-800/90 border border-slate-700 p-3 text-xs leading-relaxed whitespace-pre-wrap"
                   dangerouslySetInnerHTML={{
-                    __html: renderDeliveryNotificationMessage({
-                      template: formData.deliveryMessageTemplate,
-                      clientName: "Олена Коваленко",
-                      deliveryTime: "17:00-17:30",
-                      deliveryDateLabel: "07.12",
-                      deliveryNote: "Очікуйте біля 2 під'їзду",
-                      ordersSummary: formData.deliveryMessageTemplate.includes("{orders}")
-                        ? "📦 <b>Ваші раціони на доставку (07.12) — 2 шт.:</b>\n1. <b>Balance</b> — омлет, суп, паста\n2. <b>Sport</b> — тост, борщ(1.5), каша(1.5)"
-                        : undefined,
-                    }),
+                    __html: sanitizeTelegramPreviewHtml(
+                      renderDeliveryNotificationMessage({
+                        template: formData.deliveryMessageTemplate,
+                        clientName: "Олена Коваленко",
+                        deliveryTime: "17:00-17:30",
+                        deliveryDateLabel: "07.12",
+                        deliveryNote: "Очікуйте біля 2 під'їзду",
+                        ordersSummary: formData.deliveryMessageTemplate.includes("{orders}")
+                          ? "📦 <b>Ваші раціони на доставку (07.12) — 2 шт.:</b>\n1. <b>Balance</b> — омлет, суп, паста\n2. <b>Sport</b> — тост, борщ(1.5), каша(1.5)"
+                          : undefined,
+                      }),
+                    ),
                   }}
                 />
               </div>

@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { verifyAuthToken, createAuthToken, AUTH_TOKEN_MAX_AGE } from "@/lib/auth-token";
 import { normalizePhone } from "@/lib/phone-utils";
+import { assertSameOriginRequest } from "@/lib/server-security";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,10 @@ type MergeRequest = {
 };
 
 export async function POST(request: Request) {
+  if (!assertSameOriginRequest(request)) {
+    return NextResponse.json({ message: "Forbidden", ok: false }, { status: 403 });
+  }
+
   try {
     // Get current user from session
     const cookieStore = await cookies();
@@ -25,7 +30,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const currentUserId = await verifyAuthToken(authToken);
+    let currentUserId: string | null = null;
+    try {
+      currentUserId = await verifyAuthToken(authToken);
+    } catch {
+      currentUserId = null;
+    }
 
     if (!currentUserId) {
       return NextResponse.json(
@@ -160,7 +170,7 @@ export async function POST(request: Request) {
     // Get old user (Telegram user with real phone)
     const oldUser = await prisma.user.findUnique({
       where: { phone: normalizedPhone },
-      select: { id: true, chatId: true },
+      select: { id: true, chatId: true, email: true, googleId: true, avatarUrl: true },
     });
 
     if (!oldUser) {
@@ -244,9 +254,9 @@ export async function POST(request: Request) {
       await tx.user.update({
         where: { id: oldUser.id },
         data: {
-          email: currentUser.email,
-          googleId: currentUser.googleId,
-          avatarUrl: currentUser.avatarUrl,
+          email: currentUser.email || oldUser.email,
+          googleId: currentUser.googleId || oldUser.googleId,
+          avatarUrl: currentUser.avatarUrl || oldUser.avatarUrl,
         },
       });
 

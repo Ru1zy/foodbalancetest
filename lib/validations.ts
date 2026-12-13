@@ -81,17 +81,19 @@ export const checkoutSchema = z.object({
   address: z
     .string()
     .min(5, "Введіть повну адресу доставки")
+    .max(300, "Адреса занадто довга (максимум 300 символів)")
     .refine((val) => !isUnsupportedDeliveryCity(val), {
       message: UNSUPPORTED_CITY_ERROR,
     }),
-  comment: z.string(),
+  comment: z.string().max(1000, "Коментар занадто довгий (максимум 1000 символів)"),
   cutlery: z.number().int().min(0).max(10),
-  paymentMethod: z.enum(["balance", "card", "cash", "fiat", "plata", "bank_transfer"]),
+  paymentMethod: z.enum(["balance", "cash", "plata", "bank_transfer"]),
   receiptUrl: z
     .string()
     .trim()
+    .max(500, "Посилання на квитанцію занадто довге")
     .refine(
-      (val) => !val || /^https?:\/\//i.test(val) || val.startsWith("/"),
+      (val) => !val || (/^https:\/\/[^\s]+$/i.test(val) && !val.includes("..")),
       "Некоректне посилання на квитанцію",
     )
     .optional(),

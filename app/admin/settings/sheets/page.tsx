@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { getAllSheetConfigs } from "@/app/actions/sheet-config-impl";
 import {
   getGoogleDriveConnectionStatus,
@@ -48,6 +50,11 @@ export default async function SheetSettingsPage({
 }: {
   searchParams: SearchParams;
 }) {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    notFound();
+  }
+
   const [configs, driveStatus, params] = await Promise.all([
     getAllSheetConfigs(),
     getGoogleDriveConnectionStatus(),

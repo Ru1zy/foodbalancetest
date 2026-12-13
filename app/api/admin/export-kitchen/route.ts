@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
+import { escapeSheetCell } from "@/lib/security-utils";
 import {
   findDeliveryOrdersForRange,
   type DeliveryOrderWithUser,
@@ -206,17 +207,20 @@ export async function GET(request: Request) {
     csv += "Клієнт,Телефон,Адреса,Chat ID,Пакет,Страви,Прибори,Особливості\n";
 
     for (const row of exportData) {
-      const escapeCsv = (str: string | number) => `"${String(str).replace(/"/g, '""')}"`;
+      const escapeCsv = (str: string | number, guardFormula: boolean = false) => {
+        const raw = guardFormula ? escapeSheetCell(str) : String(str);
+        return `"${raw.replace(/"/g, '""')}"`;
+      };
 
       csv += [
-        escapeCsv(row.name),
-        escapeCsv(row.phone),
-        escapeCsv(row.address),
-        escapeCsv(row.chatId),
-        escapeCsv(row.packageType),
-        escapeCsv(row.dishes),
-        escapeCsv(row.cutlery),
-        escapeCsv(row.notes),
+        escapeCsv(row.name, true),
+        escapeCsv(row.phone, false),
+        escapeCsv(row.address, true),
+        escapeCsv(row.chatId, false),
+        escapeCsv(row.packageType, true),
+        escapeCsv(row.dishes, true),
+        escapeCsv(row.cutlery, false),
+        escapeCsv(row.notes, true),
       ].join(",");
       csv += "\n";
     }

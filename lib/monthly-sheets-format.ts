@@ -19,8 +19,8 @@ export function formatMonthlyPriceCell(
   isCustom: boolean,
   isIndivPackageFn: (packageType: string) => boolean,
 ): string {
-  if (order.balanceDaysUsed > 0) return "Абонемент";
   if (order.price != null && order.price > 0) return String(order.price);
+  if (order.balanceDaysUsed > 0) return "Абонемент";
   if (isCustom || isIndivPackageFn(order.packageType)) return "Індивідуально";
   return order.price != null ? String(order.price) : "";
 }

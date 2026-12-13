@@ -4,6 +4,7 @@ import {
   getUpcomingMonthKey,
 } from "@/lib/google-drive";
 import { sendAdminAlert } from "@/lib/telegram";
+import { timingSafeStringEqual } from "@/lib/server-security";
 
 export const runtime = "nodejs";
 
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
   }
 
   const expectedToken = `Bearer ${cronSecret}`;
-  if (authHeader !== expectedToken) {
+  if (!timingSafeStringEqual(authHeader, expectedToken)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

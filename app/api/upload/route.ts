@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { getStorageEnv, uploadPublicObject } from "@/lib/storage";
 import { detectImageMimeType, ALLOWED_IMAGE_MIMES } from "@/lib/file-validation";
+import { assertSameOriginRequest } from "@/lib/server-security";
 
 // Only admins may upload, and only images up to MAX_UPLOAD_BYTES.
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export async function POST(request: NextRequest) {
+  if (!assertSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   try {
     const adminUser = await getAuthenticatedAdminUser();
     if (!adminUser) {

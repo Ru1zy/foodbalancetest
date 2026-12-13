@@ -12,6 +12,13 @@ import type { MonthlyPaymentOutcome } from "@/lib/monthly-sheets-format";
 import { revalidatePath } from "next/cache";
 import { sendAdminAlert } from "@/lib/telegram";
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function formatUnderpaymentAlert(params: {
   type: string;
   reference: string;
@@ -24,8 +31,8 @@ function formatUnderpaymentAlert(params: {
 
   return [
     "⚠️ <b>Увага! Недоплата в Monobank</b>",
-    `<b>Тип:</b> ${params.type}`,
-    `<b>Reference:</b> <code>${params.reference}</code>`,
+    `<b>Тип:</b> ${escapeHtml(params.type)}`,
+    `<b>Reference:</b> <code>${escapeHtml(params.reference)}</code>`,
     `<b>Очікувалось:</b> ${expectedUah} ₴`,
     `<b>Отримано:</b> ${actualUah} ₴`,
     `<b>Недоплата:</b> ${diffUah} ₴`,
@@ -79,7 +86,7 @@ export async function POST(request: Request) {
       await sendAdminAlert(
         [
           "🔄 <b>Повернення коштів у Monobank Plata</b>",
-          `<b>Reference:</b> <code>${reference}</code>`,
+          `<b>Reference:</b> <code>${escapeHtml(reference)}</code>`,
           typeof amount === "number" ? `<b>Сума:</b> ${(amount / 100).toFixed(2)} ₴` : null,
           "⚠️ <i>Перевірте статус замовлення або абонемента в адмін-панелі та скоригуйте дні/таблицю вручну.</i>",
         ]
@@ -124,7 +131,7 @@ export async function POST(request: Request) {
 
         if (transition === "ALERT_CANCELLED_PAID") {
           deferredAlerts.push(
-            `⚠️ <b>Оплата Monobank надійшла на скасований абонемент!</b>\nReference: <code>${reference}</code>\nПакет: ${purchase.packageId} (${purchase.days} дн., ${purchase.finalPrice} ₴)\nПеревірте розділ «Оплати» та за потреби нарахуйте дні клієнту вручну.`,
+            `⚠️ <b>Оплата Monobank надійшла на скасований абонемент!</b>\nReference: <code>${escapeHtml(reference)}</code>\nПакет: ${escapeHtml(purchase.packageId)} (${purchase.days} дн., ${purchase.finalPrice} ₴)\nПеревірте розділ «Оплати» та за потреби нарахуйте дні клієнту вручну.`,
           );
           return;
         }
@@ -262,7 +269,7 @@ export async function POST(request: Request) {
               data: { isPaid: true, paymentMethod: "plata" },
             });
             deferredAlerts.push(
-              `⚠️ <b>Оплата Monobank надійшла на скасоване замовлення!</b>\nReference: <code>${reference}</code>\nID: <code>${unpaidCancelledIds.join(", ")}</code>\nПеревірте розділ «Оплати → До повернення».`,
+              `⚠️ <b>Оплата Monobank надійшла на скасоване замовлення!</b>\nReference: <code>${escapeHtml(reference)}</code>\nID: <code>${unpaidCancelledIds.map((id) => escapeHtml(id)).join(", ")}</code>\nПеревірте розділ «Оплати → До повернення».`,
             );
           }
 

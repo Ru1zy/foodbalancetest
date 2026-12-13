@@ -10,6 +10,11 @@ import { cookies } from "next/headers";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
+import { subscriptionLimiter } from "@/lib/rate-limit";
+import { isTrustedReceiptUrl } from "@/lib/server-security";
+
+const ALLOWED_SUB_PAYMENT_METHODS = new Set(["bank_transfer", "cash", "plata"]);
+const MAX_PENDING_ADVANCE_DAYS = 30;
 
 export async function createSubscriptionPurchaseAction(
   packageId: string,
@@ -34,6 +39,27 @@ export async function createSubscriptionPurchaseAction(
   }
   if (!userId) {
     return { ok: false, error: "Invalid token" };
+  }
+
+  if (!ALLOWED_SUB_PAYMENT_METHODS.has(paymentMethod)) {
+    return { ok: false, error: "Некоректний спосіб оплати" };
+  }
+
+  const cleanReceiptUrl = typeof receiptUrl === "string" ? receiptUrl.trim() : undefined;
+  if (!isTrustedReceiptUrl(cleanReceiptUrl)) {
+    return { ok: false, error: "Некоректне посилання на квитанцію." };
+  }
+  if (paymentMethod === "bank_transfer" && !cleanReceiptUrl) {
+    return { ok: false, error: "Будь ласка, додайте квитанцію про оплату." };
+  }
+
+  const cleanReceiptEmail = typeof receiptEmail === "string" ? receiptEmail.trim() : undefined;
+  if (sendEmailReceipt && (!cleanReceiptEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanReceiptEmail) || cleanReceiptEmail.length > 200)) {
+    return { ok: false, error: "Введіть коректний email для отримання квитанції." };
+  }
+
+  if (!subscriptionLimiter.check(`sub:${userId}`)) {
+    return { ok: false, error: "Забагато запитів. Зачекайте кілька хвилин." };
   }
 
   // Fetch true base price from database to prevent price spoofing
@@ -96,18 +122,39 @@ export async function createSubscriptionPurchaseAction(
         throw new Error("DUPLICATE_SUBMISSION");
       }
 
-      // Trial restriction: max once per user, and ONLY for new clients (when 2-day trial discount applies)
+      // Keep instant CREDITED_PENDING_CONFIRMATION advance UX, capped at 30 unconfirmed days total
+      if (!isPlata) {
+        const pendingAdvanceAgg = await tx.subscriptionPurchase.aggregate({
+          where: { userId, status: "CREDITED_PENDING_CONFIRMATION" },
+          _sum: { days: true },
+        });
+        const pendingAdvanceDays = pendingAdvanceAgg._sum.days ?? 0;
+        if (pendingAdvanceDays + days > MAX_PENDING_ADVANCE_DAYS) {
+          throw new Error("PENDING_ADVANCE_LIMIT");
+        }
+      }
+
+      // Trial restriction: max once per user, and ONLY for new clients (when 2-day trial discount applies).
+      // Ignore abandoned unpaid Monobank Plata invoices so retrying payment doesn't consume eligibility.
       if (days === 2 && discountAmount > 0) {
         const existingOrder = await tx.order.findFirst({
           where: {
             userId,
             status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+            NOT: {
+              paymentMethod: { in: ["plata", "monobank"] },
+              isPaid: false,
+            },
           },
         });
         const existingSubscription = await tx.subscriptionPurchase.findFirst({
           where: {
             userId,
             status: { notIn: ["CANCELLED", "FAILED"] },
+            NOT: {
+              paymentMethod: "plata",
+              status: "PENDING",
+            },
           },
         });
         if (existingOrder || existingSubscription) {
@@ -125,9 +172,9 @@ export async function createSubscriptionPurchaseAction(
           finalPrice: totalDiscounted,
           status: isPlata ? "PENDING" : "CREDITED_PENDING_CONFIRMATION",
           paymentMethod,
-          receiptUrl: receiptUrl || null,
-          sendEmailReceipt,
-          receiptEmail: receiptEmail || null,
+          receiptUrl: cleanReceiptUrl || null,
+          sendEmailReceipt: Boolean(sendEmailReceipt),
+          receiptEmail: cleanReceiptEmail || null,
         },
       });
 
@@ -197,12 +244,17 @@ export async function createSubscriptionPurchaseAction(
     if (error instanceof Error && error.message === "TRIAL_NOT_ELIGIBLE") {
       return { ok: false, error: "Пробний тариф на 2 дні доступний лише один раз для нових клієнтів." };
     }
+    if (error instanceof Error && error.message === "PENDING_ADVANCE_LIMIT") {
+      return {
+        ok: false,
+        error: "Ліміт авансових днів на перевірці — максимум 30 днів. Дочекайтеся підтвердження попередньої оплати або оплатіть карткою через Monobank.",
+      };
+    }
     if (error instanceof Error && error.message === "DUPLICATE_SUBMISSION") {
       return { ok: false, error: "Запит вже обробляється, зачекайте кілька секунд." };
     }
     console.error("Failed to create subscription purchase:", error);
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    return { ok: false, error: message };
+    return { ok: false, error: "Не вдалося оформити абонемент. Спробуйте пізніше." };
   }
 }
 

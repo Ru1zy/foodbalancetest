@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { checkoutLimiter, trialCheckLimiter } from "@/lib/rate-limit";
+import { checkoutLimiter, trialCheckLimiter, paymentRetryLimiter } from "@/lib/rate-limit";
 import type { Order, Prisma, User } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import {
   dateForMenuDayOfWeek,
   getOrderTotalUah,
   getPackageLimit,
+  getSportExtraDailyPrice,
   isDaySelectable,
   isOrderablePackageType,
   PackageType,
@@ -26,6 +27,8 @@ import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { findRememberedDeliveryTimeForUser } from "@/lib/delivery-orders";
 import { isUnpaidPlataOrder, resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
 import { mergeCheckoutAddressIntoSaved } from "@/lib/address-utils";
+import { isValidIdempotencyKey } from "@/lib/security-utils";
+import { getClientIpFromHeaders, isTrustedReceiptUrl } from "@/lib/server-security";
 
 export type StandardSelections = Record<string, number>;
 
@@ -85,8 +88,10 @@ export type SubmitOrdersResult =
       createdCount: number;
     };
 
-/** Hard ceiling on copies of a single package (mirrors orderStore). */
+/** Hard ceiling on copies of a single package (mirrors orderStore) and total batch size. */
 const MAX_CART_ITEM_QUANTITY = 50;
+const MAX_CART_ITEMS = 15;
+const MAX_TOTAL_BATCH_ORDERS = 50;
 
 /** The validated checkout payload (output of the zod schema). */
 type CheckoutData = ReturnType<typeof checkoutSchema.parse>;
@@ -113,18 +118,33 @@ async function isCustomerEligibleForTrial(
   userId: string | null,
   rawPhone: string,
 ): Promise<boolean> {
+  const nonAbandonedOrderFilter = {
+    status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+    NOT: {
+      paymentMethod: { in: ["plata", "monobank"] },
+      isPaid: false,
+    },
+  };
+  const nonAbandonedSubFilter = {
+    status: { notIn: ["CANCELLED", "FAILED"] },
+    NOT: {
+      paymentMethod: "plata",
+      status: "PENDING",
+    },
+  };
+
   if (userId) {
     const [orderCount, subCount] = await Promise.all([
       db.order.count({
         where: {
           userId,
-          status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+          ...nonAbandonedOrderFilter,
         },
       }),
       db.subscriptionPurchase.count({
         where: {
           userId,
-          status: { notIn: ["CANCELLED", "FAILED"] },
+          ...nonAbandonedSubFilter,
         },
       }),
     ]);
@@ -144,13 +164,13 @@ async function isCustomerEligibleForTrial(
         db.order.count({
           where: {
             userId: phoneUser.id,
-            status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+            ...nonAbandonedOrderFilter,
           },
         }),
         db.subscriptionPurchase.count({
           where: {
             userId: phoneUser.id,
-            status: { notIn: ["CANCELLED", "FAILED"] },
+            ...nonAbandonedSubFilter,
           },
         }),
       ]);
@@ -171,7 +191,7 @@ export async function checkPhoneTrialEligibilityAction(
   rawPhone: string,
 ): Promise<{ eligible: boolean }> {
   const headersList = await headers();
-  const ip = headersList.get("x-forwarded-for") || headersList.get("x-real-ip") || "unknown-ip";
+  const ip = getClientIpFromHeaders(headersList);
   if (!trialCheckLimiter.check(`trial:${ip}`)) {
     return { eligible: false };
   }
@@ -552,6 +572,9 @@ async function prepareOrderForSubmission(
   }
 
   const validatedData = validation.data;
+  if (!isTrustedReceiptUrl(validatedData.receiptUrl)) {
+    return { ok: false, message: "Некоректне посилання на квитанцію.", status: 400 };
+  }
   const paymentMethod = validatedData.paymentMethod;
 
   let sanitizedCartData: OrderCartData;
@@ -720,8 +743,15 @@ async function persistOrderInTransaction(
       balanceDaysToUse = Math.min(availableDays, sanitizedCartData.totalDays);
       const fiatDays = sanitizedCartData.totalDays - balanceDaysToUse;
 
+      const balanceExtraKcalSurcharge =
+        sanitizedCartData.packageType === "Sport" &&
+        sanitizedCartData.extraKcal &&
+        sanitizedCartData.extraKcal > 0
+          ? getSportExtraDailyPrice(sanitizedCartData.extraKcal) * balanceDaysToUse
+          : 0;
+
       if (fiatDays <= 0) {
-        fiatPrice = 0;
+        fiatPrice = balanceExtraKcalSurcharge;
       } else {
         const tariffs = await prisma.tariff.findMany();
         const totalDishesCount = sanitizedCartData.days.reduce(
@@ -732,20 +762,21 @@ async function persistOrderInTransaction(
               : day.selectedCount),
           0,
         );
-        fiatPrice = getOrderTotalUah(
-          sanitizedCartData.packageType,
-          fiatDays,
-          tariffs,
-          totalDishesCount,
-          sanitizedCartData.extraKcal,
-        );
+        fiatPrice =
+          getOrderTotalUah(
+            sanitizedCartData.packageType,
+            fiatDays,
+            tariffs,
+            totalDishesCount,
+            sanitizedCartData.extraKcal,
+          ) + balanceExtraKcalSurcharge;
       }
     }
 
     // When the customer explicitly pays from their subscription balance, it
-    // MUST cover the whole order. Do NOT silently fall back to a partly-unpaid
-    // fiat order — abort the transaction so nothing is created.
-    if (paymentMethod === "balance" && balanceDaysToUse < sanitizedCartData.totalDays) {
+    // MUST cover the whole order (no remaining fiat surcharge). Do NOT silently fall
+    // back to a partly-unpaid fiat order — abort the transaction so nothing is created.
+    if (paymentMethod === "balance" && (balanceDaysToUse < sanitizedCartData.totalDays || fiatPrice > 0)) {
       throw new Error("INSUFFICIENT_BALANCE");
     }
   }
@@ -876,11 +907,11 @@ async function persistOrderInTransaction(
   });
 
   // A guest checkout (userId === null) must NOT be able to take over a phone
-  // that already belongs to a registered Telegram account. Without this guard a
+  // that already belongs to a registered Telegram or Google account. Without this guard a
   // guest could overwrite a real client's profile (name, address, …) and attach
   // their order to that account simply by entering the client's phone number.
   // Mirrors the same protection in the authenticated branch above.
-  if (existingUser && existingUser.chatId) {
+  if (existingUser && (existingUser.chatId || existingUser.googleId || existingUser.email)) {
     throw new Error("PHONE_IN_USE_BY_TELEGRAM_USER");
   }
 
@@ -1062,106 +1093,6 @@ async function assertTelegramIfRequired(
   return { ok: true };
 }
 
-export async function submitOrder(
-  formData: FormData,
-  cartData: OrderCartData,
-  deliveryDate: Date | string,
-  totalPrice: number,
-): Promise<SubmitOrderResult> {
-  // Rate limiting to prevent spam
-  const headersList = await headers();
-  const ip = headersList.get("x-forwarded-for") || headersList.get("x-real-ip") || "unknown-ip";
-  const userId = await resolveAuthenticatedUserId();
-  const rateLimitId = userId || ip;
-
-  if (!checkoutLimiter.check(rateLimitId)) {
-    return {
-      ok: false,
-      message: "Забагато спроб оформлення замовлення. Будь ласка, зачекайте кілька хвилин перед наступною спробою.",
-      status: 429,
-    };
-  }
-
-  const rawPhoneForTrial = normalizePhone((formData.get("phone") as string) || "");
-  const initialTrialEligible =
-    cartData.totalDays === 2
-      ? await isCustomerEligibleForTrial(prisma, userId, rawPhoneForTrial)
-      : false;
-
-  const preparation = await prepareOrderForSubmission(
-    formData,
-    cartData,
-    deliveryDate,
-    totalPrice,
-    initialTrialEligible,
-  );
-  if (!preparation.ok) {
-    return { ok: false, message: preparation.message, status: preparation.status };
-  }
-
-  const { prepared } = preparation;
-
-  try {
-    const userId = await resolveAuthenticatedUserId();
-
-    const registrationCheck = await assertCheckoutRegistrationComplete(userId);
-    if (!registrationCheck.ok) {
-      return {
-        ok: false,
-        message: registrationCheck.message,
-        status: registrationCheck.status,
-      };
-    }
-
-    const telegramCheck = await assertTelegramIfRequired(userId, prepared.paymentMethod);
-    if (!telegramCheck.ok) return { ok: false, message: telegramCheck.message, status: telegramCheck.status };
-
-    // Atomic DB write.
-    const { order, user } = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      if (prepared.usedTrialDiscount) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('trial:' || ${userId || prepared.validatedData.phone}))`;
-        const stillEligible = await isCustomerEligibleForTrial(tx, userId, prepared.validatedData.phone);
-        if (!stillEligible) {
-          throw new Error("TRIAL_NOT_ELIGIBLE");
-        }
-      }
-      return persistOrderInTransaction(tx, prepared, userId);
-    });
-
-    revalidatePath("/");
-    revalidatePath("/admin/orders");
-
-    // Side-effects run only after the transaction has committed.
-    await dispatchOrderSideEffects(order, user, prepared.validatedData, prepared.sanitizedCartData);
-
-    return {
-      ok: true,
-      orderId: order.id,
-      userId: user.id,
-    };
-  } catch (error) {
-    const mapped = mapOrderError(error);
-    return { ok: false, message: mapped.message, status: mapped.status };
-  }
-}
-
-/**
- * Multi-order checkout entry point — fully transactional.
- *
- * Accepts the multi-package cart, "unrolls" each item's quantity into N
- * identical orders, then:
- *
- *   1. Validates every order up-front (read-only). If a single order is
- *      invalid the whole batch is rejected before anything is written.
- *   2. Persists ALL orders inside a single `prisma.$transaction`. It is an
- *      all-or-nothing operation: if any insert throws, the transaction rolls
- *      back and not a single order is created (no partial fulfillment — a hard
- *      requirement for the LiqPay payment flow).
- *   3. Only after the transaction commits does it fire the external
- *      side-effects (Telegram notifications, Google Sheets export) — these are
- *      deliberately kept OUT of the Prisma transaction and run in parallel, so
- *      a failed notification can never roll back a paid order.
- */
 export async function submitOrders(
   formData: FormData,
   items: CartOrderInput[],
@@ -1169,7 +1100,7 @@ export async function submitOrders(
 ): Promise<SubmitOrdersResult> {
   // Rate limiting to prevent spam
   const headersList = await headers();
-  const ip = headersList.get("x-forwarded-for") || headersList.get("x-real-ip") || "unknown-ip";
+  const ip = getClientIpFromHeaders(headersList);
   const userId = await resolveAuthenticatedUserId();
   const rateLimitId = userId || ip;
 
@@ -1182,10 +1113,28 @@ export async function submitOrders(
     };
   }
 
+  if (idempotencyKey !== undefined && !isValidIdempotencyKey(idempotencyKey)) {
+    return {
+      ok: false,
+      message: "Некоректний ключ ідемпотентності.",
+      status: 400,
+      createdCount: 0,
+    };
+  }
+
   if (!Array.isArray(items) || items.length === 0) {
     return {
       ok: false,
       message: "Кошик порожній. Додайте хоча б один раціон.",
+      status: 400,
+      createdCount: 0,
+    };
+  }
+
+  if (items.length > MAX_CART_ITEMS) {
+    return {
+      ok: false,
+      message: `Максимум ${MAX_CART_ITEMS} позицій у кошику за одне замовлення.`,
       status: 400,
       createdCount: 0,
     };
@@ -1216,6 +1165,15 @@ export async function submitOrders(
         unitPrice: item.unitPrice,
       });
     }
+  }
+
+  if (unrolled.length > MAX_TOTAL_BATCH_ORDERS) {
+    return {
+      ok: false,
+      message: `Максимум ${MAX_TOTAL_BATCH_ORDERS} замовлень за одне оформлення.`,
+      status: 400,
+      createdCount: 0,
+    };
   }
 
   try {
@@ -1417,7 +1375,7 @@ export async function submitOrders(
 
       // First request already committed → replay its result as success if user matches.
       if (existing && existing.orderIds.length > 0) {
-        if (existing.userId && userId && existing.userId !== userId) {
+        if ((existing.userId ?? null) !== (userId ?? null)) {
           return {
             ok: false,
             message: "Недійсний ключ ідемпотентності.",
@@ -1477,6 +1435,10 @@ export async function retryOrderMonobankPayment(
   const userId = await resolveAuthenticatedUserId();
   if (!userId) {
     return { ok: false, message: "Будь ласка, увійдіть в акаунт." };
+  }
+
+  if (!paymentRetryLimiter.check(`pay-retry:${userId}`)) {
+    return { ok: false, message: "Забагато запитів на оплату. Зачекайте кілька хвилин." };
   }
 
   const cleanId = (orderId || "").trim();

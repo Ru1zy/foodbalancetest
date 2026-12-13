@@ -19,6 +19,7 @@ import {
 } from "./monthly-sheets-delivery-import";
 import type { Menu, Order, User } from "@prisma/client";
 import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
+import { escapeSheetCell } from "./security-utils";
 
 /**
  * Real-time, month-keyed Google Sheets export.
@@ -32,6 +33,7 @@ import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
  * This module is the autonomous replacement for the manual batch process and
 import type { Menu, Order, User } from "@prisma/client";
 import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
+import { escapeSheetCell } from "./security-utils";
 
 /**
  * Real-time, month-keyed Google Sheets export.
@@ -230,18 +232,18 @@ function buildRow(
 
   return [
     "=ROW()-4", // B: Race-safe sequential number for data rows starting at row 5
-    singleLineCell(user.name), // C: User Name
+    escapeSheetCell(singleLineCell(user.name)), // C: User Name
     `'${normalizedPhone}`, // D: Phone (apostrophe keeps the leading zero)
-    singleLineCell(order.deliveryAddress || user.address), // E: Address
-    singleLineCell(user.chatId), // F: Telegram Chat ID
+    escapeSheetCell(singleLineCell(order.deliveryAddress || user.address)), // E: Address
+    escapeSheetCell(singleLineCell(user.chatId)), // F: Telegram Chat ID
     singleLineCell(packageLabel), // G: Package Name
     orderDay.dishes, // H: Dishes
     order.cutlery > 0 ? `${order.cutlery} шт` : "", // I: Cutlery count
-    (order.notes || user.notes || "").trim(), // J: Comments / Notes
+    escapeSheetCell((order.notes || user.notes || "").trim()), // J: Comments / Notes
     priceCell(order, orderDay.isCustom), // K: Price
     order.id, // L: OrderId (Idempotency Key)
     formatMonthlyPaymentCell(order), // M: Payment method & status
-    singleLineCell(deliveryTime ?? order.deliveryTime), // N: Delivery time window
+    escapeSheetCell(singleLineCell(deliveryTime ?? order.deliveryTime)), // N: Delivery time window
   ];
 }
 

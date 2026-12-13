@@ -3,6 +3,7 @@ import { parseIndivDishId } from "./order-selection";
 import { Menu, Order, User } from "@prisma/client";
 import { OrderCartData } from "@/app/actions/order-impl";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
+import { escapeSheetCell } from "./security-utils";
 
 /**
  * Normalizes a phone number to the strict legacy format: 0XXXXXXXXX
@@ -73,13 +74,13 @@ export async function syncClientToSheet(
 
     const rowData = [
       "", // A: Номер зам
-      profileData.name, // B: ПІБ
+      escapeSheetCell(profileData.name), // B: ПІБ
       normalizedPhone, // C: Телефон
-      profileData.address, // D: Адреса
+      escapeSheetCell(profileData.address), // D: Адреса
       profileData.chatId || "", // E: Chat id
       profileData.packageType, // F: Пакет
       profileData.cutlery.toString(), // G: Прибори
-      profileData.notes, // H: Особливості
+      escapeSheetCell(profileData.notes), // H: Особливості
     ];
 
     if (foundRowIndex !== -1) {
@@ -234,7 +235,11 @@ export async function appendOrderToSheet(
               const catDishes = dishesJson[parsed.category];
               const dish = Array.isArray(catDishes) ? catDishes[parsed.index] : null;
               const dishName = typeof dish === "object" && dish !== null ? dish.short || dish.full || dish.name : dish;
-              dayDishes.push(`${CATEGORY_LABELS[parsed.category] || parsed.category}: ${dishName} (x${item.quantity})`);
+              const qty = Math.max(1, Math.min(20, Math.floor(Number(item.quantity) || 1)));
+              const entry = `${CATEGORY_LABELS[parsed.category] || parsed.category}: ${dishName}`;
+              for (let q = 0; q < qty; q++) {
+                dayDishes.push(entry);
+              }
             }
           }
         } 
@@ -264,8 +269,8 @@ export async function appendOrderToSheet(
         "Новий", // J: Status
         order.isPaid ? "TRUE" : "FALSE", // K: IsPaid
         order.cutlery > 0 ? `${order.cutlery} шт` : "—", // L: Cutlery
-        order.notes || "—", // M: Notes
-        user.name, // N: ClientName
+        escapeSheetCell(order.notes || "—"), // M: Notes
+        escapeSheetCell(user.name), // N: ClientName
         order.id, // O: OrderId (Idempotency Key)
       ]);
     }

@@ -38,12 +38,20 @@ export default async function CheckoutPage() {
           where: {
             userId,
             status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+            NOT: {
+              paymentMethod: { in: ["plata", "monobank"] },
+              isPaid: false,
+            },
           },
         }),
         prisma.subscriptionPurchase.count({
           where: {
             userId,
             status: { notIn: ["CANCELLED", "FAILED"] },
+            NOT: {
+              paymentMethod: "plata",
+              status: "PENDING",
+            },
           },
         }),
       ]);

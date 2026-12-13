@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchLocalZaporizhzhiaStreets } from "@/lib/zaporizhzhia-streets";
 import { isWithinZaporizhzhiaZone } from "@/lib/zaporizhzhia-zone";
+import { addressLimiter } from "@/lib/rate-limit";
+import { getClientIpFromHeaders } from "@/lib/server-security";
 
 type CacheEntry = {
   timestamp: number;
@@ -19,10 +21,16 @@ export type AddressSearchResult = {
 
 const cache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes
+const MAX_CACHE_ENTRIES = 500;
 
 export async function GET(request: NextRequest) {
+  const ip = getClientIpFromHeaders(request.headers);
+  if (!addressLimiter.check(`addr-search:${ip}`)) {
+    return NextResponse.json({ error: "Too many requests", results: [] }, { status: 429 });
+  }
+
   const { searchParams } = new URL(request.url);
-  const query = searchParams.get("q")?.trim() || "";
+  const query = (searchParams.get("q")?.trim() || "").slice(0, 120);
 
   if (!query || query.length < 2) {
     return NextResponse.json({ results: [] });
@@ -131,6 +139,12 @@ export async function GET(request: NextRequest) {
   }
 
   const finalResults = combined.slice(0, 8);
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
   cache.set(cacheKey, { timestamp: Date.now(), data: finalResults });
 
   return NextResponse.json({ results: finalResults });

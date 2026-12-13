@@ -11,6 +11,7 @@ import {
   UNSUPPORTED_CITY_ERROR,
 } from "@/lib/validations";
 import { formatCombinedAddresses } from "@/lib/address-utils";
+import { profileUpdateLimiter } from "@/lib/rate-limit";
 
 export type UpdateUserProfileResult =
   | { ok: true }
@@ -40,12 +41,21 @@ export async function updateUserProfile(
     return { ok: false, message: "Сесію завершено. Увійдіть ще раз." };
   }
 
+  if (!profileUpdateLimiter.check(`profile:${userId}`)) {
+    return { ok: false, message: "Занадто часті оновлення профілю. Зачекайте хвилину." };
+  }
+
   const name = formData.get("name") as string;
   const phone = formData.get("phone") as string;
   const address = formData.get("address") as string;
   const secondaryAddress = formData.get("secondaryAddress") as string;
-  const cutlery = parseInt(formData.get("cutlery") as string) || 0;
+  const rawCutlery = parseInt(formData.get("cutlery") as string, 10);
+  const cutlery = Math.min(10, Math.max(0, isNaN(rawCutlery) ? 0 : rawCutlery));
   const notes = (formData.get("notes") as string || "").trim();
+
+  if (notes.length > 1000) {
+    return { ok: false, message: "Нотатка занадто довга (максимум 1000 символів)." };
+  }
 
   const cleanName = (name || "").trim();
   const normalizedPhone = phone ? normalizePhone(phone) : "";
@@ -65,6 +75,9 @@ export async function updateUserProfile(
   }
 
   const cleanAddress = (address || "").trim();
+  if (cleanAddress.length > 300) {
+    return { ok: false, message: "Адреса занадто довга (максимум 300 символів)." };
+  }
   if (cleanAddress && isUnsupportedDeliveryCity(cleanAddress)) {
     return {
       ok: false,
@@ -73,6 +86,9 @@ export async function updateUserProfile(
   }
 
   const cleanSecondaryAddress = (secondaryAddress || "").trim();
+  if (cleanSecondaryAddress.length > 300) {
+    return { ok: false, message: "Додаткова адреса занадто довга (максимум 300 символів)." };
+  }
   if (cleanSecondaryAddress && isUnsupportedDeliveryCity(cleanSecondaryAddress)) {
     return {
       ok: false,

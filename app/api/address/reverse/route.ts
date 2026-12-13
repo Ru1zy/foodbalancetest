@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getZaporizhzhiaDeliverySector } from "@/lib/zaporizhzhia-zone";
+import { addressLimiter } from "@/lib/rate-limit";
+import { getClientIpFromHeaders } from "@/lib/server-security";
 
 export async function GET(request: NextRequest) {
+  const ip = getClientIpFromHeaders(request.headers);
+  if (!addressLimiter.check(`addr-rev:${ip}`)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   const { searchParams } = new URL(request.url);
   const lat = searchParams.get("lat");
   const lon = searchParams.get("lon");
@@ -26,7 +33,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const osmUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&addressdetails=1&accept-language=uk`;
+    const osmUrl = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(String(numLat))}&lon=${encodeURIComponent(String(numLon))}&format=json&addressdetails=1&accept-language=uk`;
 
     const res = await fetch(osmUrl, {
       headers: {

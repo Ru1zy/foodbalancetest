@@ -1,13 +1,15 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { verifyAuthToken } from "@/lib/auth-token";
 import { sendAdminAlert } from "@/lib/telegram";
 import { uploadPublicObject } from "@/lib/storage";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { detectImageMimeType } from "@/lib/file-validation";
 import { normalizeReviewDisplayName, resolveReviewPublicName } from "@/lib/review-name";
+import { supportTicketLimiter, reviewLimiter } from "@/lib/rate-limit";
+import { getClientIpFromHeaders } from "@/lib/server-security";
 
 function escapeHtml(text: string): string {
   return text
@@ -21,14 +23,14 @@ export async function createSupportTicketAction(formData: FormData) {
   const contact = String(formData.get("contact") || "").trim();
   const message = String(formData.get("message") || "").trim();
 
-  if (!name || name.length < 2) {
-    return { ok: false, error: "Будь ласка, вкажіть ваше ім'я (мінімум 2 символи)." };
+  if (!name || name.length < 2 || name.length > 100) {
+    return { ok: false, error: "Вкажіть ім'я від 2 до 100 символів." };
   }
-  if (!contact || contact.length < 3) {
-    return { ok: false, error: "Будь ласка, вкажіть контакт для зв'язку (телефон, Telegram або email)." };
+  if (!contact || contact.length < 3 || contact.length > 150) {
+    return { ok: false, error: "Вкажіть контакт для зв'язку (від 3 до 150 символів)." };
   }
-  if (!message || message.length < 5) {
-    return { ok: false, error: "Будь ласка, опишіть ваше питання (мінімум 5 символів)." };
+  if (!message || message.length < 5 || message.length > 2000) {
+    return { ok: false, error: "Опишіть питання (від 5 до 2000 символів)." };
   }
 
   // Check if current user is logged in
@@ -44,6 +46,13 @@ export async function createSupportTicketAction(formData: FormData) {
     }
   } catch {
     // Guest submission
+  }
+
+  const headerList = await headers();
+  const clientIp = getClientIpFromHeaders(headerList);
+  const supportKey = userId ? `support:u:${userId}` : `support:ip:${clientIp}`;
+  if (!supportTicketLimiter.check(supportKey)) {
+    return { ok: false, error: "Забагато звернень. Зачекайте кілька хвилин." };
   }
 
   try {
@@ -106,10 +115,28 @@ export async function createReviewAction(formData: FormData) {
     return { ok: false, error: "Користувача не знайдено." };
   }
 
-  // Check eligibility: user must have at least 1 order or subscription
+  if (!reviewLimiter.check(`review:${userId}`)) {
+    return { ok: false, error: "Забагато спроб. Зачекайте кілька хвилин." };
+  }
+
+  // Check eligibility: user must have at least 1 real (non-cancelled, non-abandoned Plata) order or paid/advance subscription
   const [ordersCount, subsCount] = await Promise.all([
-    prisma.order.count({ where: { userId } }),
-    prisma.subscriptionPurchase.count({ where: { userId } }),
+    prisma.order.count({
+      where: {
+        userId,
+        status: { notIn: ["cancelled", "CANCELLED", "Скасовано"] },
+        NOT: {
+          paymentMethod: { in: ["plata", "monobank"] },
+          isPaid: false,
+        },
+      },
+    }),
+    prisma.subscriptionPurchase.count({
+      where: {
+        userId,
+        status: { in: ["PAID", "CREDITED_PENDING_CONFIRMATION"] },
+      },
+    }),
   ]);
 
   if (ordersCount === 0 && subsCount === 0) {
@@ -124,8 +151,8 @@ export async function createReviewAction(formData: FormData) {
   const comment = String(formData.get("comment") || "").trim();
   const displayName = normalizeReviewDisplayName(String(formData.get("displayName") || ""));
 
-  if (!comment || comment.length < 5) {
-    return { ok: false, error: "Будь ласка, напишіть відгук (мінімум 5 символів)." };
+  if (!comment || comment.length < 5 || comment.length > 2000) {
+    return { ok: false, error: "Напишіть відгук (від 5 до 2000 символів)." };
   }
 
   let photoUrl: string | null = null;

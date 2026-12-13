@@ -3,6 +3,7 @@ import { findDeliveryOrdersForRange } from "@/lib/delivery-orders";
 import { reconcileOrRebuildMonthlyTabFromDb } from "@/lib/monthlySheets";
 import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
 import { resolveEffectiveOrderingMode } from "@/app/actions/settings";
+import { timingSafeStringEqual } from "@/lib/server-security";
 
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET?.trim();
@@ -12,9 +13,10 @@ export async function GET(request: Request) {
   }
 
   const authHeader = request.headers.get("authorization")?.trim();
+  const vercelCronHeader = request.headers.get("x-vercel-cron")?.trim();
   if (
-    authHeader !== `Bearer ${cronSecret}` &&
-    request.headers.get("x-vercel-cron")?.trim() !== cronSecret
+    !timingSafeStringEqual(authHeader, `Bearer ${cronSecret}`) &&
+    !timingSafeStringEqual(vercelCronHeader, cronSecret)
   ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

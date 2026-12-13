@@ -17,7 +17,12 @@ export async function GET() {
       );
     }
 
-    const userId = await verifyAuthToken(authToken);
+    let userId: string | null = null;
+    try {
+      userId = await verifyAuthToken(authToken);
+    } catch {
+      userId = null;
+    }
 
     if (!userId) {
       return NextResponse.json(

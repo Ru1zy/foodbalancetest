@@ -8,6 +8,7 @@ import {
   recallBroadcast,
   editBroadcastMessage
 } from "@/app/actions/admin";
+import { sanitizeTelegramPreviewHtml } from "@/lib/security-utils";
 import { 
   Send, 
   Bold, 
@@ -542,11 +543,7 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
     if (!html.trim()) {
       return `<span class="text-slate-400 italic">Тут відображатиметься попередній перегляд вашого повідомлення...</span>`;
     }
-    const formatted = html
-      .replace(/<tg-spoiler>/gi, '<span class="telegram-spoiler" title="Натисніть або наведіть, щоб прочитати">')
-      .replace(/<\/tg-spoiler>/gi, "</span>");
-
-    return formatted.replace(/\n/g, "<br/>");
+    return sanitizeTelegramPreviewHtml(html);
   };
 
   return (
