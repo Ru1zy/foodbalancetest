@@ -540,6 +540,38 @@ export async function sendDirectTelegramMessage(
   }
 }
 
+async function logDeliveryNotificationToHistory(params: {
+  clientName: string;
+  chatId: string;
+  dateLabel?: string | null;
+  content: string;
+  telegramMessageIds: number[];
+}) {
+  if (params.telegramMessageIds.length === 0) return;
+  try {
+    const cleanDate = (params.dateLabel || "").trim();
+    const targetName = cleanDate ? `${params.clientName} (${cleanDate})` : params.clientName;
+    await prisma.broadcastMessage.create({
+      data: {
+        content: params.content,
+        mode: "delivery",
+        targetName,
+        sentCount: 1,
+        status: "SENT",
+        recipients: {
+          create: params.telegramMessageIds.map((messageId) => ({
+            chatId: params.chatId,
+            userName: params.clientName,
+            telegramMessageId: messageId,
+          })),
+        },
+      },
+    });
+  } catch (err) {
+    console.error("Failed to log delivery notification to history:", err);
+  }
+}
+
 export async function getRecentBroadcasts(): Promise<
   Array<{
     id: string;
@@ -559,7 +591,7 @@ export async function getRecentBroadcasts(): Promise<
   try {
     const broadcasts = await prisma.broadcastMessage.findMany({
       orderBy: { createdAt: "desc" },
-      take: 15,
+      take: 100,
       include: {
         _count: {
           select: {
@@ -1015,12 +1047,13 @@ export async function updateOrderDeliveryInfo(
       const botToken = process.env.TELEGRAM_BOT_TOKEN;
       if (order && order.user.chatId && botToken) {
         const messageTemplate = await getDeliveryMessageTemplate();
+        const deliveryDateLabel = formatKyivDayMonth(targetDeliveryDate ?? order.deliveryDate);
         const message = renderDeliveryNotificationMessage({
           template: messageTemplate,
           clientName: order.user.name,
           deliveryTime: data.deliveryTime,
           deliveryNote: data.deliveryNote,
-          deliveryDateLabel: formatKyivDayMonth(targetDeliveryDate ?? order.deliveryDate),
+          deliveryDateLabel,
         });
         try {
           const response = await telegramApiFetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
@@ -1032,7 +1065,22 @@ export async function updateOrderDeliveryInfo(
               parse_mode: "HTML",
             }),
           });
-          if (response.ok) notified = true;
+          if (response.ok) {
+            notified = true;
+            const tgData = (await response.json().catch(() => null)) as {
+              result?: { message_id?: number };
+            } | null;
+            const msgId = tgData?.result?.message_id;
+            if (typeof msgId === "number") {
+              await logDeliveryNotificationToHistory({
+                clientName: order.user.name,
+                chatId: order.user.chatId,
+                dateLabel: deliveryDateLabel,
+                content: message,
+                telegramMessageIds: [msgId],
+              });
+            }
+          }
         } catch (e) {
           console.error("Auto notify error:", e);
         }
@@ -1135,6 +1183,7 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
       const chunks = splitTelegramMessageChunks(message);
       let delivered = true;
       let failureReason = "";
+      const sentMessageIds: number[] = [];
 
       try {
         for (const chunk of chunks) {
@@ -1155,6 +1204,12 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
             failureReason = `помилка відправки (${response.status})`;
             break;
           }
+          const tgData = (await response.json().catch(() => null)) as {
+            result?: { message_id?: number };
+          } | null;
+          if (typeof tgData?.result?.message_id === "number") {
+            sentMessageIds.push(tgData.result.message_id);
+          }
         }
       } catch {
         delivered = false;
@@ -1164,6 +1219,13 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
       if (delivered) {
         sent += group.items.length;
         messagesSent++;
+        await logDeliveryNotificationToHistory({
+          clientName: group.clientName,
+          chatId: group.chatId,
+          dateLabel: dateStr,
+          content: message,
+          telegramMessageIds: sentMessageIds,
+        });
       } else {
         skipped += group.items.length;
         skippedReasons.push(`${group.clientName}: ${failureReason}`);
@@ -1524,12 +1586,13 @@ export async function notifySingleTodayOrder(
 
     const messageTemplate = await getDeliveryMessageTemplate();
     const deliveryDateValue = targetDay?.deliveryDate ?? order.deliveryDate;
+    const deliveryDateLabel = formatKyivDayMonth(deliveryDateValue);
     const message = renderDeliveryNotificationMessage({
       template: messageTemplate,
       clientName: order.user.name,
       deliveryTime: effectiveDeliveryTime,
       deliveryNote: combinedNote,
-      deliveryDateLabel: formatKyivDayMonth(deliveryDateValue),
+      deliveryDateLabel,
     });
 
     const response = await telegramApiFetch(
@@ -1547,6 +1610,19 @@ export async function notifySingleTodayOrder(
 
     if (!response.ok) {
       return { ok: false, message: `Помилка Telegram API (${response.status})` };
+    }
+
+    const tgData = (await response.json().catch(() => null)) as {
+      result?: { message_id?: number };
+    } | null;
+    if (typeof tgData?.result?.message_id === "number") {
+      await logDeliveryNotificationToHistory({
+        clientName: order.user.name,
+        chatId: order.user.chatId,
+        dateLabel: deliveryDateLabel,
+        content: message,
+        telegramMessageIds: [tgData.result.message_id],
+      });
     }
 
     return { ok: true, message: `Сповіщення успішно надіслано для ${order.user.name}!` };

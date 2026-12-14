@@ -39,7 +39,8 @@ import {
   Clock,
   ShieldAlert,
   History,
-  RefreshCw
+  RefreshCw,
+  Truck,
 } from "lucide-react";
 
 export type BroadcastUser = {
@@ -243,11 +244,25 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
   
   // Broadcast history & recall state
   const [broadcasts, setBroadcasts] = useState<BroadcastHistoryItem[]>(initialBroadcasts || []);
+  const [historyFilter, setHistoryFilter] = useState<"all" | "broadcast" | "delivery">("all");
+  const [historySearch, setHistorySearch] = useState("");
   const [recallingId, setRecallingId] = useState<string | null>(null);
   const [editingBroadcast, setEditingBroadcast] = useState<BroadcastHistoryItem | null>(null);
   const [editingText, setEditingText] = useState("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isRefreshingHistory, setIsRefreshingHistory] = useState(false);
+
+  const filteredBroadcasts = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    return broadcasts.filter((b) => {
+      if (historyFilter === "broadcast" && b.mode === "delivery") return false;
+      if (historyFilter === "delivery" && b.mode !== "delivery") return false;
+      if (!q) return true;
+      const targetMatch = (b.targetName || "").toLowerCase().includes(q);
+      const plainContent = b.content.replace(/<[^>]+>/g, " ").toLowerCase();
+      return targetMatch || plainContent.includes(q);
+    });
+  }, [broadcasts, historyFilter, historySearch]);
 
   // Emoji picker & constructs dropdown & guide modal states
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
@@ -273,8 +288,8 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
   };
 
   const handleRecall = async (b: BroadcastHistoryItem) => {
-    const isSingle = b.mode === "single";
-    const confirmPrompt = isSingle
+    const isIndividual = b.mode === "single" || b.mode === "delivery";
+    const confirmPrompt = isIndividual
       ? `🚨 ВІДКЛИКАННЯ ПОВІДОМЛЕННЯ!\n\nВидалити це повідомлення з особистого чату клієнта ${b.targetName || ""}? Воно безслідно зникне з його переписки в Telegram.`
       : `🚨 УВАГА! ВІДКЛИКАННЯ МАСОВОЇ РОЗСИЛКИ!\n\nВидалити це повідомлення у ВСІХ ${b.sentCount} клієнтів?\nВоно буде безслідно стерто з їхніх чатів у Telegram.`;
 
@@ -1144,7 +1159,7 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
               <span>Історія повідомлень та відкликання (Recall)</span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Ви можете <b>безслідно видалити</b> або <b>відредагувати</b> будь-яке надіслане ботом повідомлення у Telegram протягом 48 годин.
+              Ви можете <b>безслідно видалити</b> або <b>відредагувати</b> будь-яке надіслане ботом повідомлення (розсилки, доставку та особисті нотатки) у Telegram протягом 48 годин.
             </p>
           </div>
 
@@ -1159,6 +1174,56 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
           </button>
         </div>
 
+        {/* Filter pills + Search */}
+        <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: "all" as const, label: `Усі (${broadcasts.length})` },
+              {
+                id: "broadcast" as const,
+                label: `📢 Розсилки (${broadcasts.filter((b) => b.mode !== "delivery").length})`,
+              },
+              {
+                id: "delivery" as const,
+                label: `🚚 Доставка / нотатки (${broadcasts.filter((b) => b.mode === "delivery").length})`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setHistoryFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  historyFilter === tab.id
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative sm:w-72">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              placeholder="Пошук за ім'ям клієнта або текстом..."
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-8 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none focus:border-indigo-500"
+            />
+            {historySearch && (
+              <button
+                type="button"
+                onClick={() => setHistorySearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
         {broadcasts.length === 0 ? (
           <div className="py-12 text-center text-slate-400 text-xs">
             <Clock className="w-8 h-8 mx-auto mb-2 opacity-40 text-slate-400" />
@@ -1167,9 +1232,13 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
               Усі нові повідомлення автоматично з&apos;являтимуться тут із можливістю швидкого відкликання або редагування.
             </p>
           </div>
+        ) : filteredBroadcasts.length === 0 ? (
+          <div className="py-10 text-center text-slate-400 text-xs">
+            <p>Нічого не знайдено за вашим фільтром або запитом.</p>
+          </div>
         ) : (
           <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
-            {broadcasts.map((b) => (
+            {filteredBroadcasts.map((b) => (
               <div
                 key={b.id}
                 className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition hover:bg-slate-50/50 dark:hover:bg-slate-800/20 px-2 rounded-xl"
@@ -1182,6 +1251,11 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 text-[11px] font-bold">
                         <Users className="w-3 h-3" />
                         <span>Всім клієнтам ({b.sentCount})</span>
+                      </span>
+                    ) : b.mode === "delivery" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 text-[11px] font-bold">
+                        <Truck className="w-3 h-3" />
+                        <span>Доставка • {b.targetName || "Клієнту"}</span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
@@ -1248,7 +1322,13 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
                         title="Безслідно видалити це повідомлення з Telegram у всіх отримувачів"
                       >
                         <Trash2 className={`w-3.5 h-3.5 ${recallingId === b.id ? "animate-spin" : ""}`} />
-                        <span>{recallingId === b.id ? "Видалення..." : "🚨 Відкликати у всіх"}</span>
+                        <span>
+                          {recallingId === b.id
+                            ? "Видалення..."
+                            : b.mode === "single" || b.mode === "delivery"
+                              ? "🚨 Відкликати"
+                              : "🚨 Відкликати у всіх"}
+                        </span>
                       </button>
                     </>
                   ) : (
