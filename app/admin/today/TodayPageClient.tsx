@@ -456,14 +456,14 @@ const handleExportToKitchen = () => {
             >
               📢 Загальна нотатка для всіх на цей день (опціонально):
             </label>
-            <input
+            <textarea
               id="global-day-note"
-              type="text"
+              rows={2}
               maxLength={1000}
               value={globalNote}
               onChange={(e) => setGlobalNote(e.target.value)}
               placeholder="Наприклад: Сьогодні можлива затримка через перекриття мосту..."
-              className="w-full rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-100"
+              className="w-full resize-y rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-100 leading-snug"
             />
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Надсилається всім клієнтам РАЗОМ з їхньою особистою нотаткою зі стовпця X або таблиці нижче.
@@ -577,14 +577,14 @@ const handleExportToKitchen = () => {
                         <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
                           📝 Нотатка для клієнта:
                         </label>
-                        <input
-                          type="text"
+                        <textarea
+                          rows={2}
                           value={order.deliveryNote || ""}
                           onChange={(e) =>
                             handleFieldUpdate(order.id, order.orderDayId, "deliveryNote", e.target.value)
                           }
                           placeholder="Нотатка для клієнта (кур'єр, під'їзд...)"
-                          className="w-full rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:border-blue-500 focus:outline-none"
+                          className="w-full resize-y rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:border-blue-500 focus:outline-none leading-snug"
                         />
                       </div>
                     </div>
@@ -707,7 +707,7 @@ const handleExportToKitchen = () => {
                             onChange={(e) =>
                               handleFieldUpdate(order.id, order.orderDayId, "deliveryTime", e.target.value)
                             }
-                            className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-gray-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                            className="min-w-[135px] w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-gray-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
                           >
                             <option value="">Не обрано</option>
                             {order.deliveryTime && !ALL_DELIVERY_TIME_SLOTS.includes(order.deliveryTime) && (
@@ -725,14 +725,14 @@ const handleExportToKitchen = () => {
                           </select>
                         </td>
                         <td className="px-4 py-3">
-                          <input
-                            type="text"
+                          <textarea
+                            rows={2}
                             value={order.deliveryNote || ""}
                             onChange={(e) =>
                               handleFieldUpdate(order.id, order.orderDayId, "deliveryNote", e.target.value)
                             }
                             placeholder="Нотатка для клієнта..."
-                            className="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                            className="min-w-[220px] min-h-[42px] w-full resize rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 leading-snug"
                           />
                         </td>
                         <td className="px-4 py-3 text-sm font-semibold text-slate-900 dark:text-slate-100">

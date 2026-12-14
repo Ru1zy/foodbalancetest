@@ -1134,6 +1134,7 @@ export async function syncDeliveryScheduleFromMonthlySheet(
   // Mirror matched delivery times back into column N of the main table
   const nUpdates: sheets_v4.Schema$ValueRange[] = [];
   for (const m of parsed.matches) {
+    if (!m.deliveryTime) continue;
     const targetRow = rowIndexByOrderId.get(m.orderId);
     if (targetRow != null) {
       nUpdates.push({

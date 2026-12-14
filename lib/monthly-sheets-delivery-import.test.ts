@@ -359,3 +359,47 @@ test("parseDeliveryScheduleRowsFromSheet propagates column X note to siblings an
     },
   ]);
 });
+
+test("parseDeliveryScheduleRowsFromSheet supports note-only rows in column X without delivery time", () => {
+  assert.deepEqual(
+    extractDeliveryTimeAndNoteFromRow(["4", "Олена", "0671112233", "Соборний 1", "", "Можлива затримка на мосту"]),
+    { deliveryTime: "", deliveryNote: "Можлива затримка на мосту" },
+  );
+  assert.equal(
+    extractDeliveryTimeFromRow(["4", "Олена", "0671112233", "Соборний 1", "", "Можлива затримка на мосту"]),
+    null,
+  );
+  assert.equal(
+    extractDeliveryTimeAndNoteFromRow(["4", "Олена", "0671112233", "Соборний 1", ""]),
+    null,
+  );
+
+  const mainOrders: SheetMainOrderRef[] = [
+    { rowNumber: "1", orderId: "ord-1", name: "Олена", phone: "0671112233", chatId: "111222" },
+    { rowNumber: "2", orderId: "ord-2", name: "Сергій", phone: "0509998877", chatId: "111222" },
+  ];
+
+  const res = parseDeliveryScheduleRowsFromSheet(mainOrders, [
+    { sheetRowNumber: 5, cells: ["1", "Олена", "0671112233", "Соборний 1", "", "Лише особиста нотатка"] },
+    { sheetRowNumber: 6, cells: ["Кур'єр", "", "", "", ""] },
+  ]);
+
+  assert.equal(res.rowsWithTime, 1);
+  assert.deepEqual(res.unmatchedRows, []);
+  assert.deepEqual(res.matches, [
+    {
+      sheetRowIndex: 5,
+      orderId: "ord-1",
+      deliveryTime: "",
+      deliveryNote: "Лише особиста нотатка",
+      matchedBy: "rowNumber",
+    },
+    {
+      sheetRowIndex: 5,
+      orderId: "ord-2",
+      deliveryTime: "",
+      deliveryNote: "Лише особиста нотатка",
+      matchedBy: "chatId",
+    },
+  ]);
+});

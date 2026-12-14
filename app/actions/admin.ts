@@ -1238,7 +1238,7 @@ export async function syncDeliveryTimesFromSheetAction(
     if (sheetResult.rowsWithTime === 0) {
       return {
         ok: false,
-        message: `У вкладці ${sheetResult.tabName} (стовпці S:X) не знайдено жодного рядка з часом доставки.`,
+        message: `У вкладці ${sheetResult.tabName} (стовпці S:X) не знайдено жодного рядка з часом доставки або нотаткою.`,
         updatedCount: 0,
         rowsWithTime: 0,
         unmatchedRows: [],
@@ -1262,23 +1262,20 @@ export async function syncDeliveryTimesFromSheetAction(
       if (!targets || targets.length === 0) continue;
 
       const normalizedNote = match.deliveryNote.trim() || null;
+      const updateData = match.deliveryTime
+        ? { deliveryTime: match.deliveryTime, deliveryNote: normalizedNote }
+        : { deliveryNote: normalizedNote };
 
       for (const target of targets) {
         if (target.orderDayId) {
           await prisma.orderDay.update({
             where: { id: target.orderDayId },
-            data: {
-              deliveryTime: match.deliveryTime,
-              deliveryNote: normalizedNote,
-            },
+            data: updateData,
           });
         } else {
           await prisma.order.update({
             where: { id: target.id },
-            data: {
-              deliveryTime: match.deliveryTime,
-              deliveryNote: normalizedNote,
-            },
+            data: updateData,
           });
         }
         updatedCount++;
@@ -1294,7 +1291,7 @@ export async function syncDeliveryTimesFromSheetAction(
     const refreshedOrders = await findDeliveryOrdersForRange(dateRange.start, dateRange.end);
 
     const notesPart = notesUpdatedCount > 0 ? `, особистих нотаток: ${notesUpdatedCount}` : "";
-    let message = `✓ Оновлено час доставки для ${updatedCount} замовлень із таблиці ${sheetResult.tabName} (${processedOrderIds.size} збігів у S:X${notesPart}).`;
+    let message = `✓ Оновлено дані для ${updatedCount} замовлень із таблиці ${sheetResult.tabName} (${processedOrderIds.size} збігів у S:X${notesPart}).`;
     if (sheetResult.unmatchedRows.length > 0) {
       message += ` Не вдалося зіставити рядки: ${sheetResult.unmatchedRows.join(", ")}.`;
     }

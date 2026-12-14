@@ -128,6 +128,15 @@ export function extractDeliveryTimeAndNoteFromRow(
   }
 
   if (!deliveryTime || timeIdx === -1) {
+    // Support note-only rows when Column X (index 5 from S) contains a personal note without time in W.
+    const colXNote = cells
+      .slice(5)
+      .map((c) => String(c ?? "").trim())
+      .filter(Boolean)
+      .join(" ");
+    if (colXNote) {
+      return { deliveryTime: "", deliveryNote: colXNote };
+    }
     return null;
   }
 
@@ -141,7 +150,7 @@ export function extractDeliveryTimeAndNoteFromRow(
 }
 
 export function extractDeliveryTimeFromRow(cells: string[]): string | null {
-  return extractDeliveryTimeAndNoteFromRow(cells)?.deliveryTime ?? null;
+  return extractDeliveryTimeAndNoteFromRow(cells)?.deliveryTime || null;
 }
 
 function extractValidPhone(rawCell: string): string | null {
