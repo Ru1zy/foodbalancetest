@@ -7,12 +7,18 @@ function padTwo(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-function buildTenMinuteSlots(startHour: number, endHour: number): string[] {
+function buildThirtyMinuteSlots(
+  startHour: number,
+  lastStartHour: number,
+  lastStartMinute: number,
+): string[] {
   const slots: string[] = [];
-  for (let minutes = startHour * 60; minutes < endHour * 60; minutes += 10) {
+  const startTotal = startHour * 60;
+  const lastStartTotal = lastStartHour * 60 + lastStartMinute;
+  for (let minutes = startTotal; minutes <= lastStartTotal; minutes += 10) {
     const startH = Math.floor(minutes / 60);
     const startM = minutes % 60;
-    const endTotal = minutes + 10;
+    const endTotal = minutes + 30;
     const endH = Math.floor(endTotal / 60);
     const endM = endTotal % 60;
     slots.push(`${padTwo(startH)}:${padTwo(startM)}-${padTwo(endH)}:${padTwo(endM)}`);
@@ -21,21 +27,21 @@ function buildTenMinuteSlots(startHour: number, endHour: number): string[] {
 }
 
 /**
- * 10-minute delivery intervals grouped by period.
- * Evening starts at 16:00 (16:00-16:10, 16:10-16:20, ... up to 22:50-23:00).
+ * 30-minute delivery windows stepping every 10 minutes, grouped by period.
+ * Evening starts at 16:00 (16:00-16:30, 16:10-16:40, ... up to 22:30-23:00).
  */
 export const DELIVERY_TIME_GROUPS: DeliveryTimeGroup[] = [
   {
     label: "Вечір",
-    slots: buildTenMinuteSlots(16, 23),
+    slots: buildThirtyMinuteSlots(16, 22, 30),
   },
   {
     label: "Ранок",
-    slots: buildTenMinuteSlots(6, 12),
+    slots: buildThirtyMinuteSlots(6, 11, 50),
   },
   {
     label: "День",
-    slots: buildTenMinuteSlots(12, 16),
+    slots: buildThirtyMinuteSlots(12, 15, 50),
   },
 ];
 

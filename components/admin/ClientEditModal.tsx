@@ -9,10 +9,13 @@ type Client = {
   id: string;
   name: string;
   phone: string;
+  email: string | null;
   chatId: string | null;
   address: string | null;
   notes: string | null;
   defaultPackage: string | null;
+  defaultCutlery: string | null;
+  trialUsed: boolean;
   balances: {
     packageId: string;
     totalDays: number;
@@ -25,8 +28,27 @@ type Props = {
   onClose: () => void;
 };
 
+const PACKAGE_OPTIONS = [
+  "2 страви",
+  "Slim",
+  "Balance",
+  "Active",
+  "Sport",
+  "Sushka M",
+  "Sushka S",
+  "Sushka XS",
+  "Indiv",
+];
+
 export default function ClientEditModal({ client, onClose }: Props) {
   const router = useRouter();
+  const [name, setName] = useState(client.name);
+  const [phone, setPhone] = useState(client.phone);
+  const [email, setEmail] = useState(client.email || "");
+  const [chatId, setChatId] = useState(client.chatId || "");
+  const [defaultPackage, setDefaultPackage] = useState(client.defaultPackage || "");
+  const [defaultCutlery, setDefaultCutlery] = useState(client.defaultCutlery || "");
+  const [trialUsed, setTrialUsed] = useState(client.trialUsed);
   const [address, setAddress] = useState(client.address || "");
   const [notes, setNotes] = useState(client.notes || "");
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -35,9 +57,25 @@ export default function ClientEditModal({ client, onClose }: Props) {
   const [balanceDays, setBalanceDays] = useState(14);
   const [localBalances, setLocalBalances] = useState(client.balances);
 
+  const isPlaceholderPhone =
+    phone.startsWith("telegram-user:") ||
+    phone.startsWith("tg_") ||
+    phone.startsWith("google_");
+
   const handleSave = () => {
+    setFeedback(null);
     startTransition(async () => {
-      const result = await updateClientInfo(client.id, { address, notes });
+      const result = await updateClientInfo(client.id, {
+        name,
+        phone,
+        email,
+        chatId,
+        defaultPackage,
+        defaultCutlery,
+        address,
+        notes,
+        trialUsed,
+      });
 
       if (result.ok) {
         setFeedback("✓ Збережено");
@@ -102,7 +140,9 @@ export default function ClientEditModal({ client, onClose }: Props) {
       const result = await unlinkTelegramAccount(client.id);
 
       if (result.ok) {
+        setChatId("");
         setFeedback("✓ Telegram відв'язано");
+        router.refresh();
         setTimeout(() => {
           onClose();
         }, 800);
@@ -155,40 +195,127 @@ export default function ClientEditModal({ client, onClose }: Props) {
         </div>
 
         <div className="space-y-4">
-          <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-4">
-            <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-950 p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div>
-                <span className="text-slate-500">ПІБ / Клієнт:</span>
-                <div className="font-semibold text-slate-900 dark:text-slate-100">{client.name}</div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  ПІБ / Клієнт *
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={120}
+                  className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-900 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  placeholder="ПІБ клієнта"
+                />
               </div>
+
               <div>
-                <span className="text-slate-500">Телефон:</span>
-                <div className="font-semibold text-slate-900 dark:text-slate-100">{client.phone}</div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Телефон *
+                </label>
+                <input
+                  type="text"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  maxLength={40}
+                  className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-900 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  placeholder="0991234567"
+                />
+                {isPlaceholderPhone && (
+                  <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                    Тимчасовий ID замість телефону — можна вписати реальний 0XXXXXXXXX.
+                  </p>
+                )}
               </div>
+
               <div>
-                <span className="text-slate-500">Тариф за замовчуванням:</span>
-                <div className="font-semibold text-slate-900 dark:text-slate-100">{client.defaultPackage || "—"}</div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  maxLength={120}
+                  className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-900 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  placeholder="client@example.com"
+                />
               </div>
+
               <div>
-                <span className="text-slate-500">Telegram:</span>
-                <div className="flex items-center gap-2">
-                  {client.chatId ? (
-                    <>
-                      <span className="font-semibold text-green-600">✓ Підключено</span>
-                      <button
-                        onClick={handleUnlinkTelegram}
-                        disabled={isPending}
-                        className="text-xs text-red-600 hover:text-red-700 underline"
-                      >
-                        Відв&apos;язати
-                      </button>
-                    </>
-                  ) : (
-                    <span className="font-semibold text-slate-400">Не підключено</span>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Telegram Chat ID
+                  </label>
+                  {client.chatId && (
+                    <button
+                      type="button"
+                      onClick={handleUnlinkTelegram}
+                      disabled={isPending}
+                      className="text-[11px] font-semibold text-red-600 hover:text-red-700 underline cursor-pointer"
+                    >
+                      Відв&apos;язати
+                    </button>
                   )}
                 </div>
+                <input
+                  type="text"
+                  value={chatId}
+                  onChange={(e) => setChatId(e.target.value)}
+                  maxLength={20}
+                  className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-mono text-gray-900 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  placeholder="Порожньо — без Telegram"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Тариф за замовчуванням
+                </label>
+                <select
+                  value={defaultPackage}
+                  onChange={(e) => setDefaultPackage(e.target.value)}
+                  className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-900 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                >
+                  <option value="">Не обрано</option>
+                  {defaultPackage && !PACKAGE_OPTIONS.includes(defaultPackage) && (
+                    <option value={defaultPackage}>{defaultPackage}</option>
+                  )}
+                  {PACKAGE_OPTIONS.map((pkg) => (
+                    <option key={pkg} value={pkg}>
+                      {pkg}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Прибори за замовчуванням (0–10)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={defaultCutlery}
+                  onChange={(e) => setDefaultCutlery(e.target.value)}
+                  className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-900 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  placeholder="Не вказано"
+                />
               </div>
             </div>
+
+            <label className="flex items-center gap-2.5 pt-1 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={trialUsed}
+                onChange={(e) => setTrialUsed(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Пробна знижка (-15% / -10%) вже використана (зняття галочки знову дозволить пробні 2 дні)</span>
+            </label>
           </div>
 
           <div>

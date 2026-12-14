@@ -5,6 +5,7 @@ export type SheetMainOrderRef = {
   orderId: string;
   name: string;
   phone: string;
+  extraPhones?: string[];
   chatId: string;
 };
 
@@ -12,6 +13,7 @@ export type ParsedDeliveryTimeMatch = {
   sheetRowIndex: number; // 1-based row number in the spreadsheet
   orderId: string;
   deliveryTime: string;
+  deliveryNote: string;
   matchedBy: "rowNumber" | "phone" | "chatId";
 };
 
@@ -21,10 +23,14 @@ export type ParsedDeliveryScheduleResult = {
   rowsWithTime: number;
 };
 
+const PURE_TIME_INTERVAL_RE = /^(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})$/;
+const PURE_COLON_TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+const PURE_DOT_TIME_RE = /^([01]?\d|2[0-3])\.([0-5]\d)$/;
 const TIME_INTERVAL_RE = /\b(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})\b/;
 const SINGLE_COLON_TIME_RE = /\b([01]?\d|2[0-3]):([0-5]\d)\b/;
 const SINGLE_DOT_TIME_RE = /\b([01]?\d|2[0-3])\.([0-5]\d)\b/;
 const LEADING_DATE_RE = /^\d{1,2}\.\d{1,2}(?:\.\d{2,4})?\s+/;
+const PURE_DATE_RE = /^\d{1,2}\.\d{1,2}(\.\d{2,4})?$/;
 
 function normalizeClock(hoursRaw: string, minsRaw: string): string | null {
   const h = parseInt(hoursRaw, 10);
@@ -35,44 +41,107 @@ function normalizeClock(hoursRaw: string, minsRaw: string): string | null {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export function extractDeliveryTimeFromRow(cells: string[]): string | null {
-  // Scan right-to-left because couriers put the time window at the end of the copied block
-  for (let i = cells.length - 1; i >= 0; i--) {
-    const raw = String(cells[i] ?? "").trim();
-    if (!raw) continue;
+function matchPureTimeCell(rawCell: string): string | null {
+  const raw = rawCell.trim();
+  if (!raw || PURE_DATE_RE.test(raw)) return null;
 
-    const intervalMatch = raw.match(TIME_INTERVAL_RE);
-    if (intervalMatch) {
-      const start = normalizeClock(intervalMatch[1], intervalMatch[2]);
-      const end = normalizeClock(intervalMatch[3], intervalMatch[4]);
-      if (start && end) return `${start}-${end}`;
-    }
+  const stripped = raw.replace(LEADING_DATE_RE, "").trim();
+  const intervalMatch = stripped.match(PURE_TIME_INTERVAL_RE);
+  if (intervalMatch) {
+    const start = normalizeClock(intervalMatch[1], intervalMatch[2]);
+    const end = normalizeClock(intervalMatch[3], intervalMatch[4]);
+    if (start && end) return `${start}-${end}`;
   }
 
-  // Prefer explicit HH:MM timestamps before HH.MM so values like "12.12 17:00"
-  // do not misread the leading DD.MM date as 12:12.
-  for (let i = cells.length - 1; i >= 0; i--) {
-    const raw = String(cells[i] ?? "").trim();
-    if (!raw) continue;
-    const colonMatch = raw.match(SINGLE_COLON_TIME_RE);
-    if (colonMatch) {
-      return normalizeClock(colonMatch[1], colonMatch[2]);
-    }
+  const colonMatch = stripped.match(PURE_COLON_TIME_RE);
+  if (colonMatch) {
+    return normalizeClock(colonMatch[1], colonMatch[2]);
   }
 
-  for (let i = cells.length - 1; i >= 0; i--) {
-    const raw = String(cells[i] ?? "").trim();
-    if (!raw) continue;
-    // Skip cells that look like dates (e.g. 07.12) or pure phone/ID integers
-    if (/^\d{1,2}\.\d{1,2}(\.\d{2,4})?$/.test(raw)) continue;
-    const withoutDatePrefix = raw.replace(LEADING_DATE_RE, "");
-    const dotMatch = withoutDatePrefix.match(SINGLE_DOT_TIME_RE);
-    if (dotMatch) {
-      return normalizeClock(dotMatch[1], dotMatch[2]);
-    }
+  const dotMatch = stripped.match(PURE_DOT_TIME_RE);
+  if (dotMatch) {
+    return normalizeClock(dotMatch[1], dotMatch[2]);
   }
 
   return null;
+}
+
+function matchEmbeddedTimeCell(rawCell: string): string | null {
+  const raw = rawCell.trim();
+  if (!raw || PURE_DATE_RE.test(raw)) return null;
+
+  const intervalMatch = raw.match(TIME_INTERVAL_RE);
+  if (intervalMatch) {
+    const start = normalizeClock(intervalMatch[1], intervalMatch[2]);
+    const end = normalizeClock(intervalMatch[3], intervalMatch[4]);
+    if (start && end) return `${start}-${end}`;
+  }
+
+  const colonMatch = raw.match(SINGLE_COLON_TIME_RE);
+  if (colonMatch) {
+    return normalizeClock(colonMatch[1], colonMatch[2]);
+  }
+
+  const withoutDatePrefix = raw.replace(LEADING_DATE_RE, "");
+  const dotMatch = withoutDatePrefix.match(SINGLE_DOT_TIME_RE);
+  if (dotMatch) {
+    return normalizeClock(dotMatch[1], dotMatch[2]);
+  }
+
+  return null;
+}
+
+/**
+ * Extracts the courier delivery time (usually column W) and any personal
+ * delivery note written in the cell(s) to its right (usually column X).
+ * Scans left-to-right prioritizing pure time cells so notes containing a clock
+ * mention (e.g. "через міст затримка до 19:00") are not mistaken for the slot.
+ */
+export function extractDeliveryTimeAndNoteFromRow(
+  cells: string[],
+): { deliveryTime: string; deliveryNote: string } | null {
+  let timeIdx = -1;
+  let deliveryTime: string | null = null;
+
+  for (let i = 0; i < cells.length; i++) {
+    const raw = String(cells[i] ?? "").trim();
+    if (!raw) continue;
+    const matched = matchPureTimeCell(raw);
+    if (matched) {
+      timeIdx = i;
+      deliveryTime = matched;
+      break;
+    }
+  }
+
+  if (timeIdx === -1) {
+    for (let i = 0; i < cells.length; i++) {
+      const raw = String(cells[i] ?? "").trim();
+      if (!raw) continue;
+      const matched = matchEmbeddedTimeCell(raw);
+      if (matched) {
+        timeIdx = i;
+        deliveryTime = matched;
+        break;
+      }
+    }
+  }
+
+  if (!deliveryTime || timeIdx === -1) {
+    return null;
+  }
+
+  const deliveryNote = cells
+    .slice(timeIdx + 1)
+    .map((c) => String(c ?? "").trim())
+    .filter(Boolean)
+    .join(" ");
+
+  return { deliveryTime, deliveryNote };
+}
+
+export function extractDeliveryTimeFromRow(cells: string[]): string | null {
+  return extractDeliveryTimeAndNoteFromRow(cells)?.deliveryTime ?? null;
 }
 
 function extractValidPhone(rawCell: string): string | null {
@@ -101,11 +170,16 @@ export function parseDeliveryScheduleRowsFromSheet(
     if (rowNo) {
       byRowNumber.set(rowNo, order);
     }
-    const phone = extractValidPhone(order.phone);
-    if (phone) {
-      const list = byPhone.get(phone) || [];
-      list.push(order);
-      byPhone.set(phone, list);
+    const phonesToIndex = [order.phone, ...(order.extraPhones ?? [])];
+    const seenPhonesForOrder = new Set<string>();
+    for (const rawPhone of phonesToIndex) {
+      const phone = extractValidPhone(rawPhone);
+      if (phone && !seenPhonesForOrder.has(phone)) {
+        seenPhonesForOrder.add(phone);
+        const list = byPhone.get(phone) || [];
+        list.push(order);
+        byPhone.set(phone, list);
+      }
     }
     const chatId = String(order.chatId || "").trim();
     if (/^\d{5,20}$/.test(chatId)) {
@@ -131,8 +205,9 @@ export function parseDeliveryScheduleRowsFromSheet(
   };
 
   for (const row of rightBlockRows) {
-    const deliveryTime = extractDeliveryTimeFromRow(row.cells);
-    if (!deliveryTime) continue;
+    const parsedTimeAndNote = extractDeliveryTimeAndNoteFromRow(row.cells);
+    if (!parsedTimeAndNote) continue;
+    const { deliveryTime, deliveryNote } = parsedTimeAndNote;
     rowsWithTime++;
 
     const cleanedCells = row.cells.map((c) => String(c ?? "").trim());
@@ -143,10 +218,12 @@ export function parseDeliveryScheduleRowsFromSheet(
     if (rowCandidate) {
       // Confirm either via phone or name when present so arbitrary small integers don't mis-match
       const rowPhone = cleanedCells.map(extractValidPhone).find(Boolean);
-      const candPhone = extractValidPhone(rowCandidate.phone);
+      const candPhones = [rowCandidate.phone, ...(rowCandidate.extraPhones ?? [])]
+        .map(extractValidPhone)
+        .filter((p): p is string => Boolean(p));
       const rowTextLower = cleanedCells.join(" ").toLowerCase();
       const candFirstWord = rowCandidate.name.trim().toLowerCase().split(/\s+/)[0] || "";
-      const phoneMatches = Boolean(rowPhone && candPhone && rowPhone === candPhone);
+      const phoneMatches = Boolean(rowPhone && candPhones.includes(rowPhone));
       const nameMatches = Boolean(candFirstWord && rowTextLower.includes(candFirstWord));
 
       if (phoneMatches || nameMatches) {
@@ -154,6 +231,7 @@ export function parseDeliveryScheduleRowsFromSheet(
           sheetRowIndex: row.sheetRowNumber,
           orderId: rowCandidate.orderId,
           deliveryTime,
+          deliveryNote,
           matchedBy: "rowNumber",
         });
         continue;
@@ -190,6 +268,7 @@ export function parseDeliveryScheduleRowsFromSheet(
           sheetRowIndex: row.sheetRowNumber,
           orderId: target.orderId,
           deliveryTime,
+          deliveryNote,
           matchedBy,
         });
       }
@@ -232,6 +311,7 @@ function propagateUniqueTimeToSiblings(
         sheetRowIndex: anchor.sheetRowIndex,
         orderId: order.orderId,
         deliveryTime: anchor.deliveryTime,
+        deliveryNote: anchor.deliveryNote,
         matchedBy,
       };
       matches.push(propagated);

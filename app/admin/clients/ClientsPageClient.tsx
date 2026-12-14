@@ -10,10 +10,13 @@ type Client = {
   id: string;
   name: string;
   phone: string;
+  email: string | null;
   chatId: string | null;
   address: string | null;
   notes: string | null;
   defaultPackage: string | null;
+  defaultCutlery: string | null;
+  trialUsed: boolean;
   _count: {
     orders: number;
   };
@@ -54,6 +57,7 @@ export default function ClientsPageClient({ clients }: Props) {
       return (
         client.name.toLowerCase().includes(query) ||
         client.phone.toLowerCase().includes(query) ||
+        (client.email && client.email.toLowerCase().includes(query)) ||
         (effectiveChatId && effectiveChatId.toLowerCase().includes(query)) ||
         (client.address && client.address.toLowerCase().includes(query))
       );
@@ -79,8 +83,8 @@ export default function ClientsPageClient({ clients }: Props) {
           },
           {
             icon: "✏️",
-            title: "Кнопка «Редагувати» та дві адреси через «/»",
-            text: "Відкриває картку клієнта: тут можна змінити адресу доставки (якщо клієнт додав другу адресу у профілі, у базі вони відображаються через «/», наприклад: вул. Соборна, 14 / пр. Металургів, 5), додати внутрішню нотатку адміна (не видно клієнту), керувати днями або видалити клієнта.",
+            title: "Повне редагування картки клієнта",
+            text: "Натисніть «Редагувати», щоб змінити будь-які дані без заходу в БД: ПІБ, номер телефону, Email, Telegram Chat ID, тариф та прибори за замовчуванням, адресу (через «/» — дві адреси), внутрішню нотатку, статус пробної знижки або видалити клієнта.",
           },
           {
             icon: "➕",

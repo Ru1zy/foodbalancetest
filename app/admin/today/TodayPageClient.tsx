@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useRef } from "react";
+import { useState, useTransition, useRef, useEffect } from "react";
 import {
   updateOrderDeliveryInfo,
   notifyTodayOrders,
@@ -44,9 +44,12 @@ type Props = {
 
 export default function TodayPageClient({ initialOrders, initialDate }: Props) {
   const [selectedDate, setSelectedDate] = useState(initialDate);
+  const [globalNote, setGlobalNote] = useState("");
   const [orders, setOrders] = useState(initialOrders);
   const latestOrdersRef = useRef(initialOrders);
-  latestOrdersRef.current = orders;
+  useEffect(() => {
+    latestOrdersRef.current = orders;
+  }, [orders]);
   const [isPending, startTransition] = useTransition();
   const [isSendingId, setIsSendingId] = useState<string | null>(null);
   const [notifyMessage, setNotifyMessage] = useState<{
@@ -114,7 +117,7 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
     if (
       sendNotifications &&
       !confirm(
-        `Зчитати час доставки зі стовпців S–W вкладки ${selectedDate} та одразу розіслати всім клієнтам у Telegram?`,
+        `Зчитати час доставки та нотатки зі стовпців S–X вкладки ${selectedDate} та одразу розіслати всім клієнтам у Telegram?`,
       )
     ) {
       return;
@@ -122,7 +125,11 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
 
     setNotifyMessage(null);
     startTransition(async () => {
-      const result = await syncDeliveryTimesFromSheetAction(selectedDate, sendNotifications);
+      const result = await syncDeliveryTimesFromSheetAction(
+        selectedDate,
+        sendNotifications,
+        globalNote,
+      );
       if (result.orders) {
         setOrders(result.orders);
         latestOrdersRef.current = result.orders;
@@ -145,8 +152,8 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
 
       const inSync = checkRes.missingInSheet === 0 && checkRes.extraInSheet === 0;
       const confirmPrompt = inSync
-        ? `${checkRes.message}\n\nОновити оформлення та перерахувати «ПІДСУМОК ДНЯ» з БД? (Правий блок S:W не чіпатиметься.)`
-        : `${checkRes.message}\n\nПерезібрати ліву таблицю (B:Q) строго за даними БД? Правий блок кур'єра (S:W) не постраждає.`;
+        ? `${checkRes.message}\n\nОновити оформлення та перерахувати «ПІДСУМОК ДНЯ» з БД? (Правий блок S:X не чіпатиметься.)`
+        : `${checkRes.message}\n\nПерезібрати ліву таблицю (B:Q) строго за даними БД? Правий блок кур'єра (S:X) не постраждає.`;
 
       if (!confirm(confirmPrompt)) {
         setNotifyMessage({
@@ -167,7 +174,7 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
   const handleNotifyAll = () => {
     setNotifyMessage(null);
     startTransition(async () => {
-      const result = await notifyTodayOrders(selectedDate);
+      const result = await notifyTodayOrders(selectedDate, globalNote);
 
       if (result.ok) {
         const reasons = result.skippedReasons?.length
@@ -211,7 +218,7 @@ const handleExportToKitchen = () => {
   };
 
   const handleNotifySingle = async (order: Order) => {
-    if (!order.deliveryTime && !order.deliveryNote) {
+    if (!order.deliveryTime && !order.deliveryNote && !globalNote.trim()) {
       alert(`Вкажіть час доставки або напишіть нотатку для клієнта ${order.user.name} перед відправкою.`);
       return;
     }
@@ -238,7 +245,8 @@ const handleExportToKitchen = () => {
         order.id,
         order.orderDayId,
         order.deliveryTime,
-        order.deliveryNote
+        order.deliveryNote,
+        globalNote,
       );
       setNotifyMessage({
         type: res.ok ? "success" : "error",
@@ -311,18 +319,18 @@ const handleExportToKitchen = () => {
             },
             {
               icon: "📥",
-              title: "Кнопка «Підтягнути час (S:W)»",
-              text: "Бере час доставки з правого блоку Google Таблиці (куди ви копіюєте людей для кур'єра у S:W) і підставляє сюди всім клієнтам без ручного вибору.",
+              title: "Кнопка «Підтягнути час і нотатки (S:X)»",
+              text: "Бере час доставки (W) та особисту нотатку клієнта (X) з правого блоку Google Таблиці і підставляє сюди всім клієнтам. Якщо у стовпці X порожньо — стара особиста нотатка очищається (таблиця головніша).",
             },
             {
               icon: "🚀",
               title: "Кнопка «З таблиці → в Telegram»",
-              text: "Робить те саме, що й «Підтягнути час (S:W)», і після вашого підтвердження одразу розсилає кожному клієнту його час у Telegram.",
+              text: "Робить те саме, що й «Підтягнути час і нотатки (S:X)», і після вашого підтвердження одразу розсилає кожному клієнту його час та нотатку в Telegram.",
             },
             {
               icon: "🔄",
               title: "Кнопка «Звірити / перезібрати з БД»",
-              text: "Якщо хтось випадково стер рядки в Google Таблиці — перевіряє розбіжності з сайтом і перемальовує ліву частину таблиці (B:Q), не чіпаючи правий блок S:W.",
+              text: "Якщо хтось випадково стер рядки в Google Таблиці — перевіряє розбіжності з сайтом і перемальовує ліву частину таблиці (B:Q), не чіпаючи правий блок S:X.",
             },
             {
               icon: "🍳",
@@ -331,18 +339,18 @@ const handleExportToKitchen = () => {
             },
             {
               icon: "📢",
-              title: "Кнопка «Відправити сповіщення (Telegram)»",
-              text: "Велика зелена кнопка: розсилає всім клієнтам із галочкою ✓ їхній час доставки та вашу нотатку. Кому час не вказано — тим не відправить.",
+              title: "Кнопка «Відправити сповіщення (Telegram)» і загальна нотатка",
+              text: "Розсилає всім клієнтам із галочкою ✓ їхній час доставки, особисту нотатку (зі стовпця X чи таблиці нижче) та, за потреби, загальну нотатку дня — якщо заповнені обидві, клієнт отримає обидва тексти в одному повідомленні.",
             },
             {
               icon: "⏰",
-              title: "Час доставки (крок 10 хв) та автопам'ять",
-              text: "Обирайте точний 10-хвилинний інтервал (Вечір починається з 16:00). Сайт сам зберігає вибір і автоматично підтягує звичний час клієнта на наступні дні.",
+              title: "Час доставки (вікно 30 хв, крок 10 хв) та автопам'ять",
+              text: "Обирайте півгодинний інтервал із кроком 10 хвилин (16:00-16:30, 16:10-16:40...). Сайт сам зберігає останній час клієнта і підставляє його як стандартний на наступні дні, а таблиця при синхронізації завжди має пріоритет.",
             },
             {
               icon: "💬",
               title: "Коментар клієнта (кнопка «ще»)",
-              text: "Довгі коментарі згортаються в 3 рядки — натисніть синю кнопку «ще», щоб прочитати повністю. У «Нотатка адміна» пишіть підказку для самого клієнта.",
+              text: "Довгі коментарі згортаються в 3 рядки — натисніть синю кнопку «ще», щоб прочитати повністю. У «Нотатка адміна» пишіть особисту підказку для конкретного клієнта.",
             },
             {
               icon: "❌",
@@ -357,7 +365,7 @@ const handleExportToKitchen = () => {
             {
               icon: "⏱️",
               title: "Авто-синхронізація таблиці кожні 30 хв",
-              text: "Сайт сам кожні пів години перевіряє таблицю і тихо дописує пропущені замовлення, НЕ чіпаючи ваші ручні рядки з Instagram і блок S:W. Кнопка «🔄 Звірити / перезібрати з БД» потрібна лише якщо хтось випадково стер B:Q.",
+              text: "Сайт сам кожні пів години перевіряє таблицю і тихо дописує пропущені замовлення, НЕ чіпаючи ваші ручні рядки з Instagram і блок S:X. Кнопка «🔄 Звірити / перезібрати з БД» потрібна лише якщо хтось випадково стер B:Q.",
             },
             {
               icon: "🍽️",
@@ -394,17 +402,17 @@ const handleExportToKitchen = () => {
               <button
                 onClick={() => handleSyncFromSheet(false)}
                 disabled={isPending || orders.length === 0}
-                title="Зчитати час із правого блоку таблиці (стовпці S:W) та підставити сюди"
+                title="Зчитати час і особисті нотатки з правого блоку таблиці (стовпці S:X) та підставити сюди"
                 className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-amber-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>{isPending ? "⏳" : "📥"}</span>
-                <span>{isPending ? "Синхронізація..." : "Підтягнути час (S:W)"}</span>
+                <span>{isPending ? "Синхронізація..." : "Підтягнути час і нотатки (S:X)"}</span>
               </button>
 
               <button
                 onClick={() => handleSyncFromSheet(true)}
                 disabled={isPending || orders.length === 0}
-                title="Зчитати час із S:W і одразу розіслати клієнтам в Telegram"
+                title="Зчитати час і нотатки з S:X і одразу розіслати клієнтам в Telegram"
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-emerald-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>{isPending ? "⏳" : "🚀"}</span>
@@ -414,7 +422,7 @@ const handleExportToKitchen = () => {
               <button
                 onClick={handleReconcileWithDb}
                 disabled={isPending}
-                title="Перевірити розбіжності з БД і перезібрати B:Q без втрати S:W"
+                title="Перевірити розбіжності з БД і перезібрати B:Q без втрати S:X"
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-indigo-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>{isPending ? "⏳" : "🔄"}</span>
@@ -439,6 +447,27 @@ const handleExportToKitchen = () => {
                 <span>{isPending ? "Відправка..." : "Відправити сповіщення (Telegram)"}</span>
               </button>
             </div>
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-800">
+            <label
+              htmlFor="global-day-note"
+              className="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-1.5"
+            >
+              📢 Загальна нотатка для всіх на цей день (опціонально):
+            </label>
+            <input
+              id="global-day-note"
+              type="text"
+              maxLength={1000}
+              value={globalNote}
+              onChange={(e) => setGlobalNote(e.target.value)}
+              placeholder="Наприклад: Сьогодні можлива затримка через перекриття мосту..."
+              className="w-full rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-100"
+            />
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Надсилається всім клієнтам РАЗОМ з їхньою особистою нотаткою зі стовпця X або таблиці нижче.
+            </p>
           </div>
 
           {notifyMessage && (

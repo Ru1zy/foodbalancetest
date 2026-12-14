@@ -32,10 +32,13 @@ export default async function AdminClientsPage() {
       id: true,
       name: true,
       phone: true,
+      email: true,
       chatId: true,
       address: true,
       notes: true,
       defaultPackage: true,
+      defaultCutlery: true,
+      trialUsed: true,
       _count: {
         select: {
           orders: true,

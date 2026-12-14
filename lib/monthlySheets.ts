@@ -1111,6 +1111,24 @@ export async function syncDeliveryScheduleFromMonthlySheet(
     });
   }
 
+  if (mainOrders.length > 0) {
+    const dbOrders = await prisma.order.findMany({
+      where: { id: { in: mainOrders.map((m) => m.orderId) } },
+      select: { id: true, user: { select: { phone: true, chatId: true } } },
+    });
+    const dbByOrderId = new Map(dbOrders.map((o) => [o.id, o.user]));
+    for (const ref of mainOrders) {
+      const dbUser = dbByOrderId.get(ref.orderId);
+      if (!dbUser) continue;
+      if (dbUser.phone && dbUser.phone !== ref.phone) {
+        ref.extraPhones = [dbUser.phone];
+      }
+      if (!ref.chatId && dbUser.chatId) {
+        ref.chatId = dbUser.chatId;
+      }
+    }
+  }
+
   const parsed = parseDeliveryScheduleRowsFromSheet(mainOrders, rightBlockRows);
 
   // Mirror matched delivery times back into column N of the main table

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
   collectDeliveryNotificationMenuDayIds,
+  combineDeliveryNotes,
   extractOrderNotificationDetails,
   groupDeliveryOrdersForNotification,
   renderDeliveryNotificationMessage,
@@ -235,4 +236,75 @@ test("extractOrderNotificationDetails resolves dishes with 1.5x portions and Ind
     packageLabel: "Sport (2600 ккал)",
     dishesSummary: "омлет, суп(1.5), паста(1.5), чіа, суп(1.5)",
   });
+});
+
+test("combineDeliveryNotes merges global and personal notes without duplication", () => {
+  assert.equal(combineDeliveryNotes("  Міст перекрито  ", "Офіс 3 поверх"), "Міст перекрито\nОфіс 3 поверх");
+  assert.equal(combineDeliveryNotes("Однакова", "однакова"), "Однакова");
+  assert.equal(combineDeliveryNotes("", "Тільки особиста"), "Тільки особиста");
+  assert.equal(combineDeliveryNotes("Тільки загальна", null), "Тільки загальна");
+  assert.equal(combineDeliveryNotes("   ", undefined), null);
+});
+
+test("renderGroupedDeliveryNotificationMessage combines global note with single and mixed personal notes", () => {
+  const singleCombined = renderGroupedDeliveryNotificationMessage({
+    template: DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
+    clientName: "Олена",
+    deliveryDateLabel: "14.12",
+    globalNote: "Увага: затримка на правому березі",
+    orders: [
+      {
+        packageLabel: "Slim",
+        dishesSummary: "сирники",
+        deliveryTime: "17:40-18:10",
+        deliveryNote: "Залишити біля дверей",
+        recipientName: "Олена",
+      },
+    ],
+  });
+  assert.equal(
+    singleCombined,
+    "🚚 <b>Доставка FoodBalance</b>\n" +
+      "Клієнт: <b>Олена</b>\n" +
+      "Час доставки: <b>17:40-18:10</b> ⏰\n\n" +
+      "💬 <b>Нотатка від адміністратора:</b>\n" +
+      "Увага: затримка на правому березі\n" +
+      "Залишити біля дверей",
+  );
+
+  const mixedGrouped = renderGroupedDeliveryNotificationMessage({
+    template: DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
+    clientName: "Іван",
+    deliveryDateLabel: "14.12",
+    globalNote: "Дякуємо за замовлення!",
+    orders: [
+      {
+        packageLabel: "Balance",
+        dishesSummary: "омлет",
+        deliveryTime: "17:00-17:30",
+        deliveryNote: "Офіс",
+        recipientName: "Іван",
+      },
+      {
+        packageLabel: "Slim",
+        dishesSummary: "салат",
+        deliveryTime: "17:00-17:30",
+        deliveryNote: "Дім",
+        recipientName: "Марія",
+      },
+    ],
+  });
+  assert.equal(
+    mixedGrouped,
+    "🚚 <b>Доставка FoodBalance</b>\n" +
+      "Клієнт: <b>Іван</b>\n" +
+      "Час доставки: <b>17:00-17:30</b> ⏰\n\n" +
+      "📦 <b>Ваші раціони на доставку (14.12) — 2 шт.:</b>\n" +
+      "1. <b>Balance</b> — омлет\n" +
+      "   💬 <i>Офіс</i>\n" +
+      "2. <b>Slim</b> (Марія) — салат\n" +
+      "   💬 <i>Дім</i>\n\n" +
+      "💬 <b>Нотатка від адміністратора:</b>\n" +
+      "Дякуємо за замовлення!",
+  );
 });

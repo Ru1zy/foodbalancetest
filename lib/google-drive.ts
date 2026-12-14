@@ -324,7 +324,7 @@ async function initializeTemplateSpreadsheet(
   }
 
   const columnWidths = [
-    55, 150, 110, 220, 120, 110, 420, 90, 300, 90, 80, 165, 130, 24, 240, 85, 24, 50, 150, 115, 240, 130,
+    55, 150, 110, 220, 120, 110, 420, 90, 300, 90, 80, 165, 130, 24, 240, 85, 24, 50, 150, 115, 240, 130, 240,
   ];
   const requests: sheets_v4.Schema$Request[] = [
     // Keep initialization safe to retry if the process stopped after Drive
@@ -336,7 +336,7 @@ async function initializeTemplateSpreadsheet(
           startRowIndex: 1,
           endRowIndex: 2,
           startColumnIndex: 1,
-          endColumnIndex: 23,
+          endColumnIndex: 24,
         },
       },
     },
@@ -387,7 +387,7 @@ async function initializeTemplateSpreadsheet(
           startRowIndex: 1,
           endRowIndex: 2,
           startColumnIndex: 18,
-          endColumnIndex: 23,
+          endColumnIndex: 24,
         },
         mergeType: "MERGE_ALL",
       },
@@ -443,7 +443,7 @@ async function initializeTemplateSpreadsheet(
           startRowIndex: 1,
           endRowIndex: 2,
           startColumnIndex: 18,
-          endColumnIndex: 23,
+          endColumnIndex: 24,
         },
         cell: {
           userEnteredFormat: {
@@ -515,7 +515,7 @@ async function initializeTemplateSpreadsheet(
           startRowIndex: 3,
           endRowIndex: 4,
           startColumnIndex: 18,
-          endColumnIndex: 23,
+          endColumnIndex: 24,
         },
         cell: {
           userEnteredFormat: {
@@ -557,7 +557,7 @@ async function initializeTemplateSpreadsheet(
           startRowIndex: 4,
           endRowIndex: 1000,
           startColumnIndex: 18,
-          endColumnIndex: 23,
+          endColumnIndex: 24,
         },
         cell: {
           userEnteredFormat: {
@@ -644,7 +644,7 @@ async function initializeTemplateSpreadsheet(
           values: [["🚚 ДОСТАВКА (для кур'єра)"]],
         },
         {
-          range: `${TEMPLATE_TAB}!B4:W4`,
+          range: `${TEMPLATE_TAB}!B4:X4`,
           values: [[
             "№",
             "Ім’я",
@@ -668,6 +668,7 @@ async function initializeTemplateSpreadsheet(
             "Телефон",
             "Адреса",
             "Час доставки",
+            "Нотатка",
           ]],
         },
       ],

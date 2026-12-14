@@ -33,6 +33,7 @@ import {
 import { getDeliveryMessageTemplate } from "@/app/actions/settings";
 import {
   collectDeliveryNotificationMenuDayIds,
+  combineDeliveryNotes,
   extractOrderNotificationDetails,
   groupDeliveryOrdersForNotification,
   renderDeliveryNotificationMessage,
@@ -1045,7 +1046,7 @@ export async function updateOrderDeliveryInfo(
   }
 }
 
-export async function notifyTodayOrders(dateStr: string) {
+export async function notifyTodayOrders(dateStr: string, globalNote?: string | null) {
   const adminUser = await getAuthenticatedAdminUser();
   if (!adminUser) {
     return {
@@ -1065,6 +1066,8 @@ export async function notifyTodayOrders(dateStr: string) {
         message: "Некоректний формат дати. Використовуйте DD.MM",
       };
     }
+
+    const cleanGlobalNote = (globalNote || "").trim().slice(0, 1000) || null;
 
     // Cash and bank-transfer orders remain unconfirmed until the admin records
     // payment, but they are still active deliveries and need a delivery-time
@@ -1110,6 +1113,7 @@ export async function notifyTodayOrders(dateStr: string) {
           dishesSummary,
         };
       }),
+      cleanGlobalNote,
     );
 
     let sent = 0;
@@ -1124,6 +1128,7 @@ export async function notifyTodayOrders(dateStr: string) {
         template: messageTemplate,
         clientName: group.clientName,
         deliveryDateLabel: dateStr,
+        globalNote: cleanGlobalNote,
         orders: group.items,
       });
 
@@ -1187,6 +1192,7 @@ export async function notifyTodayOrders(dateStr: string) {
 export async function syncDeliveryTimesFromSheetAction(
   dateStr: string,
   sendNotifications = false,
+  globalNote?: string | null,
 ): Promise<{
   ok: boolean;
   message: string;
@@ -1232,7 +1238,7 @@ export async function syncDeliveryTimesFromSheetAction(
     if (sheetResult.rowsWithTime === 0) {
       return {
         ok: false,
-        message: `У вкладці ${sheetResult.tabName} (стовпці S:Z) не знайдено жодного рядка з часом доставки.`,
+        message: `У вкладці ${sheetResult.tabName} (стовпці S:X) не знайдено жодного рядка з часом доставки.`,
         updatedCount: 0,
         rowsWithTime: 0,
         unmatchedRows: [],
@@ -1248,25 +1254,37 @@ export async function syncDeliveryTimesFromSheetAction(
     }
 
     let updatedCount = 0;
+    let notesUpdatedCount = 0;
     const processedOrderIds = new Set<string>();
 
     for (const match of sheetResult.matches) {
       const targets = dayIdsByOrderId.get(match.orderId);
       if (!targets || targets.length === 0) continue;
 
+      const normalizedNote = match.deliveryNote.trim() || null;
+
       for (const target of targets) {
         if (target.orderDayId) {
           await prisma.orderDay.update({
             where: { id: target.orderDayId },
-            data: { deliveryTime: match.deliveryTime },
+            data: {
+              deliveryTime: match.deliveryTime,
+              deliveryNote: normalizedNote,
+            },
           });
         } else {
           await prisma.order.update({
             where: { id: target.id },
-            data: { deliveryTime: match.deliveryTime },
+            data: {
+              deliveryTime: match.deliveryTime,
+              deliveryNote: normalizedNote,
+            },
           });
         }
         updatedCount++;
+        if (normalizedNote) {
+          notesUpdatedCount++;
+        }
       }
       processedOrderIds.add(match.orderId);
     }
@@ -1275,13 +1293,14 @@ export async function syncDeliveryTimesFromSheetAction(
 
     const refreshedOrders = await findDeliveryOrdersForRange(dateRange.start, dateRange.end);
 
-    let message = `✓ Оновлено час доставки для ${updatedCount} замовлень із таблиці ${sheetResult.tabName} (${processedOrderIds.size} збігів у S:Z).`;
+    const notesPart = notesUpdatedCount > 0 ? `, особистих нотаток: ${notesUpdatedCount}` : "";
+    let message = `✓ Оновлено час доставки для ${updatedCount} замовлень із таблиці ${sheetResult.tabName} (${processedOrderIds.size} збігів у S:X${notesPart}).`;
     if (sheetResult.unmatchedRows.length > 0) {
       message += ` Не вдалося зіставити рядки: ${sheetResult.unmatchedRows.join(", ")}.`;
     }
 
     if (sendNotifications && updatedCount > 0) {
-      const notifyRes = await notifyTodayOrders(dateStr);
+      const notifyRes = await notifyTodayOrders(dateStr, globalNote);
       if (notifyRes.ok) {
         const reasons = notifyRes.skippedReasons?.length
           ? ` Пропущено: ${notifyRes.skippedReasons.join("; ")}`
@@ -1412,7 +1431,8 @@ export async function notifySingleTodayOrder(
   orderId: string,
   orderDayId?: string | null,
   deliveryTimeOverride?: string | null,
-  deliveryNoteOverride?: string | null
+  deliveryNoteOverride?: string | null,
+  globalNote?: string | null,
 ): Promise<{ ok: boolean; message: string }> {
   const adminUser = await getAuthenticatedAdminUser();
   if (!adminUser) {
@@ -1498,8 +1518,10 @@ export async function notifySingleTodayOrder(
       deliveryNoteOverride !== undefined
         ? (deliveryNoteOverride || null)
         : (targetDay?.deliveryNote ?? order.deliveryNote ?? null);
+    const cleanGlobalNote = (globalNote || "").trim().slice(0, 1000) || null;
+    const combinedNote = combineDeliveryNotes(cleanGlobalNote, effectiveDeliveryNote);
 
-    if (!effectiveDeliveryTime && !effectiveDeliveryNote) {
+    if (!effectiveDeliveryTime && !combinedNote) {
       return { ok: false, message: "Вкажіть час доставки або напишіть нотатку перед відправкою" };
     }
 
@@ -1509,7 +1531,7 @@ export async function notifySingleTodayOrder(
       template: messageTemplate,
       clientName: order.user.name,
       deliveryTime: effectiveDeliveryTime,
-      deliveryNote: effectiveDeliveryNote,
+      deliveryNote: combinedNote,
       deliveryDateLabel: formatKyivDayMonth(deliveryDateValue),
     });
 

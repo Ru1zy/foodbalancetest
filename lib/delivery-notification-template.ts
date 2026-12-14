@@ -54,7 +54,24 @@ export interface RenderGroupedDeliveryMessageParams {
   template?: string | null;
   clientName: string;
   deliveryDateLabel?: string | null;
+  globalNote?: string | null;
   orders: DeliveryOrderNotificationItem[];
+}
+
+/**
+ * Combines an optional day-wide global admin note and a per-client personal note.
+ * Deduplicates when identical (case-insensitive) and joins with a newline when both differ.
+ */
+export function combineDeliveryNotes(
+  globalNote?: string | null,
+  personalNote?: string | null,
+): string | null {
+  const g = (globalNote || "").trim();
+  const p = (personalNote || "").trim();
+  if (g && p) {
+    return g.toLowerCase() === p.toLowerCase() ? g : `${g}\n${p}`;
+  }
+  return g || p || null;
 }
 
 /**
@@ -198,7 +215,7 @@ export function renderGroupedDeliveryNotificationMessage(
       template: rawTemplate,
       clientName: params.clientName,
       deliveryTime: single.deliveryTime,
-      deliveryNote: single.deliveryNote,
+      deliveryNote: combineDeliveryNotes(params.globalNote, single.deliveryNote),
       deliveryDateLabel: params.deliveryDateLabel,
       ordersSummary,
     });
@@ -226,11 +243,15 @@ export function renderGroupedDeliveryNotificationMessage(
     },
   );
 
+  const combinedBottomNote = hasMixedNotes
+    ? (params.globalNote || "").trim() || null
+    : combineDeliveryNotes(params.globalNote, sharedNote);
+
   return renderDeliveryNotificationMessage({
     template: rawTemplate,
     clientName: params.clientName,
     deliveryTime: sharedTime,
-    deliveryNote: sharedNote,
+    deliveryNote: combinedBottomNote,
     deliveryDateLabel: params.deliveryDateLabel,
     ordersSummary,
   });
@@ -345,9 +366,11 @@ export interface GroupedDeliveryPlan {
  */
 export function groupDeliveryOrdersForNotification(
   orders: GroupableDeliveryOrder[],
+  globalNote?: string | null,
 ): GroupedDeliveryPlan {
   const skipped: Array<{ clientName: string; reason: string }> = [];
   const byChatId = new Map<string, GroupableDeliveryOrder[]>();
+  const hasGlobalNote = Boolean((globalNote || "").trim());
 
   for (const order of orders) {
     const chatId = (order.chatId || "").trim();
@@ -371,7 +394,7 @@ export function groupDeliveryOrdersForNotification(
     for (const order of chatOrders) {
       const effectiveTime = (order.deliveryTime || "").trim() || sharedFallbackTime;
       const effectiveNote = (order.deliveryNote || "").trim();
-      if (!effectiveTime && !effectiveNote) {
+      if (!effectiveTime && !effectiveNote && !hasGlobalNote) {
         skipped.push({
           clientName: order.clientName,
           reason: "немає часу доставки або нотатки",
