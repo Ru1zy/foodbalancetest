@@ -8,6 +8,7 @@ import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { syncOrderStatusInSheet } from "@/lib/googleSheets";
 import { syncOrderToMonthlySheets, updateOrderPaymentInMonthlySheets } from "@/lib/monthlySheets";
 import { telegramApiFetch } from "@/lib/telegram-fetch";
+import { refundPromoRedemptionForOrder } from "@/lib/promo-server";
 
 export async function confirmPaymentAction(purchaseId: string) {
   const admin = await getAuthenticatedAdminUser();
@@ -302,6 +303,7 @@ export async function rejectOrderPaymentAction(
             });
           }
         }
+        await refundPromoRedemptionForOrder(tx, order.id);
       });
     } else {
       // Money WAS received! Client paid via IBAN/money, but admin refused/cancelled the order.
@@ -337,6 +339,8 @@ export async function rejectOrderPaymentAction(
             });
           }
         }
+
+        await refundPromoRedemptionForOrder(tx, order.id);
 
         // Cancel in sheets if any day tabs exist
         for (const d of order.days) {

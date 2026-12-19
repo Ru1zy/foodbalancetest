@@ -8,6 +8,11 @@ import { toast } from "react-hot-toast";
 import { CheckoutSuccessView } from "@/components/checkout/CheckoutSuccessView";
 import { CheckoutSummaryAside } from "@/components/checkout/CheckoutSummaryAside";
 import { CheckoutCustomerForm } from "@/components/checkout/CheckoutCustomerForm";
+import {
+  CheckoutPromoBox,
+  type AppliedPromoState,
+  type PersonalPromoChip,
+} from "@/components/checkout/CheckoutPromoBox";
 import type { SubmittedState, SummaryDay } from "@/components/checkout/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -16,11 +21,14 @@ import {
   type CartOrderInput,
   type OrderCartData,
 } from "@/app/actions/order-impl";
+import { validatePromoCodeAction } from "@/app/actions/promo";
+import type { PromoCalcItemInput } from "@/lib/promo-logic";
 import { uploadReceiptAction } from "@/app/actions/upload-receipt";
 import {
   dateForMenuDayOfWeek,
   earliestMenuDeliveryDateFromCartDays,
   getOrderDiscount,
+  getOrderPriceBreakdown,
   getOrderTotalUah,
   getPackageLimit,
   getSportExtraDailyPrice,
@@ -62,6 +70,7 @@ type AuthenticatedUser = {
 type Props = {
   authenticatedUser: AuthenticatedUser;
   initialTrialEligible?: boolean;
+  initialPersonalPromos?: PersonalPromoChip[];
   menuDayByItemId: Record<string, number>;
   sushkaMenuIdByDay: Record<number, string>;
   tariffs?: { name: string; basePrice: number }[];
@@ -160,6 +169,7 @@ function allocateOrderCopies(params: {
 export default function CheckoutPageImpl({
   authenticatedUser,
   initialTrialEligible = false,
+  initialPersonalPromos = [],
   menuDayByItemId,
   sushkaMenuIdByDay,
   tariffs,
@@ -201,6 +211,11 @@ export default function CheckoutPageImpl({
   const normalizedPhone = sanitizeTelegramPhone(customerProfile.phone);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
   const [hasHydrated, setHasHydrated] = useState(false);
+  const [appliedPromoState, setAppliedPromoState] = useState<
+    (AppliedPromoState & { signature: string }) | null
+  >(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
 
   useEffect(() => {
     const unsubHydrate = useOrderStore.persist.onHydrate(() => setHasHydrated(false));
@@ -734,6 +749,118 @@ export default function CheckoutPageImpl({
   const grandGrossTotal =
     (currentDraftValid ? fiatPrice : 0) + cartFiatTotal;
 
+  // Build per-order promo calculation items mirroring server-side submitOrders rules.
+  const promoCalcItems = useMemo<PromoCalcItemInput[]>(() => {
+    const items: PromoCalcItemInput[] = [];
+    const remainingBalances: Record<string, number> = { ...allBalances };
+    let trialRemaining = isTrialEligible;
+
+    const pushCopies = (
+      pkgType: PackageType,
+      dayCount: number,
+      qty: number,
+      extraKcal?: number,
+    ) => {
+      const isIndiv = isIndivPackage(pkgType);
+      const extraPerDay =
+        pkgType === "Sport" && extraKcal && extraKcal > 0
+          ? getSportExtraDailyPrice(extraKcal)
+          : 0;
+      for (let i = 0; i < qty; i++) {
+        const availBal = remainingBalances[pkgType] ?? 0;
+        const usedBal = isIndiv ? 0 : Math.min(availBal, dayCount);
+        remainingBalances[pkgType] = Math.max(0, availBal - usedBal);
+        const fiatDays = Math.max(0, dayCount - usedBal);
+        const useTrial = trialRemaining && usedBal === 0 && dayCount === 2 && !isIndiv;
+        if (useTrial) trialRemaining = false;
+
+        const balExtra = extraPerDay * Math.min(usedBal, dayCount);
+        if (fiatDays === 0) {
+          items.push({
+            packageType: pkgType,
+            totalDays: 0,
+            undiscountedPrice: balExtra,
+            currentFiatPrice: balExtra,
+            isTrialApplied: useTrial,
+            isIndiv,
+          });
+        } else {
+          const bd = getOrderPriceBreakdown(
+            pkgType,
+            fiatDays,
+            tariffs,
+            extraKcal,
+            useTrial ? { isNewClientTrial: true } : undefined,
+          );
+          items.push({
+            packageType: pkgType,
+            totalDays: fiatDays,
+            undiscountedPrice: bd.originalTotal + balExtra,
+            currentFiatPrice: bd.finalTotal + balExtra,
+            isTrialApplied: useTrial,
+            isIndiv,
+          });
+        }
+      }
+    };
+
+    for (const item of cartItems) {
+      pushCopies(item.packageType, item.dayCount, item.quantity, item.extraKcal);
+    }
+    if (currentDraftValid && pkg) {
+      pushCopies(pkg, cartData.totalDays, draftQuantity, draftExtraKcal);
+    }
+    return items;
+  }, [allBalances, isTrialEligible, cartItems, currentDraftValid, pkg, cartData.totalDays, draftQuantity, draftExtraKcal, tariffs]);
+
+  const promoCartSignature = useMemo(
+    () =>
+      JSON.stringify({
+        phone: normalizePhone(watchedPhone || ""),
+        items: promoCalcItems,
+      }),
+    [watchedPhone, promoCalcItems],
+  );
+
+  // Automatically drop applied promo preview if cart/phone changes (no effect needed).
+  const activeAppliedPromo: AppliedPromoState | null =
+    appliedPromoState && appliedPromoState.signature === promoCartSignature
+      ? appliedPromoState
+      : null;
+  const promoDiscountAmount = activeAppliedPromo?.discountAmount ?? 0;
+  const finalPayableTotal = Math.max(0, grandGrossTotal - promoDiscountAmount);
+
+  const handleApplyPromo = async (rawCode: string) => {
+    const clean = rawCode.trim();
+    if (!clean) return;
+    setIsApplyingPromo(true);
+    setPromoError(null);
+    try {
+      const res = await validatePromoCodeAction({
+        code: clean,
+        phone: watchedPhone || "",
+        items: promoCalcItems,
+      });
+      if (res.ok) {
+        setAppliedPromoState({
+          code: res.code,
+          discountAmount: res.discountAmount,
+          discountLabel: res.discountLabel,
+          description: res.description,
+          signature: promoCartSignature,
+        });
+        toast.success(`Промокод ${res.code} застосовано (-${res.discountAmount} ₴)`);
+      } else {
+        setAppliedPromoState(null);
+        setPromoError(res.error);
+      }
+    } catch {
+      setPromoError("Не вдалося перевірити промокод. Спробуйте ще раз.");
+    } finally {
+      setIsApplyingPromo(false);
+    }
+  };
+
   /** Snapshot the current wizard draft as a ready-to-submit cart item. */
   const buildDraftCartItem = (): CartItem | null => {
     if (!pkg || cartData.totalDays === 0 || !deliveryDate) {
@@ -889,6 +1016,9 @@ export default function CheckoutPageImpl({
       formData.set("paymentMethod", effectivePaymentMethod);
       if (finalReceiptUrl) {
         formData.set("receiptUrl", finalReceiptUrl);
+      }
+      if (activeAppliedPromo) {
+        formData.set("promoCode", activeAppliedPromo.code);
       }
 
       // Build the order list: previously added packages + the current draft.
@@ -1061,7 +1191,7 @@ export default function CheckoutPageImpl({
         deliveryDateLabel: firstDeliveryLabel,
         packageType: result.orderCount > 1 ? "Декілька раціонів" : cartData.packageType,
         totalDays,
-        totalPrice: grandGrossTotal,
+        totalPrice: finalPayableTotal,
         orderCount: result.orderCount,
       });
 
@@ -1207,7 +1337,7 @@ export default function CheckoutPageImpl({
               file={file}
               setFile={setFile}
               cartItems={allocatedCartItems}
-              grandGrossTotal={grandGrossTotal}
+              grandGrossTotal={finalPayableTotal}
               hasIndivInCart={hasIndivInCart}
               isIndivCurrent={isIndivCurrent}
               orderTotalUah={orderTotalUah}
@@ -1220,6 +1350,22 @@ export default function CheckoutPageImpl({
               savedAddresses={savedAddresses}
               balanceBreakdownList={balanceBreakdownList}
               totalBalanceDaysUsedAcrossCart={totalBalanceDaysUsedAcrossCart}
+              promoDiscountAmount={promoDiscountAmount}
+              promoBox={
+                !hasIndivInCart && !isIndivCurrent && grandGrossTotal > 0 ? (
+                  <CheckoutPromoBox
+                    personalPromos={initialPersonalPromos}
+                    appliedPromo={activeAppliedPromo}
+                    isApplying={isApplyingPromo}
+                    error={promoError}
+                    onApply={handleApplyPromo}
+                    onClear={() => {
+                      setAppliedPromoState(null);
+                      setPromoError(null);
+                    }}
+                  />
+                ) : null
+              }
             />
           </div>
         </section>

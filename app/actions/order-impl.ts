@@ -7,6 +7,7 @@ import type { Order, Prisma, User } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import {
   dateForMenuDayOfWeek,
+  getOrderPriceBreakdown,
   getOrderTotalUah,
   getPackageLimit,
   getSportExtraDailyPrice,
@@ -32,6 +33,8 @@ import { getClientIpFromHeaders, isTrustedReceiptUrl } from "@/lib/server-securi
 import { isCustomerEligibleForTrial, recordUsedTrialPhones } from "@/lib/trial-eligibility";
 import { getCachedHiddenTariffNames } from "@/lib/cache";
 import { isTariffHidden } from "@/lib/tariff-visibility";
+import { validatePromoInDb } from "@/lib/promo-server";
+import type { PromoCalcItemInput } from "@/lib/promo-logic";
 
 export type StandardSelections = Record<string, number>;
 
@@ -111,7 +114,13 @@ type PreparedOrder = {
   deliveryDays: PreparedOrderDay[];
   paymentMethod: CheckoutData["paymentMethod"];
   totalPrice: number;
+  undiscountedPrice: number;
+  expectedFiatDays: number;
+  expectedFiatPrice: number;
+  expectedUndiscountedFiatPrice: number;
   usedTrialDiscount: boolean;
+  promoCode?: string | null;
+  promoDiscount?: number;
 };
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
@@ -480,6 +489,7 @@ async function prepareOrderForSubmission(
   deliveryDate: Date | string,
   totalPrice: number,
   allowTrialDiscount: boolean = false,
+  preAllocatedBalanceDays: number = 0,
 ): Promise<
   | { ok: true; prepared: PreparedOrder }
   | { ok: false; message: string; status: number }
@@ -568,6 +578,41 @@ async function prepareOrderForSubmission(
     sanitizedCartData.extraKcal,
     useTrialDiscount ? { isNewClientTrial: true } : undefined,
   );
+  const fullBreakdown = getOrderPriceBreakdown(
+    sanitizedCartData.packageType,
+    sanitizedCartData.totalDays,
+    tariffs,
+    sanitizedCartData.extraKcal,
+    useTrialDiscount ? { isNewClientTrial: true } : undefined,
+  );
+  const expectedFiatDays = Math.max(
+    0,
+    sanitizedCartData.totalDays - Math.max(0, preAllocatedBalanceDays),
+  );
+  let expectedFiatPrice = expectedTotalPrice;
+  let expectedUndiscountedFiatPrice = fullBreakdown.originalTotal;
+  if (preAllocatedBalanceDays > 0 && !isIndivPackage(sanitizedCartData.packageType)) {
+    const extraKcalPerDay =
+      sanitizedCartData.packageType === "Sport" &&
+      sanitizedCartData.extraKcal &&
+      sanitizedCartData.extraKcal > 0
+        ? getSportExtraDailyPrice(sanitizedCartData.extraKcal)
+        : 0;
+    const balExtra = extraKcalPerDay * Math.min(preAllocatedBalanceDays, sanitizedCartData.totalDays);
+    if (expectedFiatDays === 0) {
+      expectedFiatPrice = balExtra;
+      expectedUndiscountedFiatPrice = balExtra;
+    } else {
+      const fiatBreakdown = getOrderPriceBreakdown(
+        sanitizedCartData.packageType,
+        expectedFiatDays,
+        tariffs,
+        sanitizedCartData.extraKcal,
+      );
+      expectedFiatPrice = fiatBreakdown.finalTotal + balExtra;
+      expectedUndiscountedFiatPrice = fiatBreakdown.originalTotal + balExtra;
+    }
+  }
 
   if (paymentMethod !== "balance") {
     if (
@@ -637,6 +682,10 @@ async function prepareOrderForSubmission(
       deliveryDays,
       paymentMethod,
       totalPrice: expectedTotalPrice,
+      undiscountedPrice: fullBreakdown.originalTotal,
+      expectedFiatDays,
+      expectedFiatPrice,
+      expectedUndiscountedFiatPrice,
       usedTrialDiscount: useTrialDiscount,
     },
   };
@@ -724,6 +773,18 @@ async function persistOrderInTransaction(
   }
   // --- End: Split Payment Calculation ---
 
+  const appliedPromoDiscount =
+    prepared.promoDiscount && prepared.promoDiscount > 0
+      ? Math.min(prepared.promoDiscount, Math.max(0, fiatPrice))
+      : 0;
+  if (appliedPromoDiscount > 0) {
+    fiatPrice = Math.max(0, fiatPrice - appliedPromoDiscount);
+  }
+  const promoNoteTag =
+    appliedPromoDiscount > 0 && prepared.promoCode
+      ? `[Промокод: ${prepared.promoCode} (-${appliedPromoDiscount} ₴)]`
+      : "";
+
   // 1. Deduct balance if used — atomic and race-safe.
   if (balanceDaysToUse > 0 && userId) {
     // Conditional update: succeeds only while there are still enough unused days
@@ -802,7 +863,7 @@ async function persistOrderInTransaction(
           ? `[Калораж: ${2400 + sanitizedCartData.extraKcal} ккал (+${sanitizedCartData.extraKcal} ккал/день)]`
           : "";
       const finalNotes =
-        [validatedData.comment, extraKcalNote].filter(Boolean).join(" ").trim() || null;
+        [validatedData.comment, extraKcalNote, promoNoteTag].filter(Boolean).join(" ").trim() || null;
       const rememberedDeliveryTime = await findRememberedDeliveryTimeForUser(userId, tx);
 
       const resolvedPayment = resolveSubmittedPaymentFields({
@@ -825,6 +886,8 @@ async function persistOrderInTransaction(
           notes: finalNotes,
           packageType: sanitizedCartData.packageType,
           price: fiatPrice,
+          promoCode: appliedPromoDiscount > 0 && prepared.promoCode ? prepared.promoCode : null,
+          promoDiscount: appliedPromoDiscount,
           balanceDaysUsed: balanceDaysToUse,
           isPaid: resolvedPayment.isPaid,
           paymentMethod: resolvedPayment.paymentMethod,
@@ -895,7 +958,7 @@ async function persistOrderInTransaction(
       ? `[Калораж: ${2400 + sanitizedCartData.extraKcal} ккал (+${sanitizedCartData.extraKcal} ккал/день)]`
       : "";
   const guestFinalNotes =
-    [validatedData.comment, guestExtraKcalNote].filter(Boolean).join(" ").trim() || null;
+    [validatedData.comment, guestExtraKcalNote, promoNoteTag].filter(Boolean).join(" ").trim() || null;
   const rememberedDeliveryTime = existingUser
     ? await findRememberedDeliveryTimeForUser(user.id, tx)
     : null;
@@ -920,6 +983,8 @@ async function persistOrderInTransaction(
       notes: guestFinalNotes,
       packageType: sanitizedCartData.packageType,
       price: fiatPrice,
+      promoCode: appliedPromoDiscount > 0 && prepared.promoCode ? prepared.promoCode : null,
+      promoDiscount: appliedPromoDiscount,
       balanceDaysUsed: balanceDaysToUse,
       isPaid: guestPayment.isPaid,
       paymentMethod: guestPayment.paymentMethod,
@@ -1014,6 +1079,12 @@ function mapOrderError(error: unknown): { message: string; status: number } {
       return {
         message: "Знижка -15% (-10% на Сушку) на 2 пробні дні діє лише для першого замовлення. Оновіть сторінку та спробуйте ще раз.",
         status: 409,
+      };
+    }
+    if (error.message.startsWith("PROMO_INVALID:")) {
+      return {
+        message: error.message.slice("PROMO_INVALID:".length).trim() || "Промокод більше недоступний.",
+        status: 400,
       };
     }
   }
@@ -1182,6 +1253,7 @@ export async function submitOrders(
         order.deliveryDate,
         order.unitPrice,
         canUseTrialForCopy,
+        usedBal,
       );
 
       if (!preparation.ok) {
@@ -1198,6 +1270,36 @@ export async function submitOrders(
       }
 
       prepared.push(preparation.prepared);
+    }
+
+    // Optional promo code validation (server-authoritative — never trusts client discount)
+    const rawPromoCode = ((formData.get("promoCode") as string | null) || "").trim();
+    const promoCalcItems: PromoCalcItemInput[] = prepared.map((p) => ({
+      packageType: p.sanitizedCartData.packageType,
+      totalDays: p.expectedFiatDays,
+      undiscountedPrice: p.expectedUndiscountedFiatPrice,
+      currentFiatPrice: p.expectedFiatPrice,
+      isTrialApplied: p.usedTrialDiscount,
+      isIndiv: isIndivPackage(p.sanitizedCartData.packageType),
+    }));
+
+    let preValidatedPromoId: string | null = null;
+    if (rawPromoCode) {
+      const promoCheck = await validatePromoInDb(prisma, {
+        code: rawPromoCode,
+        userId,
+        phone: prepared[0]?.validatedData.phone ?? rawPhoneForTrial,
+        items: promoCalcItems,
+      });
+      if (!promoCheck.ok) {
+        return {
+          ok: false,
+          message: promoCheck.error,
+          status: 400,
+          createdCount: 0,
+        };
+      }
+      preValidatedPromoId = promoCheck.promo.id;
     }
 
     // Telegram gate — check if ANY order in the batch requests balance payment
@@ -1235,10 +1337,65 @@ export async function submitOrders(
           }
         }
 
+        let validatedPromoInsideTx: {
+          promoId: string;
+          code: string;
+          discountAmount: number;
+          perItemDiscounts: number[];
+        } | null = null;
+        if (rawPromoCode && preValidatedPromoId) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('promo:' || ${preValidatedPromoId}))`;
+          const promoCheckTx = await validatePromoInDb(tx, {
+            code: rawPromoCode,
+            userId,
+            phone: prepared[0]?.validatedData.phone ?? rawPhoneForTrial,
+            items: promoCalcItems,
+          });
+          if (!promoCheckTx.ok) {
+            throw new Error(`PROMO_INVALID:${promoCheckTx.error}`);
+          }
+          validatedPromoInsideTx = {
+            promoId: promoCheckTx.promo.id,
+            code: promoCheckTx.code,
+            discountAmount: promoCheckTx.discountAmount,
+            perItemDiscounts: promoCheckTx.perItemDiscounts,
+          };
+        }
+
         const created: Array<{ order: Order; user: User; prepared: PreparedOrder }> = [];
-        for (const p of prepared) {
+        for (let i = 0; i < prepared.length; i++) {
+          const p = validatedPromoInsideTx
+            ? {
+                ...prepared[i],
+                promoCode:
+                  validatedPromoInsideTx.perItemDiscounts[i] > 0
+                    ? validatedPromoInsideTx.code
+                    : null,
+                promoDiscount: validatedPromoInsideTx.perItemDiscounts[i] ?? 0,
+              }
+            : prepared[i];
           const { order, user } = await persistOrderInTransaction(tx, p, userId);
           created.push({ order, user, prepared: p });
+        }
+
+        if (validatedPromoInsideTx && validatedPromoInsideTx.discountAmount > 0) {
+          const firstDiscountedIdx = validatedPromoInsideTx.perItemDiscounts.findIndex(
+            (d) => d > 0,
+          );
+          const targetOrder = created[firstDiscountedIdx >= 0 ? firstDiscountedIdx : 0];
+          await tx.promoRedemption.create({
+            data: {
+              promoCodeId: validatedPromoInsideTx.promoId,
+              orderId: targetOrder.order.id,
+              userId: targetOrder.user.id,
+              phone: targetOrder.prepared.validatedData.phone,
+              discountAmount: validatedPromoInsideTx.discountAmount,
+            },
+          });
+          await tx.promoCode.update({
+            where: { id: validatedPromoInsideTx.promoId },
+            data: { usedCount: { increment: 1 } },
+          });
         }
 
         // Record the resulting order ids so a later retry of the SAME key can be

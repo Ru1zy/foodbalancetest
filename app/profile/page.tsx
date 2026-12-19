@@ -10,6 +10,7 @@ import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { parseIndivDishId } from "@/lib/order-selection";
 import { resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
 import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
+import { findActivePersonalPromoCodesForUser } from "@/lib/promo-server";
 import { getTariffs } from "@/app/actions/menu-impl";
 import { getCachedMenus } from "@/lib/cache";
 import { getPublicSettings } from "@/app/actions/settings";
@@ -344,13 +345,14 @@ export default async function ProfilePage(
     }
   }).filter(a => a.data !== undefined);
 
-  const [userReviews, totalEligibleOrders, isNewClient] = await Promise.all([
+  const [userReviews, totalEligibleOrders, isNewClient, personalPromos] = await Promise.all([
     prisma.review.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
     }),
     prisma.order.count({ where: { userId } }),
     isCustomerEligibleForTrial(prisma, userId, dbUser.phone),
+    findActivePersonalPromoCodesForUser(userId),
   ]);
   const hasEligibleOrders = totalEligibleOrders > 0 || allPurchases.length > 0;
 
@@ -369,6 +371,7 @@ export default async function ProfilePage(
         ibanDetails={settings.ibanDetails}
         reviews={userReviews}
         hasEligibleOrders={hasEligibleOrders}
+        personalPromos={personalPromos}
       />
     </Suspense>
   );

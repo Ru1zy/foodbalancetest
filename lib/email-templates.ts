@@ -101,6 +101,122 @@ export function BaseEmailLayout({
 </html>`;
 }
 
+export function generateDeliveryNotificationEmailHtml({
+  clientName,
+  deliveryDateLabel,
+  deliveryTime,
+  orders,
+  note,
+}: {
+  clientName: string;
+  deliveryDateLabel?: string | null;
+  deliveryTime?: string | null;
+  orders: Array<{
+    packageLabel: string;
+    dishesSummary?: string | null;
+    deliveryTime?: string | null;
+    deliveryNote?: string | null;
+  }>;
+  note?: string | null;
+}) {
+  const safeName = escapeEmailHtml(clientName || "Клієнте");
+  const safeDate = deliveryDateLabel ? escapeEmailHtml(deliveryDateLabel) : "";
+  const safeTime = deliveryTime ? escapeEmailHtml(deliveryTime) : "";
+  const safeNote = note ? escapeEmailHtml(note).replace(/\r?\n/g, "<br>") : "";
+
+  const ordersHtml = orders
+    .map((order, idx) => {
+      const label = escapeEmailHtml(order.packageLabel || "Раціон");
+      const heading = orders.length > 1 ? `${idx + 1}. ${label}` : label;
+      const dishLines = (order.dishesSummary || "")
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const dishesList =
+        dishLines.length > 0
+          ? `<ul style="margin: 6px 0 0 0; padding-left: 18px; color: #374151; font-size: 13px; line-height: 1.5;">${dishLines
+              .map((d) => `<li>${escapeEmailHtml(d)}</li>`)
+              .join("")}</ul>`
+          : "";
+      const timeBadge = order.deliveryTime
+        ? `<span style="color: #047857; font-weight: 700;"> • ⏰ ${escapeEmailHtml(order.deliveryTime)}</span>`
+        : "";
+      const perOrderNote = order.deliveryNote
+        ? `<p style="margin: 6px 0 0 0; font-size: 13px; color: #6b7280; font-style: italic;">💬 ${escapeEmailHtml(order.deliveryNote)}</p>`
+        : "";
+      return `<div style="padding: 12px 14px; background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; margin-bottom: 10px;">
+        <div style="font-size: 15px; font-weight: 700; color: #111827;">${heading}${timeBadge}</div>
+        ${dishesList}
+        ${perOrderNote}
+      </div>`;
+    })
+    .join("");
+
+  const content = `
+    <p style="margin: 0 0 14px 0; font-size: 16px; color: #111827;">Вітаємо, <strong>${safeName}</strong>!</p>
+    ${safeTime ? `<p style="margin: 0 0 16px 0; font-size: 15px; color: #374151;">Очікуваний час доставки${safeDate ? ` (${safeDate})` : ""}: <strong style="color: #047857; font-size: 17px;">${safeTime} ⏰</strong></p>` : ""}
+    ${orders.length > 0 ? `<div style="margin: 16px 0;"><p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #111827;">📦 Ваші раціони на доставку${safeDate ? ` (${safeDate})` : ""}:</p>${ordersHtml}</div>` : ""}
+    ${safeNote ? `<div style="margin-top: 16px; padding: 12px 14px; background-color: #ecfdf5; border-left: 4px solid #059669; border-radius: 6px;"><p style="margin: 0 0 4px 0; font-size: 13px; font-weight: 700; color: #065f46;">💬 Нотатка від адміністратора:</p><p style="margin: 0; font-size: 14px; color: #064e3b; line-height: 1.5;">${safeNote}</p></div>` : ""}
+  `;
+
+  return BaseEmailLayout({
+    subject: `Доставка Food Balance${safeDate ? ` (${safeDate})` : ""}`,
+    title: "🚚 Доставка Food Balance",
+    subtitle: safeDate ? `Інформація щодо доставки на ${safeDate}` : "Інформація щодо вашої доставки",
+    content,
+  });
+}
+
+export function generatePromoCodeEmailHtml({
+  clientName,
+  code,
+  discountLabel,
+  packageType,
+  expiresAt,
+  customMessage,
+}: {
+  clientName: string;
+  code: string;
+  discountLabel: string;
+  packageType?: string | null;
+  expiresAt?: Date | string | null;
+  customMessage?: string | null;
+}) {
+  const safeName = escapeEmailHtml(clientName || "Клієнте");
+  const safeCode = escapeEmailHtml(code);
+  const safeDiscount = escapeEmailHtml(discountLabel);
+  const safePkg = packageType ? escapeEmailHtml(packageType) : "";
+  const safeMsg = customMessage ? escapeEmailHtml(customMessage).replace(/\r?\n/g, "<br>") : "";
+  const expiryText = expiresAt
+    ? new Date(expiresAt).toLocaleDateString("uk-UA", {
+        timeZone: "Europe/Kyiv",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      })
+    : "";
+
+  const content = `
+    <p style="margin: 0 0 14px 0; font-size: 16px; color: #111827;">Вітаємо, <strong>${safeName}</strong>!</p>
+    ${safeMsg ? `<p style="margin: 0 0 16px 0; font-size: 15px; color: #374151; line-height: 1.6;">${safeMsg}</p>` : `<p style="margin: 0 0 16px 0; font-size: 15px; color: #374151; line-height: 1.6;">Ми підготували для вас персональний промокод на знижку у Food Balance:</p>`}
+    <div style="text-align: center; padding: 20px; background-color: #ecfdf5; border: 2px dashed #059669; border-radius: 12px; margin: 18px 0;">
+      <div style="font-size: 13px; color: #065f46; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;">Ваш промокод</div>
+      <div style="font-size: 28px; font-weight: 900; color: #047857; letter-spacing: 0.1em; margin: 8px 0;">${safeCode}</div>
+      <div style="font-size: 15px; font-weight: 700; color: #065f46;">Знижка ${safeDiscount}${safePkg ? ` на раціон «${safePkg}»` : ""}</div>
+      ${expiryText ? `<div style="font-size: 12px; color: #6b7280; margin-top: 6px;">Діє до: ${escapeEmailHtml(expiryText)}</div>` : ""}
+    </div>
+    <p style="margin: 0; font-size: 13px; color: #6b7280; line-height: 1.5;">Просто натисніть <strong>«Є промокод?»</strong> під час оформлення замовлення на сайті — або оберіть його одним кліком у кошику (він також зберігся у вашому профілі).</p>
+    <p style="margin: 10px 0 0 0; font-size: 12px; color: #9ca3af;">* Промокод не діє на пробні 2 дні, індивідуальний тариф та оплату абонемента.</p>
+  `;
+
+  return BaseEmailLayout({
+    subject: `Ваш персональний промокод ${code} (${discountLabel}) | Food Balance`,
+    title: "🎁 Персональний промокод",
+    subtitle: "Дякуємо, що ви з Food Balance!",
+    content,
+  });
+}
+
 export function generateOrderReceiptHtml({
   orderId,
   name,

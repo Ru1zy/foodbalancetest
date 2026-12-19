@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { isDeliveryDayCancellable, shouldRefundBalanceDay, calculateNewUsedDays } from "@/lib/order-logic";
 import { deleteOrderRowsFromCrmSheet, syncOrderStatusInSheet } from "@/lib/googleSheets";
 import { deleteOrderRowsFromMonthlySheets, markOrderCancelledInSheet } from "@/lib/monthlySheets";
+import { refundPromoRedemptionForOrder } from "@/lib/promo-server";
 
 async function getUserId(): Promise<string | null> {
   const cookieStore = await cookies();
@@ -143,6 +144,7 @@ export async function userCancelOrderDays(
         where: { id: order.id },
         data: { status: "cancelled" },
       });
+      await refundPromoRedemptionForOrder(tx, order.id);
     }
 
     const queuedTabs = new Set<string>();
@@ -270,6 +272,7 @@ async function performCancellation(
         where: { id: order.id },
         data: { status: "cancelled" }
       });
+      await refundPromoRedemptionForOrder(tx, order.id);
     }
 
     const kyivFormatted = new Intl.DateTimeFormat("en-CA", {
@@ -407,6 +410,8 @@ export async function adminCancelWholeOrder(
           });
         }
       }
+
+      await refundPromoRedemptionForOrder(tx, trimmedId);
     });
 
     // Update CRM & monthly spreadsheets via outbox/background safely
@@ -483,6 +488,7 @@ export async function adminDeleteOrder(
         }
       }
 
+      await refundPromoRedemptionForOrder(tx, trimmedId);
       await tx.order.delete({ where: { id: trimmedId } });
       return order;
     });

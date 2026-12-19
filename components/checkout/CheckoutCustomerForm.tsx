@@ -30,6 +30,8 @@ type Props = {
   savedAddresses?: { primary: string; secondary: string };
   balanceBreakdownList?: { label: string; days: number }[];
   totalBalanceDaysUsedAcrossCart?: number;
+  promoBox?: React.ReactNode;
+  promoDiscountAmount?: number;
 };
 
 const CUTLERY_OPTIONS = [0, 1, 2, 3, 4] as const;
@@ -56,6 +58,8 @@ export function CheckoutCustomerForm({
   savedAddresses,
   balanceBreakdownList = [],
   totalBalanceDaysUsedAcrossCart = 0,
+  promoBox,
+  promoDiscountAmount = 0,
 }: Props) {
   const {
     register,
@@ -435,6 +439,7 @@ export function CheckoutCustomerForm({
         </div>
 
         <div className="rounded-xl bg-slate-50 dark:bg-slate-950 px-5 py-5">
+          {promoBox}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -443,9 +448,16 @@ export function CheckoutCustomerForm({
                     ? `До підтвердження: ${grandGrossTotal} ₴ + Інд.`
                     : "Індивідуальний розрахунок"
                   : grandGrossTotal === 0
-                  ? "До підтвердження: 0 ₴ (оплата з абонемента)"
+                  ? promoDiscountAmount > 0
+                    ? `До підтвердження: 0 ₴ (покрито промокодом -${promoDiscountAmount} ₴)`
+                    : "До підтвердження: 0 ₴ (оплата з абонемента)"
                   : `До підтвердження: ${grandGrossTotal} ₴`}
               </p>
+              {promoDiscountAmount > 0 && grandGrossTotal > 0 && (
+                <p className="mt-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                  Враховано знижку за промокодом: -{promoDiscountAmount} ₴
+                </p>
+              )}
               <p className="mt-1 text-sm text-slate-500">
                 Натискаючи кнопку, ви передаєте замовлення менеджеру в обробку.
               </p>

@@ -31,6 +31,8 @@ model User {
   subscriptionPurchases SubscriptionPurchase[]
   reviews               Review[]
   supportTickets        SupportTicket[]
+  promoCodes            PromoCode[]
+  promoRedemptions      PromoRedemption[]
 }
 
 model UserBalance {
@@ -109,6 +111,9 @@ model Order {
   paymentMethod   String     @default("balance")
   sendEmailReceipt Boolean   @default(false)
   receiptEmail    String?
+  promoCode       String?
+  promoDiscount   Int        @default(0)
+  promoRedemption PromoRedemption?
   days            OrderDay[]
 
   @@index([deliveryDate, status])
@@ -302,4 +307,45 @@ model UsedTrialPhone {
   phone     String   @id
   reason    String   @default("legacy_import")
   createdAt DateTime @default(now())
+}
+
+/// Promotional coupon codes (general campaigns or personal apology/loyalty codes).
+model PromoCode {
+  id                String            @id @default(uuid())
+  code              String            @unique
+  discountType      String            // "PERCENT" | "FIXED"
+  discountValue     Int
+  stackWithMultiDay Boolean           @default(false)
+  packageType       String?           // null = any package (except Indiv & subscriptions)
+  userId            String?           // null = general, set = personal to this User
+  user              User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  maxUses           Int?              // null = unlimited (for general promos)
+  usedCount         Int               @default(0)
+  minOrderAmount    Int?              // optional minimum eligible fiat amount (UAH)
+  expiresAt         DateTime?
+  isActive          Boolean           @default(true)
+  adminNote         String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  redemptions       PromoRedemption[]
+
+  @@index([userId, isActive])
+  @@index([isActive, createdAt])
+}
+
+/// Tracks each order that consumed a PromoCode (enforces 1x/customer & refund-on-cancel).
+model PromoRedemption {
+  id             String    @id @default(uuid())
+  promoCodeId    String
+  promoCode      PromoCode @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
+  orderId        String    @unique
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  phone          String
+  discountAmount Int
+  createdAt      DateTime  @default(now())
+
+  @@index([promoCodeId, userId])
+  @@index([promoCodeId, phone])
 }

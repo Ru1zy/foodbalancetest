@@ -182,10 +182,29 @@ test("groupDeliveryOrdersForNotification inherits unique deliveryTime across sam
     {
       clientName: "Без Телеграму",
       chatId: null,
+      email: "google-only@gmail.com",
       deliveryTime: "16:30",
       deliveryNote: null,
       packageLabel: "Slim",
       dishesSummary: "салат",
+    },
+    {
+      clientName: "З ТГ і поштою",
+      chatId: "777333",
+      email: "both@gmail.com",
+      deliveryTime: "17:30",
+      deliveryNote: null,
+      packageLabel: "Balance",
+      dishesSummary: "суп",
+    },
+    {
+      clientName: "Без контактів",
+      chatId: null,
+      email: null,
+      deliveryTime: "18:00",
+      deliveryNote: null,
+      packageLabel: "Active",
+      dishesSummary: "каша",
     },
     {
       clientName: "Без часу",
@@ -197,12 +216,15 @@ test("groupDeliveryOrdersForNotification inherits unique deliveryTime across sam
     },
   ]);
 
-  assert.equal(plan.groups.length, 1);
+  assert.equal(plan.groups.length, 2);
   assert.equal(plan.groups[0].chatId, "555111");
   assert.equal(plan.groups[0].items.length, 2);
   assert.equal(plan.groups[0].items[1].deliveryTime, "17:00");
+  assert.equal(plan.groups[1].chatId, "777333");
+  assert.equal(plan.emailGroups.length, 1);
+  assert.equal(plan.emailGroups[0].email, "google-only@gmail.com");
   assert.deepEqual(plan.skipped, [
-    { clientName: "Без Телеграму", reason: "немає chatId" },
+    { clientName: "Без контактів", reason: "немає Telegram або Email" },
     { clientName: "Без часу", reason: "немає часу доставки або нотатки" },
   ]);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import toast from "react-hot-toast";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { updateUserProfile } from "../actions/profile";
 import { cancelSubscriptionPurchaseAction } from "../actions/subscription";
@@ -10,6 +11,8 @@ import { isDeliveryDayCancellable } from "@/lib/order-logic";
 import { parseUserAddresses } from "@/lib/address-utils";
 import SubscriptionOptions from "@/components/SubscriptionOptions";
 import ProfileReviewsSection, { type UserReviewItem } from "@/components/ProfileReviewsSection";
+import { formatPromoDiscountLabel } from "@/lib/promo-logic";
+import type { PersonalPromoChip } from "@/components/checkout/CheckoutPromoBox";
 import CalorieCalculator from "@/components/CalorieCalculator";
 import { 
   Calculator,
@@ -95,6 +98,7 @@ type Props = {
   ibanDetails?: string;
   reviews?: UserReviewItem[];
   hasEligibleOrders?: boolean;
+  personalPromos?: PersonalPromoChip[];
 };
 
 function formatDate(date: Date): string {
@@ -430,6 +434,7 @@ export default function ProfilePageClient({
   ibanDetails,
   reviews = [],
   hasEligibleOrders = false,
+  personalPromos = [],
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -871,6 +876,55 @@ export default function ProfilePageClient({
             </div>
           )}
         </div>
+
+        {/* Personal Promo Codes Section */}
+        {personalPromos.length > 0 && (
+          <div className="mb-6 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 sm:p-6 shadow-sm">
+            <h2 className="text-base sm:text-lg font-black text-emerald-950 dark:text-emerald-100 mb-3 flex items-center gap-2">
+              <span>🎟️</span>
+              <span>Ваші персональні промокоди</span>
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {personalPromos.map((promo) => (
+                <div
+                  key={promo.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-white dark:bg-slate-900 p-3.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm font-black text-slate-900 dark:text-white">
+                        {promo.code}
+                      </span>
+                      <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                        {formatPromoDiscountLabel(promo.discountType, promo.discountValue)}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {promo.packageType ? `На раціон: ${promo.packageType}` : "На будь-який раціон"}
+                      {promo.expiresAt &&
+                        ` • до ${new Date(promo.expiresAt).toLocaleDateString("uk-UA", {
+                          timeZone: "Europe/Kyiv",
+                        })}`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(promo.code);
+                      toast.success(`Скопійовано: ${promo.code}`);
+                    }}
+                    className="shrink-0 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white cursor-pointer transition"
+                  >
+                    Копіювати
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2.5 text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
+              Застосовується в один клік у кошику (не діє на пробні 2 дні, індивідуальний тариф та абонементи).
+            </p>
+          </div>
+        )}
 
         {/* Balances Section */}
         {balanceList.length > 0 && (

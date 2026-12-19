@@ -14,6 +14,8 @@ import {
   isExtendedPortionPlan,
 } from "@/lib/monthly-sheets-format";
 import { sendPaymentConfirmation, splitTelegramMessageChunks } from "@/lib/telegram";
+import { sendEmail } from "@/lib/email";
+import { generateDeliveryNotificationEmailHtml } from "@/lib/email-templates";
 import { telegramApiFetch } from "@/lib/telegram-fetch";
 import {
   normalizePhoneForLegacy,
@@ -1084,6 +1086,32 @@ export async function updateOrderDeliveryInfo(
         } catch (e) {
           console.error("Auto notify error:", e);
         }
+      } else if (order && !order.user.chatId && order.user.email) {
+        // Fallback to Email ONLY when no Telegram chatId is linked
+        const deliveryDateLabel = formatKyivDayMonth(targetDeliveryDate ?? order.deliveryDate);
+        try {
+          const html = generateDeliveryNotificationEmailHtml({
+            clientName: order.user.name,
+            deliveryDateLabel,
+            deliveryTime: data.deliveryTime,
+            orders: [
+              {
+                packageLabel: order.packageType,
+                deliveryTime: data.deliveryTime,
+                deliveryNote: data.deliveryNote,
+              },
+            ],
+            note: data.deliveryNote,
+          });
+          await sendEmail(
+            order.user.email,
+            `Доставка Food Balance (${deliveryDateLabel})`,
+            html,
+          );
+          notified = true;
+        } catch (e) {
+          console.error("Auto email notify error:", e);
+        }
       }
     }
 
@@ -1123,16 +1151,6 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
     const orders = await findDeliveryOrdersForRange(dateRange.start, dateRange.end);
 
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
-    if (!botToken) {
-      return {
-        ok: false,
-        message: "TELEGRAM_BOT_TOKEN не налаштовано",
-        sent: 0,
-        messagesSent: 0,
-        skipped: orders.length,
-      };
-    }
-
     const menuDayIds = collectDeliveryNotificationMenuDayIds(orders);
     const menus =
       menuDayIds.length > 0
@@ -1155,6 +1173,7 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
         return {
           clientName: order.user.name,
           chatId: order.user.chatId,
+          email: order.user.email,
           deliveryTime: order.deliveryTime,
           deliveryNote: order.deliveryNote,
           packageLabel,
@@ -1164,6 +1183,16 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
       cleanGlobalNote,
     );
 
+    if (!botToken && plan.emailGroups.length === 0) {
+      return {
+        ok: false,
+        message: "TELEGRAM_BOT_TOKEN не налаштовано",
+        sent: 0,
+        messagesSent: 0,
+        skipped: orders.length,
+      };
+    }
+
     let sent = 0;
     let messagesSent = 0;
     let skipped = plan.skipped.length;
@@ -1172,6 +1201,11 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
     const messageTemplate = await getDeliveryMessageTemplate();
 
     for (const group of plan.groups) {
+      if (!botToken) {
+        skipped += group.items.length;
+        skippedReasons.push(`${group.clientName}: TELEGRAM_BOT_TOKEN не налаштовано`);
+        continue;
+      }
       const message = renderGroupedDeliveryNotificationMessage({
         template: messageTemplate,
         clientName: group.clientName,
@@ -1229,6 +1263,44 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
       } else {
         skipped += group.items.length;
         skippedReasons.push(`${group.clientName}: ${failureReason}`);
+      }
+    }
+
+    // Pure Google-account fallback: send email ONLY to clients without chatId.
+    for (const emailGroup of plan.emailGroups) {
+      const distinctTimes = Array.from(
+        new Set(emailGroup.items.map((o) => (o.deliveryTime || "").trim()).filter(Boolean)),
+      );
+      const sharedTime = distinctTimes.length === 1 ? distinctTimes[0] : null;
+      const distinctNotes = Array.from(
+        new Set(emailGroup.items.map((o) => (o.deliveryNote || "").trim()).filter(Boolean)),
+      );
+      const sharedNote = distinctNotes.length === 1 ? distinctNotes[0] : null;
+      const combinedNote =
+        distinctNotes.length > 1
+          ? cleanGlobalNote
+          : combineDeliveryNotes(cleanGlobalNote, sharedNote);
+
+      try {
+        const html = generateDeliveryNotificationEmailHtml({
+          clientName: emailGroup.clientName,
+          deliveryDateLabel: dateStr,
+          deliveryTime: sharedTime,
+          orders: emailGroup.items.map((o) => ({
+            packageLabel: o.packageLabel,
+            dishesSummary: o.dishesSummary,
+            deliveryTime: distinctTimes.length > 1 ? o.deliveryTime : null,
+            deliveryNote: distinctNotes.length > 1 ? o.deliveryNote : null,
+          })),
+          note: combinedNote,
+        });
+        await sendEmail(emailGroup.email, `Доставка Food Balance (${dateStr})`, html);
+        sent += emailGroup.items.length;
+        messagesSent++;
+      } catch (err) {
+        console.error(`Failed delivery email to ${emailGroup.email}:`, err);
+        skipped += emailGroup.items.length;
+        skippedReasons.push(`${emailGroup.clientName}: помилка відправки Email`);
       }
     }
 

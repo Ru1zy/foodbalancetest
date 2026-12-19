@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Link from "next/link";
 import ClientEditModal from "@/components/admin/ClientEditModal";
 import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
@@ -170,13 +171,22 @@ export default function ClientsPageClient({ clients }: Props) {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setEditingClient(client)}
-                        className="shrink-0 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:from-blue-700 hover:to-indigo-700 transition cursor-pointer"
-                      >
-                        Редагувати
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Link
+                          href={`/admin/promos?userId=${client.id}`}
+                          title="Видати персональний промокод"
+                          className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition"
+                        >
+                          🎁
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setEditingClient(client)}
+                          className="shrink-0 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:from-blue-700 hover:to-indigo-700 transition cursor-pointer"
+                        >
+                          Редагувати
+                        </button>
+                      </div>
                     </div>
 
                     {/* Phone & Telegram */}
@@ -344,12 +354,21 @@ export default function ClientsPageClient({ clients }: Props) {
                             </div>
                           </td>
                           <td className="px-4 py-5 sm:px-6">
-                            <button
-                              onClick={() => setEditingClient(client)}
-                              className="rounded-lg bg-gradient-to-r from-blue-500 to-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-md transition-all hover:shadow-lg hover:scale-105 cursor-pointer"
-                            >
-                              Редагувати
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <Link
+                                href={`/admin/promos?userId=${client.id}`}
+                                title="Видати персональний промокод"
+                                className="rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition"
+                              >
+                                🎁
+                              </Link>
+                              <button
+                                onClick={() => setEditingClient(client)}
+                                className="rounded-lg bg-gradient-to-r from-blue-500 to-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-md transition-all hover:shadow-lg hover:scale-105 cursor-pointer"
+                              >
+                                Редагувати
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );

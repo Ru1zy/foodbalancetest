@@ -8,6 +8,7 @@ import { parseCutleryCount } from "@/lib/checkout";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { getPublicSettings } from "@/app/actions/settings";
 import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
+import { findActivePersonalPromoCodesForUser } from "@/lib/promo-server";
 
 export default async function CheckoutPage() {
   const cookieStore = await cookies();
@@ -15,6 +16,7 @@ export default async function CheckoutPage() {
 
   let user = null;
   let initialTrialEligible = false;
+  let initialPersonalPromos: Awaited<ReturnType<typeof findActivePersonalPromoCodesForUser>> = [];
   if (token) {
     let userId: string | null = null;
     try {
@@ -48,6 +50,7 @@ export default async function CheckoutPage() {
           notes: dbUser.notes,
         };
         initialTrialEligible = await isCustomerEligibleForTrial(prisma, userId, dbUser.phone);
+        initialPersonalPromos = await findActivePersonalPromoCodesForUser(userId);
       }
     }
   }
@@ -73,6 +76,7 @@ export default async function CheckoutPage() {
     <CheckoutPageImpl
       authenticatedUser={user}
       initialTrialEligible={initialTrialEligible}
+      initialPersonalPromos={initialPersonalPromos}
       menuDayByItemId={menuDayByItemId}
       sushkaMenuIdByDay={sushkaMenuIdByDay}
       tariffs={tariffs}

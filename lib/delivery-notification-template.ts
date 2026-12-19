@@ -383,6 +383,7 @@ export function extractOrderNotificationDetails(params: {
 export interface GroupableDeliveryOrder {
   clientName: string;
   chatId?: string | null;
+  email?: string | null;
   deliveryTime?: string | null;
   deliveryNote?: string | null;
   packageLabel: string;
@@ -395,15 +396,22 @@ export interface ChatDeliveryNotificationGroup {
   items: DeliveryOrderNotificationItem[];
 }
 
+export interface EmailDeliveryNotificationGroup {
+  email: string;
+  clientName: string;
+  items: DeliveryOrderNotificationItem[];
+}
+
 export interface GroupedDeliveryPlan {
   groups: ChatDeliveryNotificationGroup[];
+  emailGroups: EmailDeliveryNotificationGroup[];
   skipped: Array<{ clientName: string; reason: string }>;
 }
 
 /**
- * Groups same-day orders by normalized Telegram `chatId`.
- * When multiple orders share a `chatId` and exactly one distinct `deliveryTime`
- * is configured among them, orders missing a time inherit that time.
+ * Groups same-day orders by normalized Telegram `chatId`, falling back to
+ * `email` ONLY when `chatId` is absent (Telegram-linked Google accounts never
+ * receive duplicate email alerts).
  */
 export function groupDeliveryOrdersForNotification(
   orders: GroupableDeliveryOrder[],
@@ -411,28 +419,35 @@ export function groupDeliveryOrdersForNotification(
 ): GroupedDeliveryPlan {
   const skipped: Array<{ clientName: string; reason: string }> = [];
   const byChatId = new Map<string, GroupableDeliveryOrder[]>();
+  const byEmail = new Map<string, GroupableDeliveryOrder[]>();
   const hasGlobalNote = Boolean((globalNote || "").trim());
 
   for (const order of orders) {
     const chatId = (order.chatId || "").trim();
-    if (!chatId) {
-      skipped.push({ clientName: order.clientName, reason: "немає chatId" });
+    const email = (order.email || "").trim().toLowerCase();
+    if (chatId) {
+      const list = byChatId.get(chatId) || [];
+      list.push(order);
+      byChatId.set(chatId, list);
       continue;
     }
-    const list = byChatId.get(chatId) || [];
-    list.push(order);
-    byChatId.set(chatId, list);
+    if (email) {
+      const list = byEmail.get(email) || [];
+      list.push(order);
+      byEmail.set(email, list);
+      continue;
+    }
+    skipped.push({ clientName: order.clientName, reason: "немає Telegram або Email" });
   }
 
-  const groups: ChatDeliveryNotificationGroup[] = [];
-  for (const [chatId, chatOrders] of byChatId) {
+  const buildItems = (bucketOrders: GroupableDeliveryOrder[]) => {
     const distinctTimes = Array.from(
-      new Set(chatOrders.map((o) => (o.deliveryTime || "").trim()).filter(Boolean)),
+      new Set(bucketOrders.map((o) => (o.deliveryTime || "").trim()).filter(Boolean)),
     );
     const sharedFallbackTime = distinctTimes.length === 1 ? distinctTimes[0] : "";
 
     const items: DeliveryOrderNotificationItem[] = [];
-    for (const order of chatOrders) {
+    for (const order of bucketOrders) {
       const effectiveTime = (order.deliveryTime || "").trim() || sharedFallbackTime;
       const effectiveNote = (order.deliveryNote || "").trim();
       if (!effectiveTime && !effectiveNote && !hasGlobalNote) {
@@ -451,7 +466,12 @@ export function groupDeliveryOrdersForNotification(
         recipientName: order.clientName,
       });
     }
+    return items;
+  };
 
+  const groups: ChatDeliveryNotificationGroup[] = [];
+  for (const [chatId, chatOrders] of byChatId) {
+    const items = buildItems(chatOrders);
     if (items.length > 0) {
       const primaryName =
         (items[0].recipientName || "").trim() || chatOrders[0].clientName || "Клієнт";
@@ -459,5 +479,15 @@ export function groupDeliveryOrdersForNotification(
     }
   }
 
-  return { groups, skipped };
+  const emailGroups: EmailDeliveryNotificationGroup[] = [];
+  for (const [email, emailOrders] of byEmail) {
+    const items = buildItems(emailOrders);
+    if (items.length > 0) {
+      const primaryName =
+        (items[0].recipientName || "").trim() || emailOrders[0].clientName || "Клієнт";
+      emailGroups.push({ email, clientName: primaryName, items });
+    }
+  }
+
+  return { groups, emailGroups, skipped };
 }
