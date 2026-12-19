@@ -246,7 +246,7 @@ export default function LandingReviewsSection({
       {/* Dedicated Review Detail Modal (Side-by-side Photo + Text with smooth scroll) */}
       {activeReviewDetail && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={() => setActiveReviewDetail(null)}
         >
           <div
