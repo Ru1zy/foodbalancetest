@@ -9,9 +9,16 @@ import {
   DELIVERY_TEMPLATE_SETTING_KEY,
   normalizeDeliveryMessageTemplate,
 } from "@/lib/delivery-notification-template";
-import { shouldAutoResetForceOpen } from "@/lib/ordering-mode";
+// [Disabled] Saturday 23:59 auto-reset removed per manual-only ordering flow:
+// import { shouldAutoResetForceOpen } from "@/lib/ordering-mode";
+import {
+  formatOpenOrderingMode,
+  getOrderableWeekMondayYmd,
+  parseOpenWeekMonday,
+  type OrderingMode,
+} from "@/lib/order-logic";
 
-export type OrderingMode = "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
+export type { OrderingMode };
 
 export interface PublicSettings {
   ibanDetails: string;
@@ -68,10 +75,9 @@ function sanitizeIban(raw?: string | null): string {
 }
 
 /**
- * Returns the effective ordering mode ("AUTO" | "FORCE_OPEN" | "FORCE_CLOSED").
- * If `FORCE_OPEN` was enabled and the upcoming Saturday 23:59 (Kyiv time)
- * threshold has passed, it atomically resets `orderingMode` back to `AUTO`.
- * `FORCE_CLOSED` is never auto-reset and remains manual.
+ * Returns the effective manual ordering mode (`"OPEN:YYYY-MM-DD"` | `"FORCE_CLOSED"` | `"AUTO"`).
+ * Automatic Saturday 12:00 opening and Saturday 23:59 auto-reset are disabled;
+ * ordering opens only when an admin explicitly opens the upcoming week.
  */
 export async function resolveEffectiveOrderingMode(): Promise<OrderingMode> {
   try {
@@ -83,25 +89,19 @@ export async function resolveEffectiveOrderingMode(): Promise<OrderingMode> {
     if (rawMode === "FORCE_CLOSED") {
       return "FORCE_CLOSED";
     }
+    if (rawMode && parseOpenWeekMonday(rawMode)) {
+      return rawMode as OrderingMode;
+    }
     if (rawMode === "FORCE_OPEN") {
-      if (setting && shouldAutoResetForceOpen(setting.updatedAt)) {
-        const resetResult = await prisma.systemSetting.updateMany({
-          where: {
-            key: "orderingMode",
-            value: "FORCE_OPEN",
-            updatedAt: setting.updatedAt,
-          },
-          data: { value: "AUTO" },
-        });
-        if (resetResult.count > 0) {
-          revalidatePath("/", "layout");
-          revalidatePath("/");
-          revalidatePath("/checkout");
-          revalidatePath("/admin/settings");
-        }
-        return "AUTO";
-      }
-      return "FORCE_OPEN";
+      // [Disabled] Previous Saturday 23:59 auto-reset kept for future reuse:
+      // if (setting && shouldAutoResetForceOpen(setting.updatedAt)) {
+      //   await prisma.systemSetting.updateMany({
+      //     where: { key: "orderingMode", value: "FORCE_OPEN", updatedAt: setting.updatedAt },
+      //     data: { value: "AUTO" },
+      //   });
+      //   return "AUTO";
+      // }
+      return formatOpenOrderingMode(getOrderableWeekMondayYmd(setting?.updatedAt ?? new Date()));
     }
     return "AUTO";
   } catch (error) {
@@ -212,13 +212,26 @@ export async function updateAdminSettingsAction(data: Partial<AdminSettingsFormD
   }
 
   try {
+    let persistedOrderingMode: string | undefined = undefined;
+    if (data.orderingMode !== undefined) {
+      if (data.orderingMode === "FORCE_CLOSED") {
+        persistedOrderingMode = "FORCE_CLOSED";
+      } else if (data.orderingMode === "FORCE_OPEN") {
+        persistedOrderingMode = formatOpenOrderingMode(getOrderableWeekMondayYmd());
+      } else if (parseOpenWeekMonday(data.orderingMode)) {
+        persistedOrderingMode = data.orderingMode.trim();
+      } else {
+        persistedOrderingMode = "AUTO";
+      }
+    }
+
     const entries: [string, string | undefined][] = [
       ["ibanDetails", data.ibanDetails],
       ["contactPhone", data.contactPhone],
       ["instagramUrl", data.instagramUrl],
       ["telegramUrl", data.telegramUrl],
       ["tiktokUrl", data.tiktokUrl],
-      ["orderingMode", data.orderingMode],
+      ["orderingMode", persistedOrderingMode],
       ["orderingCustomMessage", data.orderingCustomMessage],
       [
         DELIVERY_TEMPLATE_SETTING_KEY,

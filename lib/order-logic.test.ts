@@ -10,6 +10,9 @@ import {
   isNextWeekOpen,
   isDaySelectable,
   getSelectableMenuDayNumbers,
+  getOrderableWeekMondayYmd,
+  formatOpenOrderingMode,
+  formatWeekRangeLabel,
   mealSuffix,
   resolveNearestYearForDayMonth,
 } from "./order-logic.ts";
@@ -106,18 +109,38 @@ test("only customer-facing package variants are purchasable", () => {
   assert.equal(isOrderablePackageType("Template"), false);
 });
 
-test("manual ordering modes behave correctly", () => {
-  // FORCE_OPEN opens next week and makes all 7 days selectable
-  assert.equal(isNextWeekOpen("FORCE_OPEN"), true);
-  assert.equal(isDaySelectable(1, "FORCE_OPEN"), true);
-  assert.equal(isDaySelectable(7, "FORCE_OPEN"), true);
-  assert.deepEqual(getSelectableMenuDayNumbers("FORCE_OPEN"), [1, 2, 3, 4, 5, 6, 7]);
+test("manual ordering modes and 20:00 two-day deadline behave correctly", () => {
+  // Saturday 2026-12-19 12:30 Kyiv (10:30 UTC): AUTO must NOT auto-open orders anymore
+  const satAfternoon = new Date("2026-12-19T10:30:00Z");
+  assert.equal(getOrderableWeekMondayYmd(satAfternoon), "2026-12-21");
+  assert.equal(formatWeekRangeLabel("2026-12-21"), "21.12 – 27.12");
+  assert.equal(isNextWeekOpen("AUTO", satAfternoon), false);
+  assert.deepEqual(getSelectableMenuDayNumbers("AUTO", satAfternoon), []);
 
   // FORCE_CLOSED stops orders completely
-  assert.equal(isNextWeekOpen("FORCE_CLOSED"), false);
-  assert.equal(isDaySelectable(1, "FORCE_CLOSED"), false);
-  assert.equal(isDaySelectable(7, "FORCE_CLOSED"), false);
-  assert.deepEqual(getSelectableMenuDayNumbers("FORCE_CLOSED"), []);
+  assert.equal(isNextWeekOpen("FORCE_CLOSED", satAfternoon), false);
+  assert.deepEqual(getSelectableMenuDayNumbers("FORCE_CLOSED", satAfternoon), []);
+
+  // Manual OPEN:2026-12-21 opens all 7 days on Saturday 10:00 Kyiv
+  const openDec21 = formatOpenOrderingMode("2026-12-21");
+  assert.equal(isNextWeekOpen(openDec21, satAfternoon), true);
+  assert.deepEqual(getSelectableMenuDayNumbers(openDec21, satAfternoon), [1, 2, 3, 4, 5, 6, 7]);
+
+  // Monday (day 1) closes Saturday 23:00 Kyiv (21:00 UTC in winter UTC+2)
+  assert.equal(isDaySelectable(1, openDec21, new Date("2026-12-19T20:59:00Z")), true);
+  assert.equal(isDaySelectable(1, openDec21, new Date("2026-12-19T21:00:00Z")), false);
+
+  // Wednesday (day 3) closes Monday 20:00 Kyiv (18:00 UTC in winter UTC+2)
+  assert.equal(isDaySelectable(3, openDec21, new Date("2026-12-21T17:59:00Z")), true);
+  assert.equal(isDaySelectable(3, openDec21, new Date("2026-12-21T18:00:00Z")), false);
+
+  // Saturday (day 6) & Sunday (day 7) close Thursday 20:00 Kyiv (18:00 UTC)
+  assert.deepEqual(getSelectableMenuDayNumbers(openDec21, new Date("2026-12-24T17:59:00Z")), [6, 7]);
+  assert.deepEqual(getSelectableMenuDayNumbers(openDec21, new Date("2026-12-24T18:00:00Z")), []);
+
+  // Next Saturday 2026-12-26 12:30 Kyiv: previous week stays closed (no auto-open!)
+  assert.deepEqual(getSelectableMenuDayNumbers(openDec21, new Date("2026-12-26T10:30:00Z")), []);
+  assert.equal(getOrderableWeekMondayYmd(new Date("2026-12-24T18:00:00Z")), "2026-12-28");
 });
 
 test("subscription overage: discount must only evaluate paid days, not subscription days", () => {

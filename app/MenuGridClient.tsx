@@ -10,6 +10,7 @@ import {
   SPORT_BASE_KCAL,
   type PackageType,
   type PackageLimitInfo,
+  type OrderingMode,
 } from "../lib/order-logic";
 import { getMenuRowsForPackage } from "@/lib/menu-for-package";
 import type { Dishes, DishOption, MenuItem } from "@/lib/menu-types";
@@ -38,7 +39,7 @@ const dayNames: Record<number, string> = {
 
 type Props = {
   menuItems: MenuItem[];
-  orderingMode?: "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
+  orderingMode?: OrderingMode;
 };
 
 const PACKAGES: PackageType[] = ["2 страви", "Slim", "Balance", "Active", "Sport", "Sushka XS", "Sushka S", "Sushka M", "Indiv"];
@@ -397,7 +398,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
             <span className="text-base select-none">⚠️</span>
             <div className="space-y-1">
               <p className="font-bold text-yellow-900 dark:text-yellow-100">Наразі замовлення закриті.</p>
-              <p>Меню на наступний тиждень публікується в суботу о 12:00 (приблизно).</p>
+              <p>Меню на наступний тиждень публікується по суботах одразу після оновлення.</p>
               <p>У п&apos;ятницю замовлення не приймаються.</p>
             </div>
           </div>

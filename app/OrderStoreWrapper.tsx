@@ -8,6 +8,7 @@ import OrderWizard from "./OrderWizard";
 import LandingReviewsSection from "@/components/LandingReviewsSection";
 import { MenuItem } from "@/lib/menu-types";
 import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
+import type { OrderingMode } from "@/lib/order-logic";
 
 type Tariff = {
   id: string;
@@ -38,7 +39,7 @@ type PublicReview = {
 };
 
 type Props = {
-  orderingMode?: "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
+  orderingMode?: OrderingMode;
   orderingCustomMessage?: string;
   initialTariffs?: Tariff[];
   initialPromoMaterials?: PromoItem[];

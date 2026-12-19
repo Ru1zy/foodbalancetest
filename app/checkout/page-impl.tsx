@@ -24,6 +24,7 @@ import {
   getOrderTotalUah,
   getPackageLimit,
   getSportExtraDailyPrice,
+  type OrderingMode,
   type PackageType,
 } from "@/lib/order-logic";
 import {
@@ -65,7 +66,7 @@ type Props = {
   sushkaMenuIdByDay: Record<number, string>;
   tariffs?: { name: string; basePrice: number }[];
   ibanDetails?: string;
-  orderingMode?: "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
+  orderingMode?: OrderingMode;
 };
 
 const dayNames: Record<number, string> = {

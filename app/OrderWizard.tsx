@@ -5,7 +5,7 @@ import Link from "next/link";
 
 import type { MenuItem } from "@/lib/menu-types";
 import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
-import { getSelectableMenuDayNumbers } from "@/lib/order-logic";
+import { getSelectableMenuDayNumbers, type OrderingMode } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 import { parsePackageType } from "@/lib/package-coerce";
 import { getDaySelectedCount, isDaySelectionComplete, isIndivPackage } from "@/lib/order-selection";
@@ -34,7 +34,7 @@ type Props = {
   tariffs: Tariff[];
   promoMaterials?: PromoItem[];
   showcaseConfig?: DeliveryShowcaseConfig;
-  orderingMode?: "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
+  orderingMode?: OrderingMode;
   orderingCustomMessage?: string;
 };
 
@@ -198,7 +198,7 @@ export default function OrderWizard({
               </p>
             ) : (
               <>
-                <p>Меню на наступний тиждень публікується в суботу о 12:00 (приблизно).</p>
+                <p>Меню на наступний тиждень публікується по суботах одразу після оновлення.</p>
                 <p>У п&apos;ятницю замовлення не приймаються.</p>
               </>
             )}

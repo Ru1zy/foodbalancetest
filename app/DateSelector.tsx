@@ -10,6 +10,7 @@ import {
   isNextWeekOpen,
   isTwoDishesPackage,
   SPORT_BASE_KCAL,
+  type OrderingMode,
 } from "@/lib/order-logic";
 import { parsePackageType } from "@/lib/package-coerce";
 import { useOrderStore } from "@/lib/orderStore";
@@ -48,7 +49,7 @@ type Tariff = {
 
 type Props = {
   menuItems: MenuItem[];
-  orderingMode?: "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED";
+  orderingMode?: OrderingMode;
   tariffs?: Tariff[];
 };
 

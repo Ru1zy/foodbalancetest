@@ -382,20 +382,92 @@ export function calculateNewUsedDays(currentUsedDays: number): number {
   return Math.max(0, currentUsedDays - 1);
 }
 
+export type OrderingMode = "AUTO" | "FORCE_OPEN" | "FORCE_CLOSED" | `OPEN:${string}`;
+
+export const ORDER_DEADLINE_HOUR = 20;
+
+const OPEN_MODE_RE = /^OPEN:(\d{4})-(\d{2})-(\d{2})$/;
+
+function padTwo(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function getCurrentWeekMonday(nowKyivParts: ReturnType<typeof getKyivParts>): Date {
+  const currentDayOffset = nowKyivParts.weekday === 0 ? -6 : 1 - nowKyivParts.weekday;
+  return new Date(getKyivMidnight(nowKyivParts).getTime() + currentDayOffset * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * Returns the ISO week Monday (`YYYY-MM-DD`, Europe/Kyiv) that the admin
+ * should open next:
+ * - Mon, Tue, Wed, or Thu before 20:00 Kyiv -> current week's Monday.
+ * - Thu >= 20:00, Fri, Sat, Sun -> next week's Monday.
+ */
+export function getOrderableWeekMondayYmd(reference: Date = new Date()): string {
+  const nowKyiv = getKyivParts(reference);
+  const baseMonday = getCurrentWeekMonday(nowKyiv);
+  const currentWeekFinished =
+    nowKyiv.weekday === 5 ||
+    nowKyiv.weekday === 6 ||
+    nowKyiv.weekday === 0 ||
+    (nowKyiv.weekday === 4 && nowKyiv.hour >= ORDER_DEADLINE_HOUR);
+  const targetMonday = currentWeekFinished
+    ? new Date(baseMonday.getTime() + 7 * 24 * 60 * 60 * 1000)
+    : baseMonday;
+  return `${targetMonday.getUTCFullYear()}-${padTwo(targetMonday.getUTCMonth() + 1)}-${padTwo(targetMonday.getUTCDate())}`;
+}
+
+export function formatOpenOrderingMode(mondayYmd: string): `OPEN:${string}` {
+  return `OPEN:${mondayYmd}`;
+}
+
+export function parseOpenWeekMonday(orderingMode?: string): Date | null {
+  if (!orderingMode) return null;
+  const match = orderingMode.trim().match(OPEN_MODE_RE);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = constructUTCFromKyiv({ year, month, day, hour: 0, minute: 0, second: 0 });
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return parsed;
+}
+
+export function formatWeekRangeLabel(mondayYmd: string): string {
+  const monday = parseOpenWeekMonday(formatOpenOrderingMode(mondayYmd));
+  if (!monday) return mondayYmd;
+  const sunday = new Date(monday.getTime() + 6 * 24 * 60 * 60 * 1000);
+  const fmt = (d: Date) => `${padTwo(d.getUTCDate())}.${padTwo(d.getUTCMonth() + 1)}`;
+  return `${fmt(monday)} – ${fmt(sunday)}`;
+}
+
 /**
  * Dynamic check whether next week's menu is open.
- * If orderingMode is:
- * - "FORCE_OPEN": true (admin manually opened next week early)
- * - "FORCE_CLOSED": false (admin manually stopped all orders)
- * - "AUTO" or omitted: default production timing (opens Saturday 12:00 / Sunday Kyiv).
+ * Automatic Saturday 12:00 opening is disabled by business request — ordering
+ * now opens only when the admin explicitly clicks "ВІДКРИТИ замовлення".
  */
 export function isNextWeekOpen(orderingMode?: string, reference: Date = new Date()): boolean {
-  if (orderingMode === "FORCE_OPEN") return true;
   if (orderingMode === "FORCE_CLOSED") return false;
-  const nowKyiv = getKyivParts(reference);
-  const isSaturdayAfterNoon = nowKyiv.weekday === 6 && nowKyiv.hour >= 12;
-  const isSunday = nowKyiv.weekday === 0;
-  return isSaturdayAfterNoon || isSunday;
+  if (orderingMode === "FORCE_OPEN") return true;
+
+  const openMonday = parseOpenWeekMonday(orderingMode);
+  if (openMonday) {
+    const currentMonday = getCurrentWeekMonday(getKyivParts(reference));
+    return openMonday.getTime() > currentMonday.getTime();
+  }
+
+  // [Disabled] Previous automatic Saturday 12:00 / Sunday opening:
+  // const nowKyiv = getKyivParts(reference);
+  // const isSaturdayAfterNoon = nowKyiv.weekday === 6 && nowKyiv.hour >= 12;
+  // const isSunday = nowKyiv.weekday === 0;
+  // return isSaturdayAfterNoon || isSunday;
+  return false;
 }
 
 // Backward-compatible export for static references
@@ -405,13 +477,21 @@ function getKyivMidnight(parts: { year: number; month: number; day: number; }) {
   return constructUTCFromKyiv({ year: parts.year, month: parts.month, day: parts.day, hour: 0, minute: 0, second: 0 });
 }
 
-function getTargetMonday(nowKyivParts: ReturnType<typeof getKyivParts>, orderingMode?: string) {
-  const currentDayOffset = nowKyivParts.weekday === 0 ? -6 : 1 - nowKyivParts.weekday;
-  const baseMonday = new Date(getKyivMidnight(nowKyivParts).getTime() + currentDayOffset * 24 * 60 * 60 * 1000);
-  if (isNextWeekOpen(orderingMode)) {
-    return new Date(baseMonday.getTime() + 7 * 24 * 60 * 60 * 1000);
+function getTargetMonday(
+  nowKyivParts: ReturnType<typeof getKyivParts>,
+  orderingMode?: string,
+  reference: Date = new Date(),
+) {
+  const openMonday = parseOpenWeekMonday(orderingMode);
+  if (openMonday) {
+    return openMonday;
   }
-  return baseMonday;
+  if (orderingMode === "FORCE_OPEN") {
+    const ymd = getOrderableWeekMondayYmd(reference);
+    const parsed = parseOpenWeekMonday(formatOpenOrderingMode(ymd));
+    if (parsed) return parsed;
+  }
+  return getCurrentWeekMonday(nowKyivParts);
 }
 
 function getTargetDate(dayOfWeek: number, targetMonday: Date) {
@@ -421,7 +501,7 @@ function getTargetDate(dayOfWeek: number, targetMonday: Date) {
 
 /** Monday that starts the menu week (same rule as day selectability). */
 export function getMenuWeekMonday(reference: Date = new Date(), orderingMode?: string): Date {
-  return getTargetMonday(getKyivParts(reference), orderingMode);
+  return getTargetMonday(getKyivParts(reference), orderingMode, reference);
 }
 
 /** Calendar date for a menu day index 1–7 within the current menu week. */
@@ -466,20 +546,20 @@ export function earliestMenuDeliveryDateFromCartDays(
 export function getDeadlineForDay(target: Date): Date {
   const targetKyiv = getKyivParts(target);
   let deadlineDay = targetKyiv.day;
-  let deadlineHour = 14;
+  let deadlineHour = ORDER_DEADLINE_HOUR;
 
   if (targetKyiv.weekday === 1) {
     deadlineDay = targetKyiv.day - 2;
     deadlineHour = 23;
   } else if (targetKyiv.weekday === 6) {
     deadlineDay = targetKyiv.day - 2;
-    deadlineHour = 14;
+    deadlineHour = ORDER_DEADLINE_HOUR;
   } else if (targetKyiv.weekday === 0) {
     deadlineDay = targetKyiv.day - 3;
-    deadlineHour = 14;
+    deadlineHour = ORDER_DEADLINE_HOUR;
   } else {
     deadlineDay = targetKyiv.day - 2;
-    deadlineHour = 14;
+    deadlineHour = ORDER_DEADLINE_HOUR;
   }
 
   const deadlineKyiv = constructUTCFromKyiv({
@@ -494,16 +574,23 @@ export function getDeadlineForDay(target: Date): Date {
   return deadlineKyiv;
 }
 
-export function isDaySelectable(dayOfWeek: number, orderingMode?: string): boolean {
-  // Production time-based validation logic.
+export function isDaySelectable(
+  dayOfWeek: number,
+  orderingMode?: string,
+  reference: Date = new Date(),
+): boolean {
   if (!dayOfWeek || dayOfWeek < 1 || dayOfWeek > 7) return false;
   if (orderingMode === "FORCE_CLOSED") return false;
-  if (orderingMode === "FORCE_OPEN") return true;
 
-  const nowKyivParts = getKyivParts(new Date());
+  // Automatic Saturday 12:00 opening is disabled: only explicit manual open modes unlock ordering.
+  if (orderingMode !== "FORCE_OPEN" && !parseOpenWeekMonday(orderingMode)) {
+    return false;
+  }
+
+  const nowKyivParts = getKyivParts(reference);
   const nowKyiv = constructUTCFromKyiv(nowKyivParts);
 
-  const targetMonday = getTargetMonday(nowKyivParts, orderingMode);
+  const targetMonday = getTargetMonday(nowKyivParts, orderingMode, reference);
   const targetDate = getTargetDate(dayOfWeek, targetMonday);
 
   const deadline = getDeadlineForDay(targetDate);
@@ -511,8 +598,11 @@ export function isDaySelectable(dayOfWeek: number, orderingMode?: string): boole
 }
 
 /** Weekday indices 1–7 still open for the current menu week (same rules as `isDaySelectable`). */
-export function getSelectableMenuDayNumbers(orderingMode?: string): number[] {
-  return [1, 2, 3, 4, 5, 6, 7].filter((d) => isDaySelectable(d, orderingMode));
+export function getSelectableMenuDayNumbers(
+  orderingMode?: string,
+  reference: Date = new Date(),
+): number[] {
+  return [1, 2, 3, 4, 5, 6, 7].filter((d) => isDaySelectable(d, orderingMode, reference));
 }
 
 /**

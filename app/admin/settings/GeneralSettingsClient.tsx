@@ -46,6 +46,13 @@ import {
   renderDeliveryNotificationMessage,
 } from "@/lib/delivery-notification-template";
 import { sanitizeTelegramPreviewHtml } from "@/lib/security-utils";
+import {
+  formatOpenOrderingMode,
+  formatWeekRangeLabel,
+  getOrderableWeekMondayYmd,
+  getSelectableMenuDayNumbers,
+  parseOpenWeekMonday,
+} from "@/lib/order-logic";
 
 interface Props {
   initialSettings: AdminSettingsFormData;
@@ -64,6 +71,17 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
   const [cleanupResult, setCleanupResult] = useState<CleanupResult | null>(null);
   const [updatingWebhook, setUpdatingWebhook] = useState(false);
   const [webhookResult, setWebhookResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const upcomingMondayYmd = getOrderableWeekMondayYmd();
+  const upcomingOpenMode = formatOpenOrderingMode(upcomingMondayYmd);
+  const upcomingRangeLabel = formatWeekRangeLabel(upcomingMondayYmd);
+  const savedOpenMonday = parseOpenWeekMonday(formData.orderingMode);
+  const isManualOpenSelected =
+    formData.orderingMode === "FORCE_OPEN" || Boolean(savedOpenMonday);
+  const isSavedOpenWeekActive =
+    isManualOpenSelected && getSelectableMenuDayNumbers(formData.orderingMode).length > 0;
+  const isSavedOpenWeekExpired = Boolean(savedOpenMonday) && !isSavedOpenWeekActive;
+  const isClosedSelected = formData.orderingMode === "FORCE_CLOSED";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,8 +135,8 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
         items={[
           {
             icon: "🟢",
-            title: "Режим прийому замовлень (3 великі кнопки)",
-            text: "«Автоматично» — робочий режим (відкриває меню по суботах о 12:00). «Відкрити завчасно» — якщо треба відкрити замовлення раніше (система сама поверне «Автоматично» у суботу о 23:59 за Києвом). «Стоп-замовлення» — екстрено закриває сайт на паузу.",
+            title: "Режим прийому замовлень (ручне відкриття)",
+            text: "Автоматичне відкриття в суботу о 12:00 вимкнено! Коли меню повністю готове — оберіть «ВІДКРИТИ замовлення» і натисніть «Зберегти зміни». Дедлайн кожного дня — за 2 дні о 20:00 (для понеділка — субота 23:00). Наступний тиждень сам НЕ відкриється.",
           },
           {
             icon: "💳",
@@ -147,7 +165,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
           },
         ]}
         tips={[
-          "У 99% випадків режим прийому замовлень має стояти на «Автоматично».",
+          "У суботу спершу повністю оновіть меню, а потім тут відкрийте новий тиждень і натисніть «Зберегти зміни».",
           "Змінили телефон чи IBAN — прокрутіть форму і натисніть «Зберегти зміни».",
         ]}
       />
@@ -162,57 +180,33 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Режим прийому замовлень</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Керування статусом замовлень: автоматично за таймінгом або ручне відкриття / стоп-замовлення
+                Відкриття щотижня вручну після готовності меню (авто-відкриття в суботу о 12:00 вимкнено)
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mb-5">
-            {/* AUTO */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mb-5">
+            {/* MANUAL OPEN */}
             <button
               type="button"
-              onClick={() => setFormData({ ...formData, orderingMode: "AUTO" })}
-              className={`flex flex-col text-left p-4 rounded-xl border-2 transition-all duration-150 ${
-                formData.orderingMode === "AUTO"
+              onClick={() => setFormData({ ...formData, orderingMode: upcomingOpenMode })}
+              className={`flex flex-col text-left p-4 rounded-xl border-2 transition-all duration-150 cursor-pointer ${
+                isSavedOpenWeekActive
                   ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30 shadow-sm"
                   : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-slate-50/50 dark:bg-slate-950/40"
               }`}
             >
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Автоматично
+                  <Unlock className="w-3.5 h-3.5 text-emerald-500" />
+                  ВІДКРИТИ замовлення
                 </span>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
-                  За розкладом
+                  {upcomingRangeLabel}
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Замовлення відкриваються в суботу о 12:00. Дедлайн кожного дня меню закінчується за 2 дні о 14:00.
-              </p>
-            </button>
-
-            {/* FORCE_OPEN */}
-            <button
-              type="button"
-              onClick={() => setFormData({ ...formData, orderingMode: "FORCE_OPEN" })}
-              className={`flex flex-col text-left p-4 rounded-xl border-2 transition-all duration-150 ${
-                formData.orderingMode === "FORCE_OPEN"
-                  ? "border-blue-500 bg-blue-50/50 dark:bg-blue-950/30 shadow-sm"
-                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-slate-50/50 dark:bg-slate-950/40"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
-                  <Unlock className="w-3.5 h-3.5 text-blue-500" />
-                  Примусово ВІДКРИТИ
-                </span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                  Відкрити завчасно
-                </span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Негайно відкриває замовлення на наступний тиждень. Усі 7 днів стають доступні для вибору клієнтами.
+                Ручне відкриття після оновлення меню. Дедлайн кожного дня — за 2 дні о <b>20:00</b> (для Пн — субота <b>23:00</b>). Наступний тиждень сам НЕ відкриється, доки ви не натиснете цю кнопку знову.
               </p>
             </button>
 
@@ -220,8 +214,8 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
             <button
               type="button"
               onClick={() => setFormData({ ...formData, orderingMode: "FORCE_CLOSED" })}
-              className={`flex flex-col text-left p-4 rounded-xl border-2 transition-all duration-150 ${
-                formData.orderingMode === "FORCE_CLOSED"
+              className={`flex flex-col text-left p-4 rounded-xl border-2 transition-all duration-150 cursor-pointer ${
+                isClosedSelected
                   ? "border-rose-500 bg-rose-50/50 dark:bg-rose-950/30 shadow-sm"
                   : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-slate-50/50 dark:bg-slate-950/40"
               }`}
@@ -229,10 +223,10 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
                   <AlertOctagon className="w-3.5 h-3.5 text-rose-500" />
-                  Примусово ЗАКРИТИ
+                  ЗАКРИТИ (Стоп-замовлення)
                 </span>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
-                  Стоп-замовлення
+                  Пауза
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -242,16 +236,40 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
           </div>
 
           {/* Context Alert / Inputs depending on selected mode */}
-          {formData.orderingMode === "FORCE_OPEN" && (
-            <div className="rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 p-3.5 text-xs text-blue-800 dark:text-blue-200 flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+          {isSavedOpenWeekActive && (
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <div>
-                <b>Режим ручного відкриття активовано:</b> Клієнти зможуть оформлювати раціони на наступний тиждень у будь-який час, не чекаючи суботи 12:00. Система <b>автоматично поверне режим в «Автоматично» в суботу о 23:59</b> (за Києвом) — перемикати вручну не потрібно.
+                <b>Прийом замовлень відкрито</b> на тиждень{" "}
+                <b>
+                  {savedOpenMonday
+                    ? formatWeekRangeLabel(formData.orderingMode.replace("OPEN:", ""))
+                    : upcomingRangeLabel}
+                </b>
+                . Дедлайн кожного дня — за 2 дні о <b>20:00</b> (для понеділка — субота <b>23:00</b>). Не забудьте натиснути <b>«Зберегти зміни»</b>, якщо щойно перемкнули.
               </div>
             </div>
           )}
 
-          {formData.orderingMode === "FORCE_CLOSED" && (
+          {isSavedOpenWeekExpired && (
+            <div className="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <b>Попередній тиждень завершено</b> — прийом наразі закрито (дедлайни минули). Коли меню буде готове, оберіть <b>«ВІДКРИТИ замовлення ({upcomingRangeLabel})»</b> і натисніть <b>«Зберегти зміни»</b>.
+              </div>
+            </div>
+          )}
+
+          {!isManualOpenSelected && !isClosedSelected && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3.5 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2.5">
+              <Clock className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+              <div>
+                <b>Прийом замовлень зараз закрито.</b> Коли меню на тиждень <b>{upcomingRangeLabel}</b> буде готове — натисніть <b>«ВІДКРИТИ замовлення»</b> і потім <b>«Зберегти зміни»</b>.
+              </div>
+            </div>
+          )}
+
+          {isClosedSelected && (
             <div className="space-y-3 pt-2">
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                 Повідомлення для клієнтів при стоп-замовленні (опціонально)
