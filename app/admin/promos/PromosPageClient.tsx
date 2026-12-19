@@ -24,6 +24,7 @@ import {
   normalizePromoCode,
   type PromoDiscountType,
 } from "@/lib/promo-logic";
+import AdminClientPicker from "@/components/admin/AdminClientPicker";
 
 type ClientOption = {
   id: string;
@@ -89,7 +90,6 @@ export default function PromosPageClient({
   const [selectedUserId, setSelectedUserId] = useState<string>(
     hasPreselect && preselectedUserId ? preselectedUserId : "",
   );
-  const [clientSearch, setClientSearch] = useState<string>("");
   const [code, setCode] = useState<string>("");
   const [discountType, setDiscountType] = useState<PromoDiscountType>("FIXED");
   const [discountValue, setDiscountValue] = useState<string>("150");
@@ -112,20 +112,6 @@ export default function PromosPageClient({
     () => clients.find((c) => c.id === selectedUserId) ?? null,
     [clients, selectedUserId],
   );
-
-  const filteredClientOptions = useMemo(() => {
-    const q = clientSearch.trim().toLowerCase();
-    if (!q) return clients.slice(0, 40);
-    return clients
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.phone.toLowerCase().includes(q) ||
-          (c.email && c.email.toLowerCase().includes(q)) ||
-          (c.chatId && c.chatId.includes(q)),
-      )
-      .slice(0, 40);
-  }, [clients, clientSearch]);
 
   const handleDiscountTypeChange = (nextType: PromoDiscountType) => {
     setDiscountType(nextType);
@@ -314,44 +300,19 @@ export default function PromosPageClient({
         {/* Client selector when Personal */}
         {scope === "personal" && (
           <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/25 p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              <div className="flex-1">
-                <label className="block text-xs font-bold text-emerald-900 dark:text-emerald-200 mb-1">
-                  Клієнт (пошук за ПІБ, телефоном або Email)
-                </label>
-                <input
-                  type="text"
-                  value={clientSearch}
-                  onChange={(e) => setClientSearch(e.target.value)}
-                  placeholder="Пошук клієнта..."
-                  className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-hidden"
-                />
-              </div>
-              <div className="flex-1">
-                <label className="block text-xs font-bold text-emerald-900 dark:text-emerald-200 mb-1">
-                  Обраний акаунт *
-                </label>
-                <select
-                  value={selectedUserId}
-                  onChange={(e) => setSelectedUserId(e.target.value)}
-                  className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-hidden"
-                >
-                  <option value="">— Оберіть клієнта —</option>
-                  {selectedClient &&
-                    !filteredClientOptions.some((c) => c.id === selectedClient.id) && (
-                      <option value={selectedClient.id}>
-                        {selectedClient.name} ({selectedClient.phone}){" "}
-                        {selectedClient.chatId ? "[TG]" : selectedClient.email ? "[Email]" : "[Без каналу]"}
-                      </option>
-                    )}
-                  {filteredClientOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.phone.startsWith("google_") || c.phone.startsWith("tg_") || c.phone.startsWith("telegram-user:") ? "без тел." : c.phone}){" "}
-                      {c.chatId ? "[TG]" : c.email ? "[Email]" : "[Без каналу]"}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label className="block text-xs font-bold text-emerald-900 dark:text-emerald-200 mb-1.5">
+                Клієнт (пошук за ПІБ, телефоном, Email або ID) *
+              </label>
+              <AdminClientPicker
+                clients={clients}
+                selectedClient={selectedClient}
+                onSelect={(c) => setSelectedUserId(c?.id ?? "")}
+                accent="emerald"
+                showChannelBadge
+                placeholder="Почніть вводити ПІБ, телефон, Email або ID..."
+                emptyText="Клієнтів за цим запитом не знайдено"
+              />
             </div>
 
             {selectedClient && (

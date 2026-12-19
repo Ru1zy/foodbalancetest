@@ -9,6 +9,7 @@ import {
   editBroadcastMessage
 } from "@/app/actions/admin";
 import { sanitizeTelegramPreviewHtml } from "@/lib/security-utils";
+import AdminClientPicker from "@/components/admin/AdminClientPicker";
 import { 
   Send, 
   Bold, 
@@ -235,8 +236,6 @@ export const TELEGRAM_TEMPLATES = [
 export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
   const [mode, setMode] = useState<"all" | "single">("all");
   const [selectedClient, setSelectedClient] = useState<BroadcastUser | null>(null);
-  const [clientSearch, setClientSearch] = useState("");
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   
   const [content, setContent] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -273,7 +272,6 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const emojiPickerRef = useRef<HTMLDivElement>(null);
   const constructsRef = useRef<HTMLDivElement>(null);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
 
   const refreshHistory = async () => {
     setIsRefreshingHistory(true);
@@ -343,9 +341,6 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
       if (constructsRef.current && !constructsRef.current.contains(target)) {
         setIsConstructsOpen(false);
       }
-      if (searchContainerRef.current && !searchContainerRef.current.contains(target)) {
-        setIsSearchOpen(false);
-      }
     };
 
     document.addEventListener("mousedown", handleClickOutside);
@@ -361,25 +356,11 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
         setIsGuideOpen(false);
         setIsConstructsOpen(false);
         setIsEmojiPickerOpen(false);
-        setIsSearchOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
-
-  // Filter clients for autocomplete in single mode
-  const filteredClients = useMemo(() => {
-    const q = clientSearch.trim().toLowerCase();
-    if (!q) return clients.slice(0, 8);
-
-    return clients.filter((c) => {
-      const nameMatch = (c.name || "").toLowerCase().includes(q);
-      const phoneMatch = (c.phone || "").toLowerCase().includes(q);
-      const chatMatch = (c.chatId || "").toLowerCase().includes(q);
-      return nameMatch || phoneMatch || chatMatch;
-    }).slice(0, 10);
-  }, [clients, clientSearch]);
 
   const insertTag = (openTag: string, closeTag: string, placeholder = "текст") => {
     const textarea = textareaRef.current;
@@ -609,87 +590,14 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
                 👤 Одержувач повідомлення:
               </label>
 
-              {selectedClient ? (
-                <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 shadow-2xs">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-500 text-white font-bold text-sm">
-                      {selectedClient.name.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0 text-xs">
-                      <div className="font-bold text-slate-900 dark:text-slate-100 truncate">
-                        {selectedClient.name}
-                      </div>
-                      <div className="text-slate-500 dark:text-slate-400 truncate">
-                        Тел: {selectedClient.phone} • ChatID: {selectedClient.chatId}
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedClient(null);
-                      setIsSearchOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>Змінити</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="relative" ref={searchContainerRef}>
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={clientSearch}
-                      onChange={(e) => {
-                        setClientSearch(e.target.value);
-                        setIsSearchOpen(true);
-                      }}
-                      onFocus={() => setIsSearchOpen(true)}
-                      placeholder="Введіть ім'я, телефон або ChatID для пошуку..."
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                    />
-                  </div>
-
-                  {isSearchOpen && (
-                    <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-lg">
-                      {filteredClients.length === 0 ? (
-                        <div className="p-3 text-center text-xs text-slate-400">
-                          Клієнтів з Telegram не знайдено
-                        </div>
-                      ) : (
-                        filteredClients.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedClient(c);
-                              setIsSearchOpen(false);
-                              setClientSearch("");
-                            }}
-                            className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-blue-50 dark:hover:bg-slate-800 transition"
-                          >
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-400 to-indigo-500 text-white font-bold text-xs">
-                              {c.name.charAt(0).toUpperCase()}
-                            </div>
-                            <div className="min-w-0 text-xs">
-                              <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                {c.name}
-                              </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                {c.phone} • ID: {c.chatId}
-                              </div>
-                            </div>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+              <AdminClientPicker
+                clients={clients}
+                selectedClient={selectedClient}
+                onSelect={setSelectedClient}
+                accent="blue"
+                placeholder="Введіть ім'я, телефон або ChatID для пошуку..."
+                emptyText="Клієнтів з Telegram не знайдено"
+              />
             </div>
           )}
 
