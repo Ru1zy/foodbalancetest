@@ -314,12 +314,16 @@ function resolveSubmittedPaymentFields(params: {
   requestedMethod: string;
   fiatPrice: number;
   balanceDaysToUse: number;
+  promoDiscount?: number;
 }): { isPaid: boolean; paymentMethod: string } {
   if (isIndivPackage(params.packageType)) {
     return {
       isPaid: false,
       paymentMethod: params.requestedMethod === "balance" ? "cash" : (params.requestedMethod || "cash"),
     };
+  }
+  if (params.fiatPrice === 0 && (params.promoDiscount ?? 0) > 0 && params.balanceDaysToUse === 0) {
+    return { isPaid: true, paymentMethod: "promo" };
   }
   if (params.balanceDaysToUse > 0 && params.fiatPrice === 0) {
     return { isPaid: true, paymentMethod: "balance" };
@@ -871,6 +875,7 @@ async function persistOrderInTransaction(
         requestedMethod: paymentMethod,
         fiatPrice,
         balanceDaysToUse,
+        promoDiscount: appliedPromoDiscount,
       });
 
       const order = await tx.order.create({
@@ -968,6 +973,7 @@ async function persistOrderInTransaction(
     requestedMethod: paymentMethod,
     fiatPrice,
     balanceDaysToUse,
+    promoDiscount: appliedPromoDiscount,
   });
 
   const order = await tx.order.create({

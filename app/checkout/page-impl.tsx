@@ -966,7 +966,7 @@ export default function CheckoutPageImpl({
     startTransition(async () => {
       let finalReceiptUrl = null;
 
-      if (paymentMethod === "bank_transfer") {
+      if (paymentMethod === "bank_transfer" && finalPayableTotal > 0) {
         if (!file) {
           const message = "Будь ласка, завантажте скріншот квитанції про оплату.";
           setFeedback({ message, tone: "error" });

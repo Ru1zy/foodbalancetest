@@ -50,6 +50,7 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
   plata: "💳 Plata Mono",
   monobank: "💳 Plata Mono",
   balance: "🎫 Абонемент",
+  promo: "🎁 Промокод",
   card: "💳 Картка",
   fiat: "💳 Оплата онлайн",
 };

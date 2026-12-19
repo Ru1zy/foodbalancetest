@@ -497,7 +497,13 @@ export async function sendOrderNotification(
             ? `Абонемент + ${order.paymentMethod === 'bank_transfer' ? 'Переказ (IBAN)' : (order.paymentMethod === 'plata' ? 'Plata' : (order.paymentMethod === 'cash' ? 'Готівкою' : order.paymentMethod))}`
             : order.paymentMethod === 'bank_transfer'
               ? 'Переказ (IBAN)'
-              : (order.paymentMethod === 'plata' ? 'Plata' : (order.paymentMethod === 'cash' ? 'Готівкою' : order.paymentMethod))
+              : order.paymentMethod === 'plata'
+                ? 'Plata'
+                : order.paymentMethod === 'cash'
+                  ? 'Готівкою'
+                  : order.paymentMethod === 'promo'
+                    ? 'Покрито промокодом'
+                    : order.paymentMethod
     }`,
     safeReceiptHref ? `🧾 <b>Квитанція:</b> <a href="${escapeHtml(safeReceiptHref)}">Переглянути</a>` : null,
     `📍 <b>Адреса:</b> ${escapeHtml(effectiveAddress)}`,

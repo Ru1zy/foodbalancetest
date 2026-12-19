@@ -179,9 +179,19 @@ export function CheckoutCustomerForm({
               </svg>
             </div>
             <div>
-              <div className="font-bold text-emerald-900 dark:text-emerald-100">Повністю оплачено з абонемента</div>
+              <div className="font-bold text-emerald-900 dark:text-emerald-100">
+                {promoDiscountAmount > 0 && totalBalanceDaysUsedAcrossCart === 0
+                  ? "Повністю покрито промокодом"
+                  : promoDiscountAmount > 0
+                  ? "Повністю покрито абонементом і промокодом"
+                  : "Повністю оплачено з абонемента"}
+              </div>
               <div className="text-xs text-emerald-700 dark:text-emerald-300 mt-0.5">
-                Усі обрані дні замовлення покриваються вашим абонементом (0 ₴)
+                {promoDiscountAmount > 0 && totalBalanceDaysUsedAcrossCart === 0
+                  ? "Вартість замовлення повністю покривається промокодом (0 ₴)"
+                  : promoDiscountAmount > 0
+                  ? "Вартість замовлення повністю покривається абонементом і промокодом (0 ₴)"
+                  : "Усі обрані дні замовлення покриваються вашим абонементом (0 ₴)"}
               </div>
             </div>
           </div>
@@ -483,7 +493,9 @@ export function CheckoutCustomerForm({
                 {isPending
                   ? "Надсилаємо..."
                   : grandGrossTotal === 0
-                  ? "Оформити з абонемента (0 ₴)"
+                  ? promoDiscountAmount > 0 && totalBalanceDaysUsedAcrossCart === 0
+                    ? "Підтвердити замовлення (0 ₴)"
+                    : "Оформити з абонемента (0 ₴)"
                   : totalBalanceDaysUsedAcrossCart > 0
                   ? `Підтвердити замовлення (${grandGrossTotal} ₴)`
                   : isIndivPackage(selectedPackageRaw ?? undefined) && orderTotalUah === 0
