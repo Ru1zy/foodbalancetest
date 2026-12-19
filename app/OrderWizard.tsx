@@ -455,12 +455,14 @@ export default function OrderWizard({
             </div>
           )}
 
-          <PackageSelector
-            tariffs={tariffs}
-            promoMaterials={promoMaterials}
-            showcaseConfig={showcaseConfig}
-            onSushkaViewChange={setIsSushkaView}
-          />
+          <div id="tariffs" className="w-full scroll-mt-24">
+            <PackageSelector
+              tariffs={tariffs}
+              promoMaterials={promoMaterials}
+              showcaseConfig={showcaseConfig}
+              onSushkaViewChange={setIsSushkaView}
+            />
+          </div>
 
           {renderFloatingCart()}
         </div>
