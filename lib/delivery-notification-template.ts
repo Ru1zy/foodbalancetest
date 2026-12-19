@@ -4,9 +4,27 @@
  */
 
 import {
-  formatMonthlyOrderDayDishes,
+  resolveMonthlyOrderDayDishes,
   type MonthlyOrderDayDishesInput,
 } from "./monthly-sheets-format.ts";
+
+const MEAL_CATEGORY_LABELS: Record<string, string> = {
+  breakfast: "Сніданок",
+  lunch: "Обід",
+  dinner: "Вечеря",
+  snack: "Перекус",
+  extra: "Додатково",
+  dish: "Страва",
+};
+
+const MEAL_CATEGORY_ORDER: Record<string, number> = {
+  breakfast: 0,
+  lunch: 1,
+  dinner: 2,
+  snack: 3,
+  extra: 4,
+  dish: 5,
+};
 
 export const DELIVERY_TEMPLATE_SETTING_KEY = "deliveryMessageTemplate";
 
@@ -143,7 +161,8 @@ function formatOrdersBlockHtml(
   const normalizedMain = mainClientName.trim().toLowerCase();
   const lines = orders.map((order, index) => {
     const label = escapeTelegramHtml((order.packageLabel || "Раціон").trim());
-    const parts = [`${index + 1}. <b>${label}</b>`];
+    const prefix = orders.length > 1 ? `${index + 1}. ` : "";
+    const parts = [`${prefix}<b>${label}</b>`];
 
     const recipient = (order.recipientName || "").trim();
     if (recipient && recipient.toLowerCase() !== normalizedMain) {
@@ -160,7 +179,15 @@ function formatOrdersBlockHtml(
     let line = parts.join(" ");
     const dishes = (order.dishesSummary || "").trim();
     if (dishes) {
-      line += ` — ${escapeTelegramHtml(dishes)}`;
+      const dishLines = dishes
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (dishLines.length > 1) {
+        line += `\n${dishLines.map((d) => `   • ${escapeTelegramHtml(d)}`).join("\n")}`;
+      } else if (dishLines.length === 1) {
+        line += ` — ${escapeTelegramHtml(dishLines[0])}`;
+      }
     }
 
     if (options?.includePerOrderNote) {
@@ -299,7 +326,8 @@ export function collectDeliveryNotificationMenuDayIds(
 
 /**
  * Formats an order's package label (including extra kcal when present) and
- * comma-separated daily dishes list for Telegram notifications.
+ * newline-separated full daily dish names with meal category labels for
+ * Telegram notifications (matching `/profile`).
  */
 export function extractOrderNotificationDetails(params: {
   packageType: string;
@@ -329,14 +357,27 @@ export function extractOrderNotificationDetails(params: {
     return { packageLabel, dishesSummary: "" };
   }
 
-  const compact = formatMonthlyOrderDayDishes(dayObj, rawDishes, params.packageType);
-  const readable = compact
-    .split("+")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .join(", ");
+  const resolvedDishes = resolveMonthlyOrderDayDishes(
+    dayObj,
+    rawDishes,
+    params.packageType,
+    { preferFull: true },
+  );
+  resolvedDishes.sort(
+    (a, b) => (MEAL_CATEGORY_ORDER[a.category] ?? 99) - (MEAL_CATEGORY_ORDER[b.category] ?? 99),
+  );
 
-  return { packageLabel, dishesSummary: readable };
+  const lines: string[] = [];
+  for (const entry of resolvedDishes) {
+    const categoryLabel = MEAL_CATEGORY_LABELS[entry.category];
+    const formatted = categoryLabel ? `${categoryLabel}: ${entry.name}` : entry.name;
+    const repeatCount = Math.max(1, Math.min(20, Math.floor(entry.quantity || 1)));
+    for (let i = 0; i < repeatCount; i++) {
+      lines.push(formatted);
+    }
+  }
+
+  return { packageLabel, dishesSummary: lines.join("\n") };
 }
 
 export interface GroupableDeliveryOrder {

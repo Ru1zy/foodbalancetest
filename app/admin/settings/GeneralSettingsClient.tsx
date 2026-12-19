@@ -491,7 +491,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                         deliveryDateLabel: "07.12",
                         deliveryNote: "Очікуйте біля 2 під'їзду",
                         ordersSummary: formData.deliveryMessageTemplate.includes("{orders}")
-                          ? "📦 <b>Ваші раціони на доставку (07.12) — 2 шт.:</b>\n1. <b>Balance</b> — омлет, суп, паста\n2. <b>Sport</b> — тост, борщ(1.5), каша(1.5)"
+                          ? "📦 <b>Ваші раціони на доставку (07.12) — 2 шт.:</b>\n1. <b>Balance</b>\n   • Сніданок: Пшоняна каша з творогом, родзинками і медом\n   • Обід: Суп з кльоцками та куркою\n   • Вечеря: Курочка WOK з рисом та овочами\n   • Перекус: Міні-піца рулетики з шинкою\n2. <b>Sport</b>\n   • Сніданок: Тост з авокадо та яйцем пашот\n   • Обід: Борщ український з куркою(1.5)\n   • Вечеря: Гречка з індичкою та овочами(1.5)"
                           : undefined,
                       }),
                     ),

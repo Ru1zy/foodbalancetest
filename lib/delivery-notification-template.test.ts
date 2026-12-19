@@ -207,12 +207,12 @@ test("groupDeliveryOrdersForNotification inherits unique deliveryTime across sam
   ]);
 });
 
-test("extractOrderNotificationDetails resolves dishes with 1.5x portions and Indiv quantities", () => {
+test("extractOrderNotificationDetails resolves full dish names with category labels, 1.5x portions, and repeated Indiv items", () => {
   const sampleDishes = {
-    breakfast: [{ short: "омлет" }],
-    lunch: [{ short: "суп" }],
-    dinner: [{ short: "паста" }],
-    snack: [{ short: "чіа" }],
+    breakfast: [{ short: "омлет", full: "Пшоняна каша з творогом, родзинками і медом" }],
+    lunch: [{ short: "суп", full: "Суп з кльоцками та куркою" }],
+    dinner: [{ short: "паста", full: "Курочка WOK з рисом та овочами" }],
+    snack: [{ short: "чіа" }], // no `full` -> falls back to `short`
   };
 
   const dayIds = collectDeliveryNotificationMenuDayIds([
@@ -234,8 +234,103 @@ test("extractOrderNotificationDetails resolves dishes with 1.5x portions and Ind
 
   assert.deepEqual(sportResult, {
     packageLabel: "Sport (2600 ккал)",
-    dishesSummary: "омлет, суп(1.5), паста(1.5), чіа, суп(1.5)",
+    dishesSummary:
+      "Сніданок: Пшоняна каша з творогом, родзинками і медом\n" +
+      "Обід: Суп з кльоцками та куркою(1.5)\n" +
+      "Вечеря: Курочка WOK з рисом та овочами(1.5)\n" +
+      "Перекус: чіа\n" +
+      "Додатково: Суп з кльоцками та куркою(1.5)",
   });
+
+  const indivResult = extractOrderNotificationDetails({
+    packageType: "Indiv",
+    orderItems: null,
+    orderDayItems: {
+      dayId: "day-mon",
+      items: [
+        { dishId: "dinner:0", quantity: 1 },
+        { dishId: "lunch:0", quantity: 2 },
+      ],
+    },
+    menuSnapshot: null,
+    menuDishesByDayId: new Map([["day-mon", sampleDishes]]),
+  });
+
+  assert.deepEqual(indivResult, {
+    packageLabel: "Indiv",
+    dishesSummary:
+      "Обід: Суп з кльоцками та куркою\n" +
+      "Обід: Суп з кльоцками та куркою\n" +
+      "Вечеря: Курочка WOK з рисом та овочами",
+  });
+});
+
+test("renderGroupedDeliveryNotificationMessage formats multi-line full dishes as indented bullets", () => {
+  const singleWithOrders = renderGroupedDeliveryNotificationMessage({
+    template:
+      "🚚 <b>Доставка FoodBalance</b>\nКлієнт: <b>{name}</b>\nЧас доставки: <b>{time}</b>\n\n{orders}",
+    clientName: "Олена",
+    deliveryDateLabel: "07.12",
+    orders: [
+      {
+        packageLabel: "Balance",
+        dishesSummary:
+          "Сніданок: Пшоняна каша з творогом, родзинками і медом\nОбід: Суп з <куркою>",
+        deliveryTime: "17:00-17:30",
+        deliveryNote: null,
+        recipientName: "Олена",
+      },
+    ],
+  });
+
+  assert.equal(
+    singleWithOrders,
+    "🚚 <b>Доставка FoodBalance</b>\n" +
+      "Клієнт: <b>Олена</b>\n" +
+      "Час доставки: <b>17:00-17:30</b>\n\n" +
+      "📦 <b>Раціон на доставку (07.12):</b>\n" +
+      "<b>Balance</b>\n" +
+      "   • Сніданок: Пшоняна каша з творогом, родзинками і медом\n" +
+      "   • Обід: Суп з &lt;куркою&gt;",
+  );
+
+  const groupedWithBulletsAndNotes = renderGroupedDeliveryNotificationMessage({
+    template: DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
+    clientName: "Іван",
+    deliveryDateLabel: "07.12",
+    orders: [
+      {
+        packageLabel: "Balance",
+        dishesSummary: "Сніданок: Омлет\nОбід: Суп з кльоцками та куркою",
+        deliveryTime: "17:00-17:30",
+        deliveryNote: "Офіс",
+        recipientName: "Іван",
+      },
+      {
+        packageLabel: "Sport",
+        dishesSummary: "Сніданок: Тост\nОбід: Борщ(1.5)",
+        deliveryTime: "17:00-17:30",
+        deliveryNote: "Дім",
+        recipientName: "Марія",
+      },
+    ],
+  });
+
+  assert.equal(
+    groupedWithBulletsAndNotes,
+    "🚚 <b>Доставка FoodBalance</b>\n" +
+      "Клієнт: <b>Іван</b>\n" +
+      "Час доставки: <b>17:00-17:30</b> ⏰\n\n" +
+      "📦 <b>Ваші раціони на доставку (07.12) — 2 шт.:</b>\n" +
+      "1. <b>Balance</b>\n" +
+      "   • Сніданок: Омлет\n" +
+      "   • Обід: Суп з кльоцками та куркою\n" +
+      "   💬 <i>Офіс</i>\n" +
+      "2. <b>Sport</b> (Марія)\n" +
+      "   • Сніданок: Тост\n" +
+      "   • Обід: Борщ(1.5)\n" +
+      "   💬 <i>Дім</i>",
+  );
 });
 
 test("combineDeliveryNotes merges global and personal notes without duplication", () => {

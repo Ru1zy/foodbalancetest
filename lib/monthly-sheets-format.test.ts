@@ -9,6 +9,7 @@ import {
   isUnpaidPlataOrder,
   joinDishesCompact,
   resolveMenuDishEntry,
+  resolveMonthlyOrderDayDishes,
   sortDishSummaryRows,
 } from "./monthly-sheets-format.ts";
 
@@ -213,4 +214,19 @@ test("formatMonthlyOrderDayDishes expands Sport custom items and tallies 1.5 por
   accumulateDishesFromCell("омлет+суп+паста+салат", totals);
   assert.equal(totals.get("суп(1.5)"), 2);
   assert.equal(totals.get("суп"), 1);
+});
+
+test("resolveMonthlyOrderDayDishes prefers full dish names when requested without changing compact default", () => {
+  const fullDishes = resolveMonthlyOrderDayDishes(
+    { selections: { breakfast: 0, lunch: 0, dinner: 0, snack: 0 } },
+    SAMPLE_TEMPLATE_DISHES,
+    "Sport",
+    { preferFull: true },
+  );
+  assert.deepEqual(fullDishes, [
+    { name: "Омлет із зеленню", category: "breakfast", sourceCategory: "breakfast", quantity: 1 },
+    { name: "Крем-суп грибний(1.5)", category: "lunch", sourceCategory: "lunch", quantity: 1 },
+    { name: "Паста з куркою(1.5)", category: "dinner", sourceCategory: "dinner", quantity: 1 },
+    { name: "Салат Цезар", category: "snack", sourceCategory: "snack", quantity: 1 },
+  ]);
 });

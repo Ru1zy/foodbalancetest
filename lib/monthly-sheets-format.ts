@@ -266,16 +266,24 @@ function parseDishKey(dishId: string): { category: string; index: number } | nul
   return { category, index };
 }
 
+export type ResolvedMonthlyOrderDish = {
+  name: string;
+  category: string;
+  sourceCategory: string;
+  quantity: number;
+};
+
 /**
- * Format one order day's dishes for Google Sheets column H, e.g.
- * "омлет+суп(1.5)+паста(1.5)+салат+суп(1.5)" for Sport.
+ * Resolve one order day's picked dishes with optional preference for full
+ * customer-facing names (defaulting to short kitchen names for Google Sheets).
  */
-export function formatMonthlyOrderDayDishes(
+export function resolveMonthlyOrderDayDishes(
   day: MonthlyOrderDayDishesInput,
   rawMenuDishes: unknown,
   packageType?: string | null,
-): string {
-  const picked: Array<{ name: string; quantity: number }> = [];
+  options?: { preferFull?: boolean },
+): ResolvedMonthlyOrderDish[] {
+  const picked: ResolvedMonthlyOrderDish[] = [];
 
   if (Array.isArray(day.items) && day.items.length > 0) {
     for (const item of day.items) {
@@ -286,12 +294,18 @@ export function formatMonthlyOrderDayDishes(
         packageType,
         parsed.category,
         parsed.index,
+        options,
       );
       if (resolved) {
-        picked.push({ name: resolved.name, quantity: item.quantity ?? 1 });
+        picked.push({
+          name: resolved.name,
+          category: parsed.category,
+          sourceCategory: resolved.sourceCategory,
+          quantity: item.quantity ?? 1,
+        });
       }
     }
-    return joinDishesCompact(picked);
+    return picked;
   }
 
   if (day.selections) {
@@ -300,12 +314,36 @@ export function formatMonthlyOrderDayDishes(
       if (isSlim && category === "snack") continue;
       const index = day.selections[category];
       if (typeof index !== "number") continue;
-      const resolved = resolveMenuDishEntry(rawMenuDishes, packageType, category, index);
+      const resolved = resolveMenuDishEntry(
+        rawMenuDishes,
+        packageType,
+        category,
+        index,
+        options,
+      );
       if (resolved) {
-        picked.push({ name: resolved.name, quantity: 1 });
+        picked.push({
+          name: resolved.name,
+          category,
+          sourceCategory: resolved.sourceCategory,
+          quantity: 1,
+        });
       }
     }
   }
 
+  return picked;
+}
+
+/**
+ * Format one order day's dishes for Google Sheets column H, e.g.
+ * "омлет+суп(1.5)+паста(1.5)+салат+суп(1.5)" for Sport.
+ */
+export function formatMonthlyOrderDayDishes(
+  day: MonthlyOrderDayDishesInput,
+  rawMenuDishes: unknown,
+  packageType?: string | null,
+): string {
+  const picked = resolveMonthlyOrderDayDishes(day, rawMenuDishes, packageType);
   return joinDishesCompact(picked);
 }
