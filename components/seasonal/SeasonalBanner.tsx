@@ -137,7 +137,7 @@ export function SeasonalBannerView({
 
   return (
     <div className={`relative z-20 w-full overflow-hidden ${styles.topBar} ${preview ? "rounded-xl" : ""}`}>
-      <div className="mx-auto flex max-w-7xl flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 pt-3.5 pb-2.5 sm:py-2.5 sm:px-6 lg:px-8 pr-10 sm:pr-12">
+      <div className="mx-auto flex max-w-7xl flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 pt-5 pb-2.5 sm:pt-4 sm:pb-2.5 sm:px-6 lg:px-8 pr-10 sm:pr-12">
         <div className="flex min-w-0 flex-1 flex-wrap items-start sm:items-center justify-start gap-x-2.5 gap-y-0.5 text-left">
           <span className="text-xs sm:text-sm font-bold leading-snug">{config.bannerTitle}</span>
           {config.bannerSubtitle.trim() && (

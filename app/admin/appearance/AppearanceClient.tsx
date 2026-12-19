@@ -224,7 +224,11 @@ export default function AppearanceClient({
                 />
                 <div>
                   <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    💡 Святкова гірлянда під шапкою
+                    {config.theme === "easter"
+                      ? "🥚 Весняна гірлянда з писанками під шапкою"
+                      : config.theme === "halloween"
+                        ? "🎃 Шипаста лоза з гарбузами та кажанами під шапкою"
+                        : "💡 Святкова гірлянда з вогниками під шапкою"}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400">
                     Тонкі легкі вогники вздовж нижнього краю хедера (не перекривають кліки).
@@ -380,13 +384,13 @@ export default function AppearanceClient({
                   <span className="text-[11px] font-normal text-slate-400">кнопка для клієнтів</span>
                 </span>
                 {config.garlandEnabled && (
-                  <div className="pointer-events-none absolute inset-x-0 top-full h-4 overflow-hidden">
+                  <div className="pointer-events-none absolute inset-x-0 top-full h-6 overflow-hidden">
                     <SeasonalGarlandGraphic theme={config.theme} />
                   </div>
                 )}
               </div>
 
-              <div className="p-4 pt-5">
+              <div className="p-4 pt-7">
                 {config.bannerEnabled && config.bannerTitle.trim() ? (
                   <SeasonalBannerView config={config} preview />
                 ) : (
