@@ -65,7 +65,17 @@ export default function TariffRow({ tariff, isHidden = false }: Props) {
     }
   };
 
-  const visibilityButton = (
+  const isSystemHiddenIndiv = tariff.name === "Indiv";
+
+  const visibilityButton = isSystemHiddenIndiv ? (
+    <span
+      title="Окрема картка Indiv прихована на вітрині; на «Свій вибір» всередині тарифів не впливає"
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 text-xs font-bold text-slate-600 dark:text-slate-300"
+    >
+      <span>🔒</span>
+      <span>Схований в коді</span>
+    </span>
+  ) : (
     <button
       type="button"
       onClick={handleToggleVisibility}
@@ -245,9 +255,11 @@ export default function TariffRow({ tariff, isHidden = false }: Props) {
   return (
     <tr
       className={
-        hidden
-          ? "bg-amber-50/40 dark:bg-amber-950/15 opacity-75 hover:opacity-100 transition"
-          : "hover:bg-gray-50 dark:bg-slate-950"
+        isSystemHiddenIndiv
+          ? "bg-slate-50/70 dark:bg-slate-900/50"
+          : hidden
+            ? "bg-amber-50/40 dark:bg-amber-950/15 opacity-75 hover:opacity-100 transition"
+            : "hover:bg-gray-50 dark:bg-slate-950"
       }
     >
       <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-slate-100">{tariff.name}</td>
