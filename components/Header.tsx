@@ -5,8 +5,8 @@ import LogoutButton from "./LogoutButton";
 import Logo from "./Logo";
 import prisma from "@/lib/prisma";
 import { verifyAuthToken } from "@/lib/auth-token";
-import { ThemeToggle } from "./ThemeToggle";
-import SeasonalEffectsToggle from "./seasonal/SeasonalEffectsToggle";
+import HeaderAppearanceMenu from "./HeaderAppearanceMenu";
+import HeaderServicesMenu from "./HeaderServicesMenu";
 import SeasonalHeaderGarland from "./seasonal/SeasonalHeaderGarland";
 import HeaderCartButton from "./HeaderCartButton";
 import HeaderSubscriptionsButton from "./HeaderSubscriptionsButton";
@@ -67,22 +67,28 @@ export default async function Header() {
               <span>{headerPhone}</span>
             </a>
             <HeaderCartButton />
-            <Link
-              href="/calculator"
-              className="flex h-8 w-8 sm:h-9 md:w-auto items-center justify-center md:gap-1.5 rounded-xl md:px-3 text-xs xl:text-sm font-bold text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-800/80 hover:border-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-400 shrink-0 transition"
-              title="Калькулятор калорій"
-              aria-label="Калькулятор калорій"
-            >
-              <span>⚖️</span>
-              <span className="hidden md:inline">Калораж</span>
-            </Link>
-            <HeaderSubscriptionsButton
+            <div className="hidden md:flex items-center gap-1.5 xl:gap-2">
+              <Link
+                href="/calculator"
+                className="flex h-8 w-8 sm:h-9 md:w-auto items-center justify-center md:gap-1.5 rounded-xl md:px-3 text-xs xl:text-sm font-bold text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-800/80 hover:border-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-400 shrink-0 transition"
+                title="Калькулятор калорій"
+                aria-label="Калькулятор калорій"
+              >
+                <span>⚖️</span>
+                <span className="hidden md:inline">Калораж</span>
+              </Link>
+              <HeaderSubscriptionsButton
+                isAuthenticated={isAuthenticated}
+                needsOnboarding={needsOnboarding}
+              />
+              <HeaderSupportButton />
+            </div>
+            <HeaderServicesMenu
               isAuthenticated={isAuthenticated}
               needsOnboarding={needsOnboarding}
+              headerPhone={headerPhone}
             />
-            <HeaderSupportButton />
-            <SeasonalEffectsToggle />
-            <ThemeToggle />
+            <HeaderAppearanceMenu />
             {isAuthenticated ? (
               <>
                 {needsOnboarding ? (

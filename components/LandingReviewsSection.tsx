@@ -405,7 +405,7 @@ export default function LandingReviewsSection({
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white">
                   Усі відгуки клієнтів ({reviews.length})
@@ -431,11 +431,11 @@ export default function LandingReviewsSection({
             </div>
 
             {/* Rating Filter Pills */}
-            <div className="flex items-center gap-2 px-6 py-3 border-b border-slate-100 dark:border-slate-800 overflow-x-auto bg-slate-50/50 dark:bg-slate-900/50">
+            <div className="flex shrink-0 items-center gap-2 px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-slate-800 overflow-x-auto no-scrollbar touch-pan-x bg-slate-50/50 dark:bg-slate-900/50">
               <button
                 type="button"
                 onClick={() => setSelectedStarFilter(null)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
                   selectedStarFilter === null
                     ? "bg-emerald-600 text-white"
                     : "bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
@@ -450,13 +450,13 @@ export default function LandingReviewsSection({
                     key={star}
                     type="button"
                     onClick={() => setSelectedStarFilter(star)}
-                    className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
                       selectedStarFilter === star
                         ? "bg-amber-500 text-white"
                         : "bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
                     }`}
                   >
-                    <span>{star} ★</span>
+                    <span className="whitespace-nowrap">{star} ★</span>
                     <span className="text-[11px] opacity-80">({count})</span>
                   </button>
                 );
@@ -464,7 +464,7 @@ export default function LandingReviewsSection({
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-4">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
               {filteredReviews.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-sm">
                   Немає відгуків з вибраною оцінкою.
