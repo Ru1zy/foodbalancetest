@@ -285,4 +285,30 @@ body {
   }
 }
 
+/* Seasonal header garland gentle twinkle */
+@keyframes garland-twinkle {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-garland-twinkle {
+  animation: garland-twinkle 2.6s ease-in-out infinite;
+}
+
+html.legacy-browser .animate-garland-twinkle {
+  animation: none !important;
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-garland-twinkle {
+    animation: none !important;
+    opacity: 0.9;
+  }
+}
+
 

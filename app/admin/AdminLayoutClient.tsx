@@ -15,6 +15,7 @@ const navLinks = [
   { href: "/admin/pending-payments", label: "Оплати", icon: "💳" },
   { href: "/admin/feedback", label: "Відгуки та підтримка", icon: "⭐" },
   { href: "/admin/settings/sheets", label: "Таблиці", icon: "📊" },
+  { href: "/admin/appearance", label: "Оформлення", icon: "🎨" },
   { href: "/admin/settings", label: "Налаштування", icon: "⚙️" },
 ];
 

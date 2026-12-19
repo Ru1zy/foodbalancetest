@@ -6,6 +6,8 @@ import Logo from "./Logo";
 import prisma from "@/lib/prisma";
 import { verifyAuthToken } from "@/lib/auth-token";
 import { ThemeToggle } from "./ThemeToggle";
+import SeasonalEffectsToggle from "./seasonal/SeasonalEffectsToggle";
+import SeasonalHeaderGarland from "./seasonal/SeasonalHeaderGarland";
 import HeaderCartButton from "./HeaderCartButton";
 import HeaderSubscriptionsButton from "./HeaderSubscriptionsButton";
 import HeaderSupportButton from "./HeaderSupportButton";
@@ -79,6 +81,7 @@ export default async function Header() {
               needsOnboarding={needsOnboarding}
             />
             <HeaderSupportButton />
+            <SeasonalEffectsToggle />
             <ThemeToggle />
             {isAuthenticated ? (
               <>
@@ -116,6 +119,7 @@ export default async function Header() {
           </nav>
         </div>
       </div>
+      <SeasonalHeaderGarland />
     </header>
   );
 }

@@ -12,6 +12,10 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "react-hot-toast";
 import GlobalAuthModal from "@/components/GlobalAuthModal";
 import { getPublicSettings } from "@/app/actions/settings";
+import { getSeasonalThemeConfig } from "@/app/actions/appearance";
+import { SeasonalThemeProvider } from "@/components/seasonal/SeasonalThemeContext";
+import SeasonalParticlesCanvas from "@/components/seasonal/SeasonalParticlesCanvas";
+import SeasonalBanner from "@/components/seasonal/SeasonalBanner";
 import { LEGACY_BOOTSTRAP_SCRIPT } from "@/lib/legacyCompat";
 import "./globals.css";
 
@@ -117,7 +121,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const publicSettings = await getPublicSettings();
+  const [publicSettings, seasonalConfig] = await Promise.all([
+    getPublicSettings(),
+    getSeasonalThemeConfig(),
+  ]);
 
   return (
     <html
@@ -141,33 +148,37 @@ export default async function RootLayout({
           enableSystem={false}
           disableTransitionOnChange
         >
-          <GradientOrbs />
-          <CursorSpotlight />
-          <AnimatedBackground />
-          
-          <ConditionalWrapper>
-            <Header />
-          </ConditionalWrapper>
+          <SeasonalThemeProvider config={seasonalConfig}>
+            <GradientOrbs />
+            <CursorSpotlight />
+            <AnimatedBackground />
 
-          <main className="relative flex-grow flex flex-col">
-            <TelegramProvider>{children}</TelegramProvider>
-          </main>
+            <ConditionalWrapper>
+              <SeasonalParticlesCanvas />
+              <Header />
+              <SeasonalBanner />
+            </ConditionalWrapper>
 
-          <ConditionalWrapper>
-            <Footer />
-            <SupportWidget
-              telegramUrl={publicSettings.telegramUrl}
-              contactPhone={publicSettings.contactPhone}
+            <main className="relative flex-grow flex flex-col">
+              <TelegramProvider>{children}</TelegramProvider>
+            </main>
+
+            <ConditionalWrapper>
+              <Footer />
+              <SupportWidget
+                telegramUrl={publicSettings.telegramUrl}
+                contactPhone={publicSettings.contactPhone}
+              />
+            </ConditionalWrapper>
+            <Toaster 
+              position="bottom-center"
+              toastOptions={{
+                className: 'dark:bg-slate-800 dark:text-slate-100',
+                duration: 4000,
+              }}
             />
-          </ConditionalWrapper>
-          <Toaster 
-            position="bottom-center"
-            toastOptions={{
-              className: 'dark:bg-slate-800 dark:text-slate-100',
-              duration: 4000,
-            }}
-          />
-          <GlobalAuthModal />
+            <GlobalAuthModal />
+          </SeasonalThemeProvider>
         </ThemeProvider>
       </body>
     </html>
