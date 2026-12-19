@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { updateTariff } from "@/app/actions/tariff-impl";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import { setTariffHiddenAction, updateTariff } from "@/app/actions/tariff-impl";
 import AdminImageLightboxModal from "@/components/AdminImageLightboxModal";
 
 type Tariff = {
@@ -17,10 +19,14 @@ type Tariff = {
 
 type Props = {
   tariff: Tariff;
+  isHidden?: boolean;
 };
 
-export default function TariffRow({ tariff }: Props) {
+export default function TariffRow({ tariff, isHidden = false }: Props) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [hidden, setHidden] = useState(isHidden);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [uploadingPreview, setUploadingPreview] = useState(false);
   const [uploadingDetail, setUploadingDetail] = useState(false);
   const [previewModal, setPreviewModal] = useState<{ url: string; title: string } | null>(null);
@@ -35,6 +41,45 @@ export default function TariffRow({ tariff }: Props) {
     await updateTariff(tariff.id, formData);
     setEditing(false);
   };
+
+  const handleToggleVisibility = async () => {
+    setTogglingVisibility(true);
+    try {
+      const nextHidden = !hidden;
+      const res = await setTariffHiddenAction(tariff.name, nextHidden);
+      if (res.ok) {
+        setHidden(nextHidden);
+        toast.success(
+          nextHidden
+            ? `«${tariff.title}» тимчасово приховано від клієнтів`
+            : `«${tariff.title}» знову видно клієнтам`,
+        );
+        router.refresh();
+      } else {
+        toast.error(res.error || "Помилка оновлення видимості");
+      }
+    } catch {
+      toast.error("Помилка мережі при оновленні видимості");
+    } finally {
+      setTogglingVisibility(false);
+    }
+  };
+
+  const visibilityButton = (
+    <button
+      type="button"
+      onClick={handleToggleVisibility}
+      disabled={togglingVisibility}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+        hidden
+          ? "border-amber-300 dark:border-amber-700/70 bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 hover:bg-amber-200/80 dark:hover:bg-amber-900/60"
+          : "border-emerald-300 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
+      }`}
+    >
+      <span>{hidden ? "🙈" : "👁️"}</span>
+      <span>{togglingVisibility ? "..." : hidden ? "Схований" : "Видимий"}</span>
+    </button>
+  );
 
   const handlePreviewImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -127,6 +172,7 @@ export default function TariffRow({ tariff }: Props) {
             <div className="mt-1 text-[11px] text-emerald-600 font-medium">Ціна за 1 страву (грн)</div>
           )}
         </td>
+        <td className="px-6 py-4">{visibilityButton}</td>
         <td className="px-6 py-4">
           <div className="flex gap-2">
             <div className="text-center">
@@ -197,7 +243,13 @@ export default function TariffRow({ tariff }: Props) {
   }
 
   return (
-    <tr className="hover:bg-gray-50 dark:bg-slate-950">
+    <tr
+      className={
+        hidden
+          ? "bg-amber-50/40 dark:bg-amber-950/15 opacity-75 hover:opacity-100 transition"
+          : "hover:bg-gray-50 dark:bg-slate-950"
+      }
+    >
       <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-slate-100">{tariff.name}</td>
       <td className="px-6 py-4 text-sm text-gray-600 dark:text-slate-400">{tariff.title}</td>
       <td className="px-6 py-4 text-sm text-gray-600 dark:text-slate-400">{tariff.kcal}</td>
@@ -210,6 +262,7 @@ export default function TariffRow({ tariff }: Props) {
           <span className="ml-1 text-xs text-emerald-600 font-medium">/ страва</span>
         )}
       </td>
+      <td className="px-6 py-4">{visibilityButton}</td>
       <td className="px-6 py-4">
         <div className="flex gap-2">
           <div className="text-center">

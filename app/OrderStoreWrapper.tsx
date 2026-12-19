@@ -95,6 +95,19 @@ export default function OrderStoreWrapper({
     fetchData();
   }, [selectedPackage]);
 
+  useEffect(() => {
+    if (
+      tariffs.length > 0 &&
+      selectedPackage &&
+      selectedPackage !== "Indiv" &&
+      !tariffs.some((t) => t.name === selectedPackage)
+    ) {
+      const store = useOrderStore.getState();
+      store.setStep(1);
+      store.setShowSushkaOptions(false);
+    }
+  }, [tariffs, selectedPackage]);
+
   if (loading) {
     return (
       <div className="flex min-h-[600px] items-center justify-center">

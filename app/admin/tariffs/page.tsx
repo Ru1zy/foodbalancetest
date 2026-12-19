@@ -1,7 +1,15 @@
 import { notFound } from "next/navigation";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
-import { getAllTariffs, getPromoMaterialsAction, getTariffAddonsAction, getDeliveryShowcaseAction } from "@/app/actions/tariff-impl";
+import {
+  getAllTariffs,
+  getHiddenTariffNamesAction,
+  getPromoMaterialsAction,
+  getTariffAddonsAction,
+  getDeliveryShowcaseAction,
+} from "@/app/actions/tariff-impl";
+import { isTariffHidden } from "@/lib/tariff-visibility";
 import TariffRow from "./TariffRow";
+import TariffVisibilityQuickBar from "./TariffVisibilityQuickBar";
 import TariffAddonsManager from "./TariffAddonsManager";
 import PromoMaterialsManager from "./PromoMaterialsManager";
 import DeliveryShowcaseManager from "./DeliveryShowcaseManager";
@@ -12,8 +20,9 @@ export default async function TariffsPage() {
   if (!adminUser) {
     notFound();
   }
-  const [tariffs, promoMaterials, addons, showcaseConfig] = await Promise.all([
+  const [tariffs, hiddenTariffs, promoMaterials, addons, showcaseConfig] = await Promise.all([
     getAllTariffs(),
+    getHiddenTariffNamesAction(),
     getPromoMaterialsAction(),
     getTariffAddonsAction(),
     getDeliveryShowcaseAction(),
@@ -50,6 +59,11 @@ export default async function TariffsPage() {
               text: "«Редагувати» змінює назву, калорії та ціни рядка. Натисніть на маленьку картинку Preview, Detail або фото карток доставки нижче, щоб відкрити її у великому вікні перегляду.",
             },
             {
+              icon: "🙈",
+              title: "Тимчасове приховування раціонів («Видимість»)",
+              text: "Якщо якогось раціону немає на тижні (наприклад, Сушки), натисніть «Видимий / Схований» у потрібному рядку або кнопку «Сховати всю Сушку (XS / S / M)» над таблицею. Схований раціон зникає з головної, абонементів, калькулятора та блокується для нових замовлень на сервері.",
+            },
+            {
               icon: "⚡",
               title: "Блок «Модульні допи» (+ Додати доп)",
               text: "Додаткові опції (наприклад, +100 ккал до Sport Active+, десерт чи смузі). Можна увімкнути/вимкнути тумблером, змінити ціну або видалити 🗑️.",
@@ -66,6 +80,8 @@ export default async function TariffsPage() {
             "Для тарифу «Індивідуальний» (Indiv) «Базова ціна» — це ціна за ОДНУ обрану страву.",
           ]}
         />
+
+        <TariffVisibilityQuickBar initialHiddenNames={hiddenTariffs} />
 
         <div className="rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-gray-200 dark:ring-slate-800">
           <div className="overflow-x-auto">
@@ -88,6 +104,9 @@ export default async function TariffsPage() {
                     Базова ціна
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-slate-400">
+                    Видимість
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-slate-400">
                     Preview / Detail
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-slate-400">
@@ -96,9 +115,16 @@ export default async function TariffsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-slate-800">
-                {tariffs.map((tariff: Awaited<ReturnType<typeof getAllTariffs>>[number]) => (
-                  <TariffRow key={tariff.id} tariff={tariff} />
-                ))}
+                {tariffs.map((tariff: Awaited<ReturnType<typeof getAllTariffs>>[number]) => {
+                  const hidden = isTariffHidden(tariff.name, hiddenTariffs);
+                  return (
+                    <TariffRow
+                      key={`${tariff.id}-${hidden ? "hidden" : "visible"}`}
+                      tariff={tariff}
+                      isHidden={hidden}
+                    />
+                  );
+                })}
               </tbody>
             </table>
           </div>

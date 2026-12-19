@@ -5,7 +5,8 @@ import prisma from "@/lib/prisma";
 import type { Menu } from "@prisma/client";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { type MenuItem } from "@/lib/menu-types";
-import { getCachedMenus, getCachedTariffs } from "@/lib/cache";
+import { getCachedHiddenTariffNames, getCachedMenus, getCachedTariffs } from "@/lib/cache";
+import { isTariffHidden } from "@/lib/tariff-visibility";
 
 export type JsonValue =
   | string
@@ -123,8 +124,13 @@ export async function updateMenuPhoto(menuId: string, photoUrl: string | null) {
 
 export async function getTariffs() {
   try {
-    const tariffs = await getCachedTariffs();
-    return [...tariffs].sort((a, b) => a.name.localeCompare(b.name));
+    const [tariffs, hiddenNames] = await Promise.all([
+      getCachedTariffs(),
+      getCachedHiddenTariffNames(),
+    ]);
+    return [...tariffs]
+      .filter((t) => !isTariffHidden(t.name, hiddenNames))
+      .sort((a, b) => a.name.localeCompare(b.name));
   } catch (error) {
     console.error("Error fetching tariffs:", error);
     return [];

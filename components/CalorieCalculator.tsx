@@ -19,6 +19,7 @@ import { useOrderStore } from "@/lib/orderStore";
 type Props = {
   mode?: "full" | "embedded";
   onRationPicked?: () => void;
+  availableTariffNames?: string[];
 };
 
 const QUICK_RATION_ORDER: CalculatorRationType[] = [
@@ -34,7 +35,11 @@ const QUICK_RATION_ORDER: CalculatorRationType[] = [
 const DONUT_RADIUS = 46;
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 
-export default function CalorieCalculator({ mode = "full", onRationPicked }: Props) {
+export default function CalorieCalculator({
+  mode = "full",
+  onRationPicked,
+  availableTariffNames,
+}: Props) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -46,6 +51,26 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
   const [goal, setGoal] = useState<GoalType>("lose");
   const [wantsSushka, setWantsSushka] = useState<boolean>(false);
 
+  const availableSet = useMemo(
+    () =>
+      availableTariffNames
+        ? new Set(availableTariffNames.map((n) => n.trim().toLowerCase()))
+        : null,
+    [availableTariffNames],
+  );
+  const hasAnySushka =
+    !availableSet ||
+    ["sushka xs", "sushka s", "sushka m"].some((n) => availableSet.has(n));
+  const visibleQuickRationOrder = useMemo(
+    () =>
+      availableSet
+        ? QUICK_RATION_ORDER.filter((key) =>
+            availableSet.has(FOODBALANCE_RATIONS[key].packageType.toLowerCase()),
+          )
+        : QUICK_RATION_ORDER,
+    [availableSet],
+  );
+
   const plan = useMemo(
     () =>
       calculateCaloriePlan({
@@ -55,10 +80,15 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
         weightKg,
         activity,
         goal,
-        wantsSushka,
+        wantsSushka: hasAnySushka && wantsSushka,
       }),
-    [sex, age, heightCm, weightKg, activity, goal, wantsSushka],
+    [sex, age, heightCm, weightKg, activity, goal, hasAnySushka, wantsSushka],
   );
+
+  const isPrimaryAvailable =
+    !availableSet || availableSet.has(plan.primaryRation.packageType.toLowerCase());
+  const isSecondaryAvailable =
+    !availableSet || availableSet.has(plan.secondaryRation.packageType.toLowerCase());
 
   const handlePickRation = (ration: FoodBalanceRationMeta, extraKcal = 0) => {
     const effectiveExtra =
@@ -292,38 +322,40 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
           </div>
 
           {/* Sushka sub-option */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={wantsSushka}
-            onClick={() => setWantsSushka((prev) => !prev)}
-            className={`w-full rounded-2xl border p-3.5 text-left transition-all flex items-center justify-between gap-3 ${
-              wantsSushka
-                ? "border-amber-500 bg-amber-50 dark:bg-amber-950/40 shadow-xs"
-                : "border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 hover:border-amber-400/70"
-            }`}
-          >
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                <Flame className={`w-4 h-4 shrink-0 ${wantsSushka ? "text-amber-500" : "text-slate-400"}`} />
-                <span>Хочете посушитися?</span>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
-                Спеціальна білкова програма «Сушка Light» на 7–21 день для швидкого рельєфу.
-              </p>
-            </div>
-            <span
-              className={`shrink-0 inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors ${
-                wantsSushka ? "bg-amber-500" : "bg-slate-300 dark:bg-slate-700"
+          {hasAnySushka && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={wantsSushka}
+              onClick={() => setWantsSushka((prev) => !prev)}
+              className={`w-full rounded-2xl border p-3.5 text-left transition-all flex items-center justify-between gap-3 ${
+                wantsSushka
+                  ? "border-amber-500 bg-amber-50 dark:bg-amber-950/40 shadow-xs"
+                  : "border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 hover:border-amber-400/70"
               }`}
             >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                  <Flame className={`w-4 h-4 shrink-0 ${wantsSushka ? "text-amber-500" : "text-slate-400"}`} />
+                  <span>Хочете посушитися?</span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
+                  Спеціальна білкова програма «Сушка Light» на 7–21 день для швидкого рельєфу.
+                </p>
+              </div>
               <span
-                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                  wantsSushka ? "translate-x-5" : "translate-x-0"
+                className={`shrink-0 inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors ${
+                  wantsSushka ? "bg-amber-500" : "bg-slate-300 dark:bg-slate-700"
                 }`}
-              />
-            </span>
-          </button>
+              >
+                <span
+                  className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                    wantsSushka ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Right: Results, SVG Charts & Ration Links */}
@@ -533,11 +565,18 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
               </div>
               <button
                 type="button"
+                disabled={!isPrimaryAvailable}
                 onClick={() => handlePickRation(plan.primaryRation, plan.recommendedExtraKcal)}
-                className="w-full min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm flex items-center justify-center gap-1.5 transition"
+                className="w-full min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-600"
               >
-                <span>Замовити {plan.primaryRation.title}</span>
-                <ArrowRight className="w-4 h-4" />
+                {isPrimaryAvailable ? (
+                  <>
+                    <span>Замовити {plan.primaryRation.title}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                ) : (
+                  <span>Тимчасово недоступно</span>
+                )}
               </button>
             </div>
 
@@ -564,11 +603,18 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
               </div>
               <button
                 type="button"
+                disabled={!isSecondaryAvailable}
                 onClick={() => handlePickRation(plan.secondaryRation, 0)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 px-4 py-2.5 text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1.5 transition"
+                className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 px-4 py-2.5 text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-slate-300 disabled:hover:text-slate-800 dark:disabled:hover:border-slate-700 dark:disabled:hover:text-slate-100"
               >
-                <span>Обрати {plan.secondaryRation.title}</span>
-                <ArrowRight className="w-4 h-4" />
+                {isSecondaryAvailable ? (
+                  <>
+                    <span>Обрати {plan.secondaryRation.title}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                ) : (
+                  <span>Тимчасово недоступно</span>
+                )}
               </button>
             </div>
           </div>
@@ -579,7 +625,7 @@ export default function CalorieCalculator({ mode = "full", onRationPicked }: Pro
               Швидкий перехід до всіх програм за калоражем
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {QUICK_RATION_ORDER.map((key) => {
+              {visibleQuickRationOrder.map((key) => {
                 const ration = FOODBALANCE_RATIONS[key];
                 const isRec = plan.primaryRation.packageType === ration.packageType;
                 return (

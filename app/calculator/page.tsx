@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import CalorieCalculator from "@/components/CalorieCalculator";
+import { getTariffs } from "@/app/actions/menu-impl";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Калькулятор калорій - Food Balance",
@@ -9,7 +12,9 @@ export const metadata: Metadata = {
     "Розрахуйте індивідуальну норму калорій та КБЖВ за формулою Міффліна-Сан Жеора і підберіть готовий раціон Food Balance у Запоріжжі.",
 };
 
-export default function CalculatorPage() {
+export default async function CalculatorPage() {
+  const tariffs = await getTariffs();
+
   return (
     <section className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
       <div className="mb-5">
@@ -22,7 +27,10 @@ export default function CalculatorPage() {
         </Link>
       </div>
 
-      <CalorieCalculator mode="full" />
+      <CalorieCalculator
+        mode="full"
+        availableTariffNames={tariffs.map((t) => t.name)}
+      />
     </section>
   );
 }

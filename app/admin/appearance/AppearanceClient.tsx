@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Save, CheckCircle2, Sparkles, Eye, RotateCcw } from "lucide-react";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
+import AdminFloatingSaveBar from "@/components/admin/AdminFloatingSaveBar";
 import { updateSeasonalThemeConfigAction } from "@/app/actions/appearance";
 import {
   SEASONAL_THEME_ORDER,
@@ -35,6 +36,7 @@ export default function AppearanceClient({
 }) {
   const router = useRouter();
   const [config, setConfig] = useState<SeasonalThemeConfig>(initialConfig);
+  const [savedSnapshot, setSavedSnapshot] = useState<SeasonalThemeConfig>(initialConfig);
   const [isSaving, setIsSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
 
@@ -66,13 +68,15 @@ export default function AppearanceClient({
     }));
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const hasChanges = JSON.stringify(config) !== JSON.stringify(savedSnapshot);
+
+  const saveConfig = async () => {
     setIsSaving(true);
     try {
       const res = await updateSeasonalThemeConfigAction(config);
       if (res.ok && res.config) {
         setConfig(res.config);
+        setSavedSnapshot(res.config);
         setLastSaved(new Date());
         toast.success("Оформлення сайту збережено!");
         router.refresh();
@@ -86,8 +90,13 @@ export default function AppearanceClient({
     }
   };
 
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveConfig();
+  };
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6 pb-24">
       <div>
         <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-slate-100">
           🎨 Оформлення сайту
@@ -425,6 +434,13 @@ export default function AppearanceClient({
           </button>
         </div>
       </form>
+
+      <AdminFloatingSaveBar
+        hasChanges={hasChanges}
+        isSaving={isSaving}
+        onSave={saveConfig}
+        onReset={() => setConfig(savedSnapshot)}
+      />
     </div>
   );
 }

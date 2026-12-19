@@ -3,7 +3,14 @@
 import { revalidatePath, updateTag } from "next/cache";
 import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
-import { getCachedTariffs } from "@/lib/cache";
+import { getCachedHiddenTariffNames, getCachedTariffs } from "@/lib/cache";
+import {
+  HIDDEN_TARIFFS_SETTING_KEY,
+  parseHiddenTariffNames,
+  serializeHiddenTariffNames,
+  toggleHiddenTariffGroup,
+  toggleHiddenTariffName,
+} from "@/lib/tariff-visibility";
 
 export async function getAllTariffs() {
   try {
@@ -13,6 +20,99 @@ export async function getAllTariffs() {
   } catch (error) {
     console.error("Failed to fetch tariffs:", error);
     return [];
+  }
+}
+
+export async function getHiddenTariffNamesAction(): Promise<string[]> {
+  try {
+    return await getCachedHiddenTariffNames();
+  } catch (error) {
+    console.error("Failed to fetch hidden tariff names:", error);
+    return [];
+  }
+}
+
+function revalidateTariffVisibilityPaths() {
+  updateTag("tariffs");
+  revalidatePath("/admin/tariffs");
+  revalidatePath("/");
+  revalidatePath("/profile");
+  revalidatePath("/calculator");
+}
+
+export async function setTariffHiddenAction(tariffName: string, hidden: boolean) {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    throw new Error("Unauthorized: Admin access required");
+  }
+
+  const cleanName = tariffName.trim();
+  if (!cleanName) {
+    return { ok: false, error: "Невірна назва тарифу" };
+  }
+
+  try {
+    const existing = await prisma.systemSetting.findUnique({
+      where: { key: HIDDEN_TARIFFS_SETTING_KEY },
+    });
+    const next = toggleHiddenTariffName(
+      parseHiddenTariffNames(existing?.value),
+      cleanName,
+      hidden,
+    );
+    await prisma.systemSetting.upsert({
+      where: { key: HIDDEN_TARIFFS_SETTING_KEY },
+      create: {
+        key: HIDDEN_TARIFFS_SETTING_KEY,
+        value: serializeHiddenTariffNames(next),
+      },
+      update: {
+        value: serializeHiddenTariffNames(next),
+      },
+    });
+
+    revalidateTariffVisibilityPaths();
+    return { ok: true, hiddenTariffs: next };
+  } catch (error) {
+    console.error("Failed to update tariff visibility:", error);
+    return { ok: false, error: "Не вдалося оновити видимість тарифу" };
+  }
+}
+
+export async function setTariffsGroupHiddenAction(
+  tariffNames: string[],
+  hidden: boolean,
+) {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    throw new Error("Unauthorized: Admin access required");
+  }
+
+  try {
+    const existing = await prisma.systemSetting.findUnique({
+      where: { key: HIDDEN_TARIFFS_SETTING_KEY },
+    });
+    const next = toggleHiddenTariffGroup(
+      parseHiddenTariffNames(existing?.value),
+      tariffNames,
+      hidden,
+    );
+    await prisma.systemSetting.upsert({
+      where: { key: HIDDEN_TARIFFS_SETTING_KEY },
+      create: {
+        key: HIDDEN_TARIFFS_SETTING_KEY,
+        value: serializeHiddenTariffNames(next),
+      },
+      update: {
+        value: serializeHiddenTariffNames(next),
+      },
+    });
+
+    revalidateTariffVisibilityPaths();
+    return { ok: true, hiddenTariffs: next };
+  } catch (error) {
+    console.error("Failed to update tariff group visibility:", error);
+    return { ok: false, error: "Не вдалося оновити видимість групи тарифів" };
   }
 }
 

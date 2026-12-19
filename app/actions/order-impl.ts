@@ -30,6 +30,8 @@ import { mergeCheckoutAddressIntoSaved } from "@/lib/address-utils";
 import { isValidIdempotencyKey } from "@/lib/security-utils";
 import { getClientIpFromHeaders, isTrustedReceiptUrl } from "@/lib/server-security";
 import { isCustomerEligibleForTrial, recordUsedTrialPhones } from "@/lib/trial-eligibility";
+import { getCachedHiddenTariffNames } from "@/lib/cache";
+import { isTariffHidden } from "@/lib/tariff-visibility";
 
 export type StandardSelections = Record<string, number>;
 
@@ -524,6 +526,15 @@ async function prepareOrderForSubmission(
     return {
       ok: false,
       message: "У кошику немає жодного повністю зібраного дня.",
+      status: 400,
+    };
+  }
+
+  const hiddenTariffs = await getCachedHiddenTariffNames();
+  if (isTariffHidden(sanitizedCartData.packageType, hiddenTariffs)) {
+    return {
+      ok: false,
+      message: `Раціон «${sanitizedCartData.packageType}» тимчасово недоступний для замовлення.`,
       status: 400,
     };
   }

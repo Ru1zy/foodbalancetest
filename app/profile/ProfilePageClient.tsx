@@ -864,7 +864,10 @@ export default function ProfilePageClient({
 
           {isCalculatorOpen && (
             <div className="px-4 pb-5 sm:px-8 sm:pb-8 pt-2 border-t border-emerald-100/50 dark:border-emerald-800/30">
-              <CalorieCalculator mode="embedded" />
+              <CalorieCalculator
+                mode="embedded"
+                availableTariffNames={tariffs.map((t) => t.name)}
+              />
             </div>
           )}
         </div>

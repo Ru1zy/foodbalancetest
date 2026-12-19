@@ -490,11 +490,16 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
   };
 
   // Intermediate screen for Sushka Light
-  if (showSushkaOptions) {
+  if (showSushkaOptions && sushkaOptions.length > 0) {
     const currentSlide = sushkaSlides[activeSlideIndex];
-    const xsOption = sushkaOptions.find(o => o.name === "Sushka XS" || o.name.toLowerCase().endsWith("xs") || o.title.toLowerCase().endsWith("xs")) || sushkaOptions[0];
-    const sOption = sushkaOptions.find(o => o.name === "Sushka S" || (o.name.toLowerCase().endsWith("s") && !o.name.toLowerCase().endsWith("xs")) || (o.title.toLowerCase().endsWith("s") && !o.title.toLowerCase().endsWith("xs"))) || sushkaOptions[1];
-    const mOption = sushkaOptions.find(o => o.name === "Sushka M" || o.name.toLowerCase().endsWith(" m") || o.title.toLowerCase().endsWith(" m")) || sushkaOptions[2];
+    const xsOption = sushkaOptions.find(o => o.name === "Sushka XS" || o.name.toLowerCase().endsWith("xs") || o.title.toLowerCase().endsWith("xs"));
+    const sOption = sushkaOptions.find(o => o.name === "Sushka S" || (o.name.toLowerCase().endsWith("s") && !o.name.toLowerCase().endsWith("xs")) || (o.title.toLowerCase().endsWith("s") && !o.title.toLowerCase().endsWith("xs")));
+    const mOption = sushkaOptions.find(o => o.name === "Sushka M" || o.name.toLowerCase().endsWith(" m") || o.title.toLowerCase().endsWith(" m"));
+    const sushkaVariantLabels = [
+      xsOption ? "XS" : null,
+      sOption ? "S" : null,
+      mOption ? "M (1.5x)" : null,
+    ].filter((label): label is string => Boolean(label));
 
     return (
       <div className="w-full max-w-5xl mx-auto flex flex-col gap-8 pt-2 pb-12">
@@ -516,7 +521,9 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
               🥩 Високий вміст білка
             </span>
             <span className="rounded-full bg-blue-100 dark:bg-blue-950/60 border border-blue-300 dark:border-blue-700/50 px-3 py-1 text-xs font-bold text-blue-800 dark:text-blue-300">
-              🎯 3 варіанти: XS, S та M (1.5x)
+              {sushkaVariantLabels.length === 1
+                ? `🎯 1 варіант: ${sushkaVariantLabels[0]}`
+                : `🎯 ${sushkaVariantLabels.length} варіанти: ${sushkaVariantLabels.join(", ")}`}
             </span>
           </div>
 
@@ -1010,7 +1017,10 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
           {isCalcInlineOpen && (
             <div className="mt-4 pt-4 border-t border-emerald-200/60 dark:border-emerald-800/40">
-              <CalorieCalculator mode="embedded" />
+              <CalorieCalculator
+                mode="embedded"
+                availableTariffNames={tariffs.map((t) => t.name)}
+              />
             </div>
           )}
         </div>

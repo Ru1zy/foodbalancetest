@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { FaInstagram, FaTiktok, FaTelegram } from "react-icons/fa";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
+import AdminFloatingSaveBar from "@/components/admin/AdminFloatingSaveBar";
 import {
   DEFAULT_DELIVERY_MESSAGE_TEMPLATE,
   DELIVERY_TEMPLATE_VARIABLES,
@@ -61,6 +62,7 @@ interface Props {
 export default function GeneralSettingsClient({ initialSettings }: Props) {
   const router = useRouter();
   const [formData, setFormData] = useState<AdminSettingsFormData>(initialSettings);
+  const [savedSnapshot, setSavedSnapshot] = useState<AdminSettingsFormData>(initialSettings);
   const [isSaving, setIsSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [importingClients, setImportingClients] = useState(false);
@@ -83,14 +85,16 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
   const isSavedOpenWeekExpired = Boolean(savedOpenMonday) && !isSavedOpenWeekActive;
   const isClosedSelected = formData.orderingMode === "FORCE_CLOSED";
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const hasChanges = JSON.stringify(formData) !== JSON.stringify(savedSnapshot);
+
+  const saveSettings = async () => {
     setIsSaving(true);
 
     try {
       const res = await updateAdminSettingsAction(formData);
       if (res.ok) {
         toast.success("Налаштування успішно збережено!");
+        setSavedSnapshot(formData);
         setLastSaved(new Date());
         router.refresh();
       } else {
@@ -104,8 +108,13 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveSettings();
+  };
+
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-4xl pb-24">
       {/* Header and Subnav */}
       <div className="mb-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -815,6 +824,13 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
           </div>
         )}
       </div>
+
+      <AdminFloatingSaveBar
+        hasChanges={hasChanges}
+        isSaving={isSaving}
+        onSave={saveSettings}
+        onReset={() => setFormData(savedSnapshot)}
+      />
     </div>
   );
 }

@@ -1,5 +1,9 @@
 import { unstable_cache } from "next/cache";
 import prisma from "@/lib/prisma";
+import {
+  HIDDEN_TARIFFS_SETTING_KEY,
+  parseHiddenTariffNames,
+} from "./tariff-visibility";
 
 export const getCachedMenus = unstable_cache(
   async () => {
@@ -57,5 +61,16 @@ export const getCachedTariffs = unstable_cache(
     return ensured;
   },
   ["tariffs-cache"],
+  { tags: ["tariffs"] },
+);
+
+export const getCachedHiddenTariffNames = unstable_cache(
+  async (): Promise<string[]> => {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: HIDDEN_TARIFFS_SETTING_KEY },
+    });
+    return parseHiddenTariffNames(setting?.value);
+  },
+  ["hidden-tariffs-cache"],
   { tags: ["tariffs"] },
 );

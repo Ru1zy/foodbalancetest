@@ -13,6 +13,8 @@ import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { subscriptionLimiter } from "@/lib/rate-limit";
 import { isTrustedReceiptUrl } from "@/lib/server-security";
 import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
+import { getCachedHiddenTariffNames } from "@/lib/cache";
+import { isTariffHidden } from "@/lib/tariff-visibility";
 
 const ALLOWED_SUB_PAYMENT_METHODS = new Set(["bank_transfer", "cash", "plata"]);
 const MAX_PENDING_ADVANCE_DAYS = 30;
@@ -61,6 +63,14 @@ export async function createSubscriptionPurchaseAction(
 
   if (!subscriptionLimiter.check(`sub:${userId}`)) {
     return { ok: false, error: "Забагато запитів. Зачекайте кілька хвилин." };
+  }
+
+  const hiddenTariffs = await getCachedHiddenTariffNames();
+  if (isTariffHidden(packageId, hiddenTariffs)) {
+    return {
+      ok: false,
+      error: `Абонемент на раціон «${packageId}» тимчасово недоступний.`,
+    };
   }
 
   // Fetch true base price from database to prevent price spoofing

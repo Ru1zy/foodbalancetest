@@ -10,7 +10,7 @@ import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { parseIndivDishId } from "@/lib/order-selection";
 import { resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
 import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
-import { getAllTariffs } from "@/app/actions/tariff-impl";
+import { getTariffs } from "@/app/actions/menu-impl";
 import { getCachedMenus } from "@/lib/cache";
 import { getPublicSettings } from "@/app/actions/settings";
 
@@ -281,7 +281,7 @@ export default async function ProfilePage(
       where: { userId },
       select: { id: true, createdAt: true },
     }),
-    getAllTariffs(),
+    getTariffs(),
     getPublicSettings()
   ]);
 
