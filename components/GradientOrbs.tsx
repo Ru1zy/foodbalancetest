@@ -30,7 +30,7 @@ export default function GradientOrbs() {
   const activeTheme: SeasonalThemeId = effectsEnabled ? config.theme : "default";
 
   return (
-    <div aria-hidden="true" className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
+    <div aria-hidden="true" className="fixed-viewport-layer z-0 overflow-hidden pointer-events-none">
       {/* Base mesh gradient layer underneath orbs so glow orbs remain visible in dark & light modes */}
       <div className="absolute inset-0 bg-gradient-to-br from-emerald-50/80 via-slate-50 to-teal-50/80 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950" />
 

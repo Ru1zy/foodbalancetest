@@ -311,4 +311,14 @@ html.legacy-browser .animate-garland-twinkle {
   }
 }
 
+/* Stable fixed fullscreen backdrop that ignores mobile browser URL bar hide/show jitter */
+.fixed-viewport-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+}
+
 

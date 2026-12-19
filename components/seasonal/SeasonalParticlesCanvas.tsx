@@ -138,45 +138,45 @@ export default function SeasonalParticlesCanvas() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let width = 1;
+    let height = 1;
+    let dpr = 1;
     let particles: Particle[] = [];
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
 
-    const rebuildSize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.max(1, Math.floor(width * dpr));
-      canvas.height = Math.max(1, Math.floor(height * dpr));
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const measureViewport = () => ({
+      width: Math.max(1, Math.round(canvas.offsetWidth || window.innerWidth)),
+      height: Math.max(1, Math.round(canvas.offsetHeight || window.innerHeight)),
+      dpr: Math.min(window.devicePixelRatio || 1, 1.5),
+    });
 
-      const targetCount =
-        width < 640
-          ? MOBILE_COUNTS[config.particleIntensity]
-          : DESKTOP_COUNTS[config.particleIntensity];
-      particles = Array.from({ length: targetCount }, () =>
-        createParticle(activeTheme, width, height, true),
-      );
+    const getTargetCount = (w: number) =>
+      w < 640
+        ? MOBILE_COUNTS[config.particleIntensity]
+        : DESKTOP_COUNTS[config.particleIntensity];
+
+    const applyCanvasBuffer = (w: number, h: number, nextDpr: number) => {
+      canvas.width = Math.max(1, Math.floor(w * nextDpr));
+      canvas.height = Math.max(1, Math.floor(h * nextDpr));
+      ctx.setTransform(nextDpr, 0, 0, nextDpr, 0, 0);
     };
 
-    const drawFrame = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-      elapsed += dt;
+    const renderFrame = (dt: number) => {
+      if (dt > 0) {
+        elapsed += dt;
+      }
 
       ctx.clearRect(0, 0, width, height);
       const isDark = document.documentElement.classList.contains("dark");
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
-        p.y += p.speedY * dt;
-        p.angle += p.spin * dt;
+        if (dt > 0) {
+          p.y += p.speedY * dt;
+          p.angle += p.spin * dt;
+        }
         const drawX = p.x + Math.sin(elapsed * p.driftSpeed + p.phase) * p.driftAmp;
 
         if (p.y > height + 24) {
@@ -220,7 +220,60 @@ export default function SeasonalParticlesCanvas() {
 
         ctx.restore();
       }
+    };
 
+    const init = () => {
+      const next = measureViewport();
+      width = next.width;
+      height = next.height;
+      dpr = next.dpr;
+      applyCanvasBuffer(width, height, dpr);
+      particles = Array.from({ length: getTargetCount(width) }, () =>
+        createParticle(activeTheme, width, height, true),
+      );
+      renderFrame(0);
+    };
+
+    const handleResize = () => {
+      const { width: nextWidth, height: nextHeight, dpr: nextDpr } = measureViewport();
+
+      // Ignore mobile browser address-bar hide/show height jitter.
+      if (nextWidth === width && nextDpr === dpr && Math.abs(nextHeight - height) < 160) {
+        return;
+      }
+
+      const prevWidth = width;
+      width = nextWidth;
+      height = nextHeight;
+      dpr = nextDpr;
+      applyCanvasBuffer(width, height, dpr);
+
+      // Preserve existing particles instead of resetting them all on resize.
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.x = prevWidth > 0 ? (p.x / prevWidth) * width : p.x;
+        if (p.y > height + 24) {
+          p.y = p.y % Math.max(1, height);
+        }
+      }
+
+      const targetCount = getTargetCount(width);
+      if (particles.length < targetCount) {
+        const missing = targetCount - particles.length;
+        for (let i = 0; i < missing; i++) {
+          particles.push(createParticle(activeTheme, width, height, true));
+        }
+      } else if (particles.length > targetCount) {
+        particles.length = targetCount;
+      }
+
+      renderFrame(0);
+    };
+
+    const drawFrame = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      renderFrame(dt);
       rafId = window.requestAnimationFrame(drawFrame);
     };
 
@@ -244,14 +297,14 @@ export default function SeasonalParticlesCanvas() {
       }
     };
 
-    rebuildSize();
+    init();
     startLoop();
-    window.addEventListener("resize", rebuildSize);
+    window.addEventListener("resize", handleResize);
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       stopLoop();
-      window.removeEventListener("resize", rebuildSize);
+      window.removeEventListener("resize", handleResize);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [activeTheme, config.particleIntensity]);
@@ -262,7 +315,7 @@ export default function SeasonalParticlesCanvas() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-30 select-none"
+      className="fixed-viewport-layer pointer-events-none z-30 select-none"
     />
   );
 }

@@ -42,7 +42,7 @@ export default function AnimatedBackground() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none"
+      className="fixed-viewport-layer z-0 overflow-hidden pointer-events-none select-none"
     >
       {BUBBLES.map((bubble, idx) => (
         <span
