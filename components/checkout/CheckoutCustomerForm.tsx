@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { isIndivPackage } from "@/lib/order-selection";
 import { CartItem } from "@/lib/orderStore";
 import { CheckoutSchema } from "@/lib/validations";
+import { useAuthModal } from "@/lib/authModalStore";
 import IbanPaymentDetails from "@/components/payment/IbanPaymentDetails";
 import IbanReceiptUpload, { IbanReceiptSubmitNotice } from "@/components/payment/IbanReceiptUpload";
 import DeliveryAddressPicker from "./DeliveryAddressPicker";
@@ -26,7 +27,7 @@ type Props = {
   isPending: boolean;
   cartTotalDays: number;
   onValidSubmit: (data: CheckoutSchema) => void;
-  feedback: { message: string; tone: "error" | "success" } | null;
+  feedback: { message: string; tone: "error" | "success"; showLoginButton?: boolean } | null;
   savedAddresses?: { primary: string; secondary: string };
   balanceBreakdownList?: { label: string; days: number }[];
   totalBalanceDaysUsedAcrossCart?: number;
@@ -78,14 +79,15 @@ export function CheckoutCustomerForm({
   const feedbackRef = useRef<HTMLDivElement>(null);
   const receiptBoxRef = useRef<HTMLDivElement>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const openAuthModal = useAuthModal((s) => s.openAuthModal);
 
   useEffect(() => {
     register("address");
   }, [register]);
 
   useEffect(() => {
-    if (feedback && typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    if (feedback) {
+      feedbackRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }, [feedback]);
 
@@ -290,13 +292,30 @@ export function CheckoutCustomerForm({
       {feedback && (
         <div
           ref={feedbackRef}
-          className={`mb-6 rounded-2xl border px-4 py-3 text-sm font-medium ${
+          className={`mb-6 rounded-2xl border px-4 py-3 text-sm font-medium scroll-mt-28 ${
             feedback.tone === "success"
               ? "border-green-200 bg-green-50 text-green-800"
               : "border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-400"
           }`}
         >
-          {feedback.message}
+          <p>{feedback.message}</p>
+          {feedback.showLoginButton && (
+            <button
+              type="button"
+              onClick={() =>
+                openAuthModal({
+                  title: "Увійдіть у свій акаунт",
+                  subtitle:
+                    "Ваш кошик збережеться — увійдіть через Telegram (якщо вже замовляли в боті) або Google, і підтвердіть замовлення.",
+                  returnTo: "/checkout",
+                })
+              }
+              className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm transition active:scale-95 cursor-pointer"
+            >
+              <span>🔐</span>
+              <span>Увійти у свій акаунт</span>
+            </button>
+          )}
         </div>
       )}
 

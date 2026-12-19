@@ -90,7 +90,9 @@ export function detectImageMimeType(bytes: Uint8Array): AllowedImageMime | null 
 }
 
 /**
- * Validates receipt files (supporting JPEG, PNG, WEBP, and PDF).
+ * Validates receipt files (supporting JPEG, PNG, WEBP, GIF, AVIF, and PDF).
+ * Per the PDF 1.7 spec, allows leading BOM or whitespace within the first 1024 bytes
+ * while still blocking SVG/HTML/XML polyglots.
  */
 export function detectReceiptMimeType(
   bytes: Uint8Array,
@@ -99,15 +101,43 @@ export function detectReceiptMimeType(
     return null;
   }
 
-  // PDF: %PDF (25 50 44 46)
-  if (
-    bytes[0] === 0x25 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x44 &&
-    bytes[3] === 0x46
-  ) {
-    return "application/pdf";
+  // Fast rejection of markup headers (SVG, XML, HTML, Scripts) including UTF-8 BOM
+  const startOffset =
+    bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  if (bytes[startOffset] === 0x3c) {
+    return null;
+  }
+
+  // Search for %PDF (25 50 44 46) within the first 1024 bytes, rejecting any preceding '<'
+  const searchLimit = Math.min(bytes.length - 3, 1024);
+  for (let i = startOffset; i < searchLimit; i++) {
+    if (bytes[i] === 0x3c) {
+      break;
+    }
+    if (
+      bytes[i] === 0x25 &&
+      bytes[i + 1] === 0x50 &&
+      bytes[i + 2] === 0x44 &&
+      bytes[i + 3] === 0x46
+    ) {
+      return "application/pdf";
+    }
   }
 
   return detectImageMimeType(bytes);
+}
+
+const RECEIPT_MIME_EXTENSIONS: Record<AllowedImageMime | "application/pdf", string> = {
+  "application/pdf": ".pdf",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "image/avif": ".avif",
+};
+
+export function getExtensionForReceiptMime(
+  mime: AllowedImageMime | "application/pdf",
+): string {
+  return RECEIPT_MIME_EXTENSIONS[mime];
 }

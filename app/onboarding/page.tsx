@@ -12,6 +12,8 @@ export default function OnboardingPage() {
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [botNotStartedUrl, setBotNotStartedUrl] = useState<string | null>(null);
+  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const [otpMessage, setOtpMessage] = useState<string>("");
 
   // Check if user needs onboarding
@@ -36,6 +38,7 @@ export default function OnboardingPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setBotNotStartedUrl(null);
 
     try {
       const response = await fetch("/api/user/onboarding", {
@@ -48,6 +51,11 @@ export default function OnboardingPage() {
 
       if (!response.ok) {
         setError(data.message || "Помилка при обробці запиту");
+        if (data.botNotStarted) {
+          const username =
+            data.botUsername || process.env.NEXT_PUBLIC_BOT_USERNAME || "fooddevtestbot";
+          setBotNotStartedUrl(`https://t.me/${username}?start=start`);
+        }
         return;
       }
 
@@ -62,6 +70,17 @@ export default function OnboardingPage() {
       setError("Помилка з'єднання. Спробуйте ще раз.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSwitchToTelegramLogin = async () => {
+    setIsSwitchingAccount(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch (logoutErr) {
+      console.error("Failed to logout before switching account:", logoutErr);
+    } finally {
+      window.location.href = "/checkout?auth=required&returnTo=%2Fcheckout";
     }
   };
 
@@ -132,8 +151,34 @@ export default function OnboardingPage() {
 
         {/* Error Message */}
         {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 dark:border-red-800 rounded-xl text-sm text-red-800">
-            ⚠️ {error}
+          <div className="mb-6 p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-sm text-red-800 dark:text-red-300 space-y-3">
+            <p>⚠️ {error}</p>
+            {botNotStartedUrl && (
+              <div className="flex flex-col gap-2 pt-1">
+                <a
+                  href={botNotStartedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm transition active:scale-95"
+                >
+                  <span>✈️</span>
+                  <span>Відкрити Telegram-бота (натисніть Start)</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={handleSwitchToTelegramLogin}
+                  disabled={isSwitchingAccount}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm transition active:scale-95 cursor-pointer"
+                >
+                  <span>🔄</span>
+                  <span>
+                    {isSwitchingAccount
+                      ? "Переходимо..."
+                      : "Вийти та увійти одразу через Telegram"}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -157,7 +202,7 @@ export default function OnboardingPage() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+380501234567"
-                className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-black caret-black placeholder:text-gray-400 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 dark:border-emerald-400 outline-none transition-all"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 caret-emerald-600 placeholder:text-gray-400 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 dark:border-emerald-400 outline-none transition-all"
                 required
                 disabled={loading}
               />

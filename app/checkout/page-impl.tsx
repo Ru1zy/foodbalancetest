@@ -57,6 +57,7 @@ import { checkoutSchema, type CheckoutSchema } from "@/lib/validations";
 type FeedbackState = {
   message: string;
   tone: "error" | "success";
+  showLoginButton?: boolean;
 };
 
 type AuthenticatedUser = {
@@ -1147,11 +1148,9 @@ export default function CheckoutPageImpl({
         setFeedback({
           message: result.message,
           tone: "error",
+          showLoginButton: result.code === "LOGIN_REQUIRED_FOR_PHONE",
         });
         toast.error(result.message);
-        if (typeof window !== "undefined") {
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }
         return;
       }
 

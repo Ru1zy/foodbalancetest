@@ -170,9 +170,22 @@ export async function POST(request: Request) {
     });
 
     // Send OTP via Telegram
-    const sent = await sendTelegramOTP(existingUser.chatId, code);
+    const sendResult = await sendTelegramOTP(existingUser.chatId, code);
 
-    if (!sent) {
+    if (!sendResult.ok) {
+      if (sendResult.botNotStarted) {
+        return NextResponse.json(
+          {
+            ok: false,
+            botNotStarted: true,
+            botUsername: process.env.NEXT_PUBLIC_BOT_USERNAME || "fooddevtestbot",
+            message:
+              "Цей номер уже прив'язаний до вашого Telegram, але новий бот ще не активований. Відкрийте бота, натисніть «Start» і спробуйте ще раз — або вийдіть і увійдіть одразу через Telegram.",
+          },
+          { status: 409 }
+        );
+      }
+
       return NextResponse.json(
         {
           message: "Не вдалося надіслати код підтвердження. Спробуйте пізніше.",

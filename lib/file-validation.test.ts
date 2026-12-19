@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   detectImageMimeType,
   detectReceiptMimeType,
+  getExtensionForReceiptMime,
 } from "./file-validation.ts";
 
 test("detectImageMimeType identifies valid image formats", () => {
@@ -63,4 +64,27 @@ test("detectReceiptMimeType correctly handles PDF alongside images", () => {
   // SVG rejected by detectReceiptMimeType
   const svg = new TextEncoder().encode('<svg></svg>');
   assert.equal(detectReceiptMimeType(svg), null);
+
+  // UTF-8 BOM before %PDF-1.7
+  const bomPdf = new Uint8Array([
+    0xef, 0xbb, 0xbf,
+    ...new TextEncoder().encode("%PDF-1.7\n"),
+  ]);
+  assert.equal(detectReceiptMimeType(bomPdf), "application/pdf");
+
+  // Leading whitespace/newlines before %PDF-1.4
+  const paddedPdf = new TextEncoder().encode("  \r\n\t%PDF-1.4\n%...\n");
+  assert.equal(detectReceiptMimeType(paddedPdf), "application/pdf");
+
+  // HTML/SVG polyglot containing %PDF-1.4 is rejected
+  const polyglot = new TextEncoder().encode("<svg>%PDF-1.4</svg>");
+  assert.equal(detectReceiptMimeType(polyglot), null);
+
+  // Extension helper mapping
+  assert.equal(getExtensionForReceiptMime("application/pdf"), ".pdf");
+  assert.equal(getExtensionForReceiptMime("image/jpeg"), ".jpg");
+  assert.equal(getExtensionForReceiptMime("image/png"), ".png");
+  assert.equal(getExtensionForReceiptMime("image/webp"), ".webp");
+  assert.equal(getExtensionForReceiptMime("image/gif"), ".gif");
+  assert.equal(getExtensionForReceiptMime("image/avif"), ".avif");
 });

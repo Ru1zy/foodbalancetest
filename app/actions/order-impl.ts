@@ -87,6 +87,7 @@ export type SubmitOrdersResult =
       message: string;
       ok: false;
       status: number;
+      code?: string;
       /**
        * Orders persisted before the failure. The batch is fully transactional,
        * so this is always 0 — either every order commits or none do.
@@ -1053,13 +1054,14 @@ async function dispatchOrderSideEffects(
 }
 
 /** Map a thrown order error to a user-facing message + HTTP status. */
-function mapOrderError(error: unknown): { message: string; status: number } {
+function mapOrderError(error: unknown): { message: string; status: number; code?: string } {
   if (error instanceof Error) {
     if (error.message === "PHONE_IN_USE_BY_TELEGRAM_USER") {
       return {
         message:
-          "Цей номер вже прив’язаний до іншого Telegram-акаунта. Авторизуйтеся саме в ньому або використайте інший номер.",
+          "Цей номер вже зареєстрований у системі (зокрема у нашому Telegram-боті). Будь ласка, увійдіть у свій акаунт — ваш кошик збережеться!",
         status: 409,
+        code: "LOGIN_REQUIRED_FOR_PHONE",
       };
     }
     if (error.message === "PHONE_IN_USE_BY_ANOTHER_ACCOUNT") {
@@ -1534,6 +1536,7 @@ export async function submitOrders(
       ok: false,
       message: mapped.message,
       status: mapped.status,
+      code: mapped.code,
       createdCount: 0,
     };
   }

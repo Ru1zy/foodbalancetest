@@ -4,11 +4,34 @@ import { uploadPublicObject } from "@/lib/storage";
 import { headers, cookies } from "next/headers";
 import { receiptUploadLimiter } from "@/lib/rate-limit";
 import { verifyAuthToken } from "@/lib/auth-token";
-import { detectReceiptMimeType } from "@/lib/file-validation";
+import {
+  detectReceiptMimeType,
+  getExtensionForReceiptMime,
+} from "@/lib/file-validation";
 import { getClientIpFromHeaders } from "@/lib/server-security";
 
-const MAX_RECEIPT_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf"];
+const MAX_RECEIPT_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB (below 10 MB bodySizeLimit)
+const FORBIDDEN_EXTENSIONS = [
+  ".svg",
+  ".html",
+  ".htm",
+  ".xhtml",
+  ".xml",
+  ".js",
+  ".mjs",
+  ".exe",
+  ".sh",
+];
+
+function getValidExtensionsForMime(mime: string): string[] {
+  if (mime === "image/jpeg") return [".jpg", ".jpeg"];
+  if (mime === "application/pdf") return [".pdf"];
+  if (mime === "image/png") return [".png"];
+  if (mime === "image/webp") return [".webp"];
+  if (mime === "image/gif") return [".gif"];
+  if (mime === "image/avif") return [".avif"];
+  return [];
+}
 
 export async function uploadReceiptAction(formData: FormData) {
   const headerList = await headers();
@@ -39,12 +62,11 @@ export async function uploadReceiptAction(formData: FormData) {
     return { ok: false, error: "Файл не надано" };
   }
 
-  const lowerName = file.name.toLowerCase();
-  const hasValidExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
-  const isImage = file.type.startsWith("image/");
-  const isPdf = file.type === "application/pdf" || lowerName.endsWith(".pdf");
+  const rawName = (file.name || "").trim();
+  const lowerName = rawName.toLowerCase();
+  const hasForbiddenExt = FORBIDDEN_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
 
-  if (!hasValidExt || (!isImage && !isPdf)) {
+  if (hasForbiddenExt) {
     return {
       ok: false,
       error: "Некоректний формат файлу. Дозволені формати: JPG, PNG, WEBP або PDF.",
@@ -52,13 +74,14 @@ export async function uploadReceiptAction(formData: FormData) {
   }
 
   if (file.size > MAX_RECEIPT_SIZE_BYTES) {
-    return { ok: false, error: "Розмір файлу завеликий. Максимальний розмір — 5 МБ." };
+    return { ok: false, error: "Розмір файлу завеликий. Максимальний розмір — 8 МБ." };
   }
 
   try {
-    // Validate magic bytes
+    // Validate magic bytes (first 1024 bytes allows bank PDFs with BOM/leading whitespace
+    // and Android/Google Drive files that arrive without a .pdf extension)
     const buffer = await file.arrayBuffer();
-    const headerBytes = new Uint8Array(buffer.slice(0, 32));
+    const headerBytes = new Uint8Array(buffer.slice(0, 1024));
     const detectedMime = detectReceiptMimeType(headerBytes);
     if (!detectedMime) {
       return {
@@ -67,7 +90,14 @@ export async function uploadReceiptAction(formData: FormData) {
       };
     }
 
-    const sanitizedFile = new File([buffer], file.name, {
+    const matchingExts = getValidExtensionsForMime(detectedMime);
+    const hasMatchingExt = matchingExts.some((ext) => lowerName.endsWith(ext));
+    const baseName = rawName || "receipt";
+    const normalizedName = hasMatchingExt
+      ? baseName
+      : `${baseName}${getExtensionForReceiptMime(detectedMime)}`;
+
+    const sanitizedFile = new File([buffer], normalizedName, {
       type: detectedMime,
       lastModified: file.lastModified,
     });
