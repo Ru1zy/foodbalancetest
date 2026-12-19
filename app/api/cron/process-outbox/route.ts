@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { processAllOutboxJobs } from "@/lib/outbox";
+import { withCronLock } from "@/lib/cron-lock";
 import { timingSafeStringEqual } from "@/lib/server-security";
 
 // This endpoint can be called by Vercel Cron or any other scheduler
@@ -21,8 +22,19 @@ export async function GET(request: Request) {
   }
 
   try {
-    await processAllOutboxJobs();
-    return NextResponse.json({ success: true });
+    const lockResult = await withCronLock(
+      "process-outbox",
+      async () => {
+        await processAllOutboxJobs();
+        return NextResponse.json({ success: true });
+      },
+      180_000,
+    );
+
+    if (!lockResult.acquired) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "already_running" });
+    }
+    return lockResult.result;
   } catch (error) {
     console.error("Outbox cron job failed:", error);
     return NextResponse.json({ error: "Failed to process outbox" }, { status: 500 });
