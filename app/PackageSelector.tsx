@@ -502,7 +502,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
     ].filter((label): label is string => Boolean(label));
 
     return (
-      <div className="w-full max-w-5xl mx-auto flex flex-col gap-8 pt-2 pb-12">
+      <div id="menu" className="w-full max-w-5xl mx-auto flex flex-col gap-8 pt-2 pb-12 scroll-mt-28">
         {/* Top Back & Header */}
         <div className="flex flex-col items-center text-center gap-3">
           <button
@@ -942,7 +942,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
       key={1}
       className="w-full max-w-6xl mx-auto transition-opacity duration-300 ease-out motion-reduce:transition-none"
     >
-      <div className="text-center mb-8">
+      <div id="menu" className="text-center mb-8 scroll-mt-28">
         <h2 className="text-3xl sm:text-4xl font-black text-gray-900 dark:text-slate-100">
           Оберіть свій раціон
         </h2>

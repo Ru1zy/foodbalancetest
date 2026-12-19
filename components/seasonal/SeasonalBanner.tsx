@@ -98,7 +98,24 @@ export function SeasonalBannerView({
       <Link
         href={ctaHref}
         onClick={(e) => {
-          if (preview) e.preventDefault();
+          if (preview) {
+            e.preventDefault();
+            return;
+          }
+          const isSamePageHash =
+            ctaHref.startsWith("#") ||
+            (ctaHref.startsWith("/#") &&
+              typeof window !== "undefined" &&
+              window.location.pathname === "/");
+          if (isSamePageHash) {
+            const hashId = ctaHref.slice(ctaHref.indexOf("#") + 1).trim();
+            const target = hashId ? document.getElementById(hashId) : null;
+            if (target) {
+              e.preventDefault();
+              target.scrollIntoView({ behavior: "smooth", block: "start" });
+              window.history.replaceState(null, "", `#${hashId}`);
+            }
+          }
         }}
         className={`inline-flex shrink-0 items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-bold transition shadow-xs whitespace-nowrap ${styles.cta}`}
       >

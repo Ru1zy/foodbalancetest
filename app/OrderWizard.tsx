@@ -173,7 +173,7 @@ export default function OrderWizard({
 
   if (!menuItems.length) {
     return (
-      <div className="rounded-xl bg-white dark:bg-slate-900 p-6 text-center text-gray-500 dark:text-slate-400 shadow-sm">
+      <div id="menu" className="scroll-mt-28 rounded-xl bg-white dark:bg-slate-900 p-6 text-center text-gray-500 dark:text-slate-400 shadow-sm">
         Меню оновлюється
       </div>
     );
@@ -183,7 +183,7 @@ export default function OrderWizard({
 
   if (selectableDays.length === 0 || orderingMode === "FORCE_CLOSED") {
     return (
-      <div className="rounded-xl border border-yellow-300 dark:border-yellow-700/60 bg-yellow-50 dark:bg-yellow-950/40 p-6 text-sm font-semibold text-yellow-800 dark:text-yellow-200 max-w-2xl mx-auto my-8 shadow-sm">
+      <div id="menu" className="scroll-mt-28 rounded-xl border border-yellow-300 dark:border-yellow-700/60 bg-yellow-50 dark:bg-yellow-950/40 p-6 text-sm font-semibold text-yellow-800 dark:text-yellow-200 max-w-2xl mx-auto my-8 shadow-sm">
         <div className="flex items-start gap-3">
           <span className="text-2xl select-none">⚠️</span>
           <div className="space-y-2">
@@ -469,7 +469,7 @@ export default function OrderWizard({
       );
     case 2:
       return (
-        <div className="w-full max-w-6xl mx-auto flex flex-col items-center gap-6 px-0 sm:px-4 md:px-8">
+        <div id="menu" className="w-full max-w-6xl mx-auto flex flex-col items-center gap-6 px-0 sm:px-4 md:px-8 scroll-mt-28">
           {renderStepper()}
           <DateSelector menuItems={menuItems} orderingMode={orderingMode} tariffs={tariffs} />
           {renderFloatingCart()}
@@ -477,7 +477,7 @@ export default function OrderWizard({
       );
     case 3:
       return (
-        <div className="w-full max-w-6xl mx-auto flex flex-col items-center text-center gap-6 px-0 sm:px-4 md:px-8">
+        <div id="menu" className="w-full max-w-6xl mx-auto flex flex-col items-center text-center gap-6 px-0 sm:px-4 md:px-8 scroll-mt-28">
           {renderStepper()}
           <MenuGridClient menuItems={menuItems} orderingMode={orderingMode} />
           {renderFloatingCart()}
