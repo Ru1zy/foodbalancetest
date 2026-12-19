@@ -12,6 +12,7 @@ export type UserReviewItem = {
   comment: string;
   photoUrl: string | null;
   status: string; // PENDING, APPROVED, REJECTED
+  rejectionReason?: string | null;
   adminReply: string | null;
   adminReplyAt: Date | null;
   createdAt: Date;
@@ -424,6 +425,19 @@ export default function ProfileReviewsSection({
                           alt="Прикріплене фото"
                           className="h-24 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
                         />
+                      </div>
+                    )}
+
+                    {/* Optional Admin Rejection Reason */}
+                    {rev.status === "REJECTED" && rev.rejectionReason && (
+                      <div className="rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/60 p-3 space-y-1 mt-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-rose-800 dark:text-rose-300">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span>Причина відхилення</span>
+                        </div>
+                        <p className="text-xs text-rose-900/90 dark:text-rose-200/90 leading-relaxed whitespace-pre-line">
+                          {rev.rejectionReason}
+                        </p>
                       </div>
                     )}
 

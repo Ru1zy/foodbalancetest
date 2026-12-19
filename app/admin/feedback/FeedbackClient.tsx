@@ -22,10 +22,17 @@ import {
   moderateReviewAction,
   replyToReviewAction,
   updateReviewDisplayNameAction,
+  updateReviewRejectionReasonAction,
   deleteReviewAction,
 } from "@/app/actions/admin-feedback";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { extractReviewFirstName } from "@/lib/review-name";
+
+const REJECTION_REASON_PRESETS = [
+  "Тестовий або нерелевантний відгук",
+  "Фото не стосується замовлення чи страв",
+  "Порушення правил спільноти / спам",
+] as const;
 
 type Ticket = {
   id: string;
@@ -52,6 +59,7 @@ type Review = {
   comment: string;
   photoUrl: string | null;
   status: string; // PENDING, APPROVED, REJECTED
+  rejectionReason: string | null;
   adminReply: string | null;
   adminReplyAt: Date | null;
   createdAt: Date;
@@ -92,6 +100,8 @@ export default function FeedbackClient({
   const [reviewStatusFilter, setReviewStatusFilter] = useState<string>("PENDING");
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
+  const [rejectingReviewId, setRejectingReviewId] = useState<string | null>(null);
+  const [rejectionDrafts, setRejectionDrafts] = useState<Record<string, string>>({});
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
 
   const handleTabChange = (tab: "tickets" | "reviews") => {
@@ -144,14 +154,34 @@ export default function FeedbackClient({
   // --- Review Actions ---
   const handleModerateReview = async (
     reviewId: string,
-    status: "APPROVED" | "REJECTED" | "PENDING"
+    status: "APPROVED" | "REJECTED" | "PENDING",
+    rejectionReason?: string
   ) => {
     setActionProcessingId(reviewId);
     const draftText = replyDrafts[reviewId];
     const draftName = nameDrafts[reviewId];
-    const res = await moderateReviewAction(reviewId, status, draftText, draftName);
+    const res = await moderateReviewAction(reviewId, status, draftText, draftName, rejectionReason);
     if (!res.ok) {
       alert(res.error || "Помилка модерації відгуку");
+    } else if (status === "REJECTED") {
+      setRejectingReviewId(null);
+    } else {
+      setRejectingReviewId((prev) => (prev === reviewId ? null : prev));
+    }
+    setActionProcessingId(null);
+    router.refresh();
+  };
+
+  const handleSaveRejectionReason = async (reviewId: string) => {
+    const review = reviews.find((r) => r.id === reviewId);
+    const text =
+      rejectionDrafts[reviewId] !== undefined
+        ? rejectionDrafts[reviewId]
+        : (review?.rejectionReason || "");
+    setActionProcessingId(reviewId);
+    const res = await updateReviewRejectionReasonAction(reviewId, text);
+    if (!res.ok) {
+      alert(res.error || "Помилка збереження причини");
     }
     setActionProcessingId(null);
     router.refresh();
@@ -722,7 +752,11 @@ export default function FeedbackClient({
                       {review.status !== "REJECTED" && (
                         <button
                           type="button"
-                          onClick={() => handleModerateReview(review.id, "REJECTED")}
+                          onClick={() => {
+                            setRejectingReviewId((prev) =>
+                              prev === review.id ? null : review.id
+                            );
+                          }}
                           disabled={isProcessing}
                           className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-xs transition cursor-pointer"
                         >
@@ -741,6 +775,122 @@ export default function FeedbackClient({
                         </button>
                       )}
                     </div>
+
+                    {/* Inline Rejection Reason Panel (when clicking "Відхилити") */}
+                    {review.status !== "REJECTED" && rejectingReviewId === review.id && (
+                      <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 space-y-2.5">
+                        <div className="text-xs font-bold text-rose-800 dark:text-rose-200">
+                          Причина відхилення (необов&apos;язково — клієнт побачить її у профілі):
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {REJECTION_REASON_PRESETS.map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() =>
+                                setRejectionDrafts((prev) => ({
+                                  ...prev,
+                                  [review.id]: preset,
+                                }))
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition cursor-pointer"
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                        </div>
+                        <textarea
+                          rows={2}
+                          maxLength={500}
+                          value={rejectionDrafts[review.id] ?? ""}
+                          onChange={(e) =>
+                            setRejectionDrafts((prev) => ({
+                              ...prev,
+                              [review.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Можна залишити порожнім..."
+                          className="w-full text-xs rounded-xl border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 px-3.5 py-2 text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-rose-500 focus:outline-hidden transition resize-none"
+                        />
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setRejectingReviewId(null)}
+                            disabled={isProcessing}
+                            className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
+                          >
+                            Скасувати
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleModerateReview(
+                                review.id,
+                                "REJECTED",
+                                rejectionDrafts[review.id] ?? ""
+                              )
+                            }
+                            disabled={isProcessing}
+                            className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
+                          >
+                            🔴 Підтвердити відхилення
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Edit Rejection Reason on Already-Rejected Review */}
+                    {review.status === "REJECTED" && (
+                      <div className="p-4 rounded-2xl bg-rose-50/80 dark:bg-rose-950/25 border border-rose-200/80 dark:border-rose-800/50 space-y-2">
+                        <div className="text-xs font-bold text-rose-800 dark:text-rose-200">
+                          🚫 Причина відхилення (необов&apos;язково — видно клієнту в профілі):
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {REJECTION_REASON_PRESETS.map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() =>
+                                setRejectionDrafts((prev) => ({
+                                  ...prev,
+                                  [review.id]: preset,
+                                }))
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition cursor-pointer"
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                        </div>
+                        <textarea
+                          rows={2}
+                          maxLength={500}
+                          value={
+                            rejectionDrafts[review.id] !== undefined
+                              ? rejectionDrafts[review.id]
+                              : (review.rejectionReason || "")
+                          }
+                          onChange={(e) =>
+                            setRejectionDrafts((prev) => ({
+                              ...prev,
+                              [review.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Можна залишити порожнім..."
+                          className="w-full text-xs rounded-xl border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 px-3.5 py-2 text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-rose-500 focus:outline-hidden transition resize-none"
+                        />
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveRejectionReason(review.id)}
+                            disabled={isProcessing}
+                            className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
+                          >
+                            Зберегти причину
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Admin Reply Section */}
                     <div className="mt-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-2">

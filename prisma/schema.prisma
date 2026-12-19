@@ -255,8 +255,9 @@ model Review {
   rating       Int       // 1 to 5
   comment      String
   photoUrl     String?
-  status       String    @default("PENDING") // PENDING, APPROVED, REJECTED
-  adminReply   String?
+  status          String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  rejectionReason String?
+  adminReply      String?
   adminReplyAt DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt

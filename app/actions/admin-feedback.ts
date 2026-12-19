@@ -59,17 +59,28 @@ export async function moderateReviewAction(
   reviewId: string,
   status: "APPROVED" | "REJECTED" | "PENDING",
   adminReply?: string,
-  displayName?: string
+  displayName?: string,
+  rejectionReason?: string
 ) {
   try {
     await ensureAdmin();
 
     const data: {
       status: string;
+      rejectionReason?: string | null;
       adminReply?: string | null;
       adminReplyAt?: Date | null;
       displayName?: string | null;
     } = { status };
+
+    if (status === "REJECTED") {
+      if (rejectionReason !== undefined) {
+        const trimmedReason = rejectionReason.trim().slice(0, 500);
+        data.rejectionReason = trimmedReason.length > 0 ? trimmedReason : null;
+      }
+    } else {
+      data.rejectionReason = null;
+    }
 
     if (adminReply !== undefined) {
       const trimmed = adminReply.trim();
@@ -88,10 +99,36 @@ export async function moderateReviewAction(
 
     revalidatePath("/admin/feedback");
     revalidatePath("/");
+    revalidatePath("/profile");
     return { ok: true };
   } catch (error: unknown) {
     console.error("Error moderating review:", error);
     const message = error instanceof Error ? error.message : "Помилка модерації відгуку";
+    return { ok: false, error: message };
+  }
+}
+
+export async function updateReviewRejectionReasonAction(
+  reviewId: string,
+  rejectionReason: string
+) {
+  try {
+    await ensureAdmin();
+
+    const trimmed = rejectionReason.trim().slice(0, 500);
+    const normalized = trimmed.length > 0 ? trimmed : null;
+
+    await prisma.review.update({
+      where: { id: reviewId },
+      data: { rejectionReason: normalized },
+    });
+
+    revalidatePath("/admin/feedback");
+    revalidatePath("/profile");
+    return { ok: true, rejectionReason: normalized };
+  } catch (error: unknown) {
+    console.error("Error updating review rejectionReason:", error);
+    const message = error instanceof Error ? error.message : "Помилка збереження причини";
     return { ok: false, error: message };
   }
 }
