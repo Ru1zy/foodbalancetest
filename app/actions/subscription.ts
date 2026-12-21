@@ -12,9 +12,12 @@ import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { subscriptionLimiter } from "@/lib/rate-limit";
 import { isTrustedReceiptUrl } from "@/lib/server-security";
-import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
+import { isCustomerEligibleForTrial, recordUsedTrialPhones } from "@/lib/trial-eligibility";
 import { getCachedHiddenTariffNames } from "@/lib/cache";
 import { isTariffHidden } from "@/lib/tariff-visibility";
+import { resolveSubscriptionContact } from "@/lib/subscription-contact";
+import { isTelegramPlaceholderPhone } from "@/lib/telegram-phone";
+import { isGooglePlaceholderPhone } from "@/lib/google-auth";
 
 const ALLOWED_SUB_PAYMENT_METHODS = new Set(["bank_transfer", "cash", "plata"]);
 const MAX_PENDING_ADVANCE_DAYS = 30;
@@ -25,7 +28,8 @@ export async function createSubscriptionPurchaseAction(
   paymentMethod: "bank_transfer" | "cash" | "plata",
   receiptUrl?: string,
   sendEmailReceipt: boolean = false,
-  receiptEmail?: string
+  receiptEmail?: string,
+  contact?: { name?: string; phone?: string }
 ) {
   const cookieStore = await cookies();
   const token = cookieStore.get("auth_token")?.value;
@@ -106,6 +110,17 @@ export async function createSubscriptionPurchaseAction(
     return { ok: false, error: "Для оформлення підписки необхідно підключити Telegram бота." };
   }
 
+  // Require real name and valid Ukrainian phone (rejects telegram-user:/google_ placeholders)
+  const contactCheck = resolveSubscriptionContact({
+    submittedName: contact?.name,
+    submittedPhone: contact?.phone,
+    existingName: user.name,
+    existingPhone: user.phone,
+  });
+  if (!contactCheck.ok) {
+    return { ok: false, error: contactCheck.error, field: contactCheck.field };
+  }
+
   // Calculate price securely on server
   const { totalDiscounted } = calculateSubscriptionPrice(basePrice, packageId, days);
   const discountAmount = (basePrice * days) - totalDiscounted;
@@ -117,6 +132,33 @@ export async function createSubscriptionPurchaseAction(
     const purchase = await prisma.$transaction(async (tx) => {
       // Serialize concurrent clicks / trial checks per customer
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('sub_purchase:' || ${userId}))`;
+
+      if (contactCheck.phoneChanged) {
+        const existingPhoneOwner = await tx.user.findUnique({
+          where: { phone: contactCheck.phone },
+          select: { id: true },
+        });
+        if (existingPhoneOwner && existingPhoneOwner.id !== userId) {
+          throw new Error("PHONE_IN_USE");
+        }
+
+        if (!isTelegramPlaceholderPhone(user.phone) && !isGooglePlaceholderPhone(user.phone)) {
+          const wasEligible = await isCustomerEligibleForTrial(tx, userId, user.phone);
+          if (!wasEligible) {
+            await recordUsedTrialPhones(tx, [user.phone, contactCheck.phone], "phone_change");
+          }
+        }
+      }
+
+      if (contactCheck.nameChanged || contactCheck.phoneChanged) {
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            ...(contactCheck.nameChanged ? { name: contactCheck.name } : {}),
+            ...(contactCheck.phoneChanged ? { phone: contactCheck.phone } : {}),
+          },
+        });
+      }
 
       const duplicateRecent = await tx.subscriptionPurchase.findFirst({
         where: {
@@ -147,7 +189,7 @@ export async function createSubscriptionPurchaseAction(
 
       // Trial restriction: max once per client/phone, excluding abandoned Plata attempts.
       if (days === 2 && discountAmount > 0) {
-        const eligible = await isCustomerEligibleForTrial(tx, userId, user.phone);
+        const eligible = await isCustomerEligibleForTrial(tx, userId, contactCheck.phone);
         if (!eligible) {
           throw new Error("TRIAL_NOT_ELIGIBLE");
         }
@@ -222,6 +264,10 @@ export async function createSubscriptionPurchaseAction(
       ok: true, 
       purchaseId: purchase.id, 
       pageUrl,
+      updatedContact: {
+        name: contactCheck.name,
+        phone: contactCheck.phone,
+      },
       purchase: {
         id: purchase.id,
         packageId: purchase.packageId,
@@ -232,6 +278,16 @@ export async function createSubscriptionPurchaseAction(
       }
     };
   } catch (error: unknown) {
+    if (
+      (error instanceof Error && error.message === "PHONE_IN_USE") ||
+      (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")
+    ) {
+      return {
+        ok: false,
+        field: "phone" as const,
+        error: "Цей номер телефону вже прив'язаний до іншого акаунту. Увійдіть у свій основний акаунт або зверніться до підтримки.",
+      };
+    }
     if (error instanceof Error && error.message === "TRIAL_NOT_ELIGIBLE") {
       return { ok: false, error: "Пробний тариф на 2 дні доступний лише один раз для нових клієнтів." };
     }

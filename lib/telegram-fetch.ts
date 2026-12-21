@@ -1,3 +1,5 @@
+import { stripTelegramUserLinks } from "./telegram-client-label.ts";
+
 export type TelegramFetchOptions = {
   maxAttempts?: number;
   baseDelayMs?: number;
@@ -153,6 +155,49 @@ export async function sendTelegramJsonWithTracker(
     if (response.ok) {
       tracker?.deliveredKeys.add(trackerKey);
       return { ok: true, transient: false };
+    }
+
+    if (response.status === 400) {
+      let modified = false;
+      const fallbackBody: Record<string, unknown> = { ...body };
+      if (typeof body.text === "string" && body.text.includes("tg://user?id=")) {
+        const stripped = stripTelegramUserLinks(body.text);
+        if (stripped !== body.text) {
+          fallbackBody.text = stripped;
+          modified = true;
+        }
+      }
+      if (typeof body.caption === "string" && body.caption.includes("tg://user?id=")) {
+        const stripped = stripTelegramUserLinks(body.caption);
+        if (stripped !== body.caption) {
+          fallbackBody.caption = stripped;
+          modified = true;
+        }
+      }
+      if (modified) {
+        const retryResponse = await telegramApiFetch(
+          url,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(fallbackBody),
+          },
+          fetchOptions,
+        );
+        if (retryResponse.ok) {
+          tracker?.deliveredKeys.add(trackerKey);
+          return { ok: true, transient: false };
+        }
+        const retryErrText = await retryResponse.text().catch(() => "");
+        const retryTransient = isTransientTelegramStatus(retryResponse.status);
+        console.error(
+          `Telegram fallback request failed [${trackerKey}] (${retryResponse.status}): ${retryErrText}`,
+        );
+        if (retryTransient) {
+          tracker?.transientFailures.push(trackerKey);
+        }
+        return { ok: false, transient: retryTransient };
+      }
     }
 
     const errText = await response.text().catch(() => "");

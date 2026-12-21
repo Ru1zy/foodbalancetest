@@ -156,3 +156,65 @@ test("TelegramDeliveryTracker deduplicates delivered recipients across outbox re
   assert.deepEqual(tracker2.transientFailures, []);
   assert.equal(tracker2.deliveredKeys.has("admin:300333050"), true);
 });
+
+test("sendTelegramJsonWithTracker retries once on HTTP 400 with stripped tg://user?id= links", async () => {
+  const payloads: Array<{ text?: string; caption?: string }> = [];
+
+  const mockFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const parsed = JSON.parse(String(init?.body || "{}")) as { text?: string; caption?: string };
+    payloads.push(parsed);
+    if (payloads.length === 1) {
+      return new Response(
+        JSON.stringify({ ok: false, description: "Bad Request: invalid user_id specified" }),
+        { status: 400 },
+      );
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+
+  const tracker = createDeliveryTracker();
+  const originalText =
+    '👤 <a href="tg://user?id=528566295">Katya</a> (0661234567)\n🧾 <a href="https://example.com/r.pdf">Чек</a>';
+
+  const result = await sendTelegramJsonWithTracker(
+    "https://api.telegram.org/botTEST/sendMessage",
+    { chat_id: "111", text: originalText, parse_mode: "HTML" },
+    "admin:111",
+    tracker,
+    { maxAttempts: 2, baseDelayMs: 0, sleepImpl: noopSleep, fetchImpl: mockFetch },
+  );
+
+  assert.deepEqual(result, { ok: true, transient: false });
+  assert.equal(tracker.deliveredKeys.has("admin:111"), true);
+  assert.equal(payloads.length, 2);
+  assert.equal(payloads[0].text, originalText);
+  assert.equal(
+    payloads[1].text,
+    '👤 Katya (0661234567)\n🧾 <a href="https://example.com/r.pdf">Чек</a>',
+  );
+});
+
+test("sendTelegramJsonWithTracker does NOT retry HTTP 400 without tg://user?id= links", async () => {
+  let calls = 0;
+
+  const mockFetch = (async () => {
+    calls++;
+    return new Response(JSON.stringify({ ok: false, description: "Bad Request" }), {
+      status: 400,
+    });
+  }) as typeof fetch;
+
+  const tracker = createDeliveryTracker();
+  const result = await sendTelegramJsonWithTracker(
+    "https://api.telegram.org/botTEST/sendMessage",
+    { chat_id: "111", text: "Plain text message", parse_mode: "HTML" },
+    "admin:111",
+    tracker,
+    { maxAttempts: 2, baseDelayMs: 0, sleepImpl: noopSleep, fetchImpl: mockFetch },
+  );
+
+  assert.deepEqual(result, { ok: false, transient: false });
+  assert.equal(calls, 1);
+  assert.equal(tracker.deliveredKeys.has("admin:111"), false);
+  assert.deepEqual(tracker.transientFailures, []);
+});

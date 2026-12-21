@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, useRef } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, ArrowRight } from "lucide-react";
 import { 
   calculateSubscriptionPrice, 
   getDiscountForPackage
 } from "@/lib/subscription-logic";
 import { isTwoDishesPackage } from "@/lib/order-logic";
+import { resolveSubscriptionContact } from "@/lib/subscription-contact";
 import { createSubscriptionPurchaseAction } from "@/app/actions/subscription";
 import { uploadReceiptAction } from "@/app/actions/upload-receipt";
 import IbanPaymentDetails from "@/components/payment/IbanPaymentDetails";
@@ -34,12 +36,24 @@ type Props = {
   isNewClient?: boolean;
   onPurchaseSuccess?: (purchase: PurchaseSuccessData, days: number, packageId: string) => void;
   ibanDetails?: string;
+  userName?: string;
+  userPhone?: string;
 };
 
-export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = true, onPurchaseSuccess, ibanDetails }: Props) {
+export default function SubscriptionOptions({
+  pkg,
+  isNewClient: _isNewClient = true,
+  onPurchaseSuccess,
+  ibanDetails,
+  userName = "",
+  userPhone = "",
+}: Props) {
   const router = useRouter();
   const [days, setDays] = useState<number>(14);
   const [paymentMethod, setPaymentMethod] = useState<"bank_transfer" | "cash" | "plata">("plata");
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const [editedPhone, setEditedPhone] = useState<string | null>(null);
+  const [contactFieldError, setContactFieldError] = useState<"name" | "phone" | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [sendEmailReceipt, setSendEmailReceipt] = useState(false);
   const [receiptEmail, setReceiptEmail] = useState("");
@@ -47,7 +61,12 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const contactBoxRef = useRef<HTMLDivElement>(null);
   const receiptBoxRef = useRef<HTMLDivElement>(null);
+  const successBoxRef = useRef<HTMLDivElement>(null);
+
+  const contactName = editedName ?? userName;
+  const contactPhone = editedPhone ?? userPhone;
 
   const activeReceiptError =
     paymentMethod === "bank_transfer" && !file ? receiptError : null;
@@ -64,6 +83,20 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
     setIsProcessing(true);
     setError(null);
     setSuccess(null);
+    setContactFieldError(null);
+
+    const contactCheck = resolveSubscriptionContact({
+      submittedName: contactName,
+      submittedPhone: contactPhone,
+    });
+    if (!contactCheck.ok) {
+      setContactFieldError(contactCheck.field);
+      setError(contactCheck.error);
+      toast.error(contactCheck.error);
+      contactBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setIsProcessing(false);
+      return;
+    }
 
     if (paymentMethod === "bank_transfer" && !file) {
       const msg = "Ви не можете оформити покупку без квитанції про оплату. Будь ласка, завантажте скріншот або PDF-чек вище.";
@@ -101,10 +134,18 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
         paymentMethod,
         receiptUrl,
         sendEmailReceipt,
-        receiptEmail || undefined
+        receiptEmail || undefined,
+        {
+          name: contactCheck.name,
+          phone: contactCheck.phone,
+        }
       );
 
       if (!result.ok) {
+        if ("field" in result && (result.field === "name" || result.field === "phone")) {
+          setContactFieldError(result.field);
+          contactBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
         throw new Error(result.error || "Помилка при купівлі абонемента");
       }
 
@@ -115,15 +156,18 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
       }
 
       setSuccess(
-        paymentMethod === "cash" 
-          ? `Успішно оформлено покупку на ${days} днів! Оплатіть кур'єру при доставці.`
-          : `Успішно оформлено покупку на ${days} днів! Дні зараховано на ваш баланс. Адміністратор перевірить вашу оплату найближчим часом.`
+        paymentMethod === "cash"
+          ? `Успішно оформлено абонемент на ${days} днів! Дні вже зараховано на ваш баланс — тепер перейдіть до меню, оберіть раціони та дати доставки. Оплата готівкою кур'єру при першій доставці.`
+          : `Успішно оформлено абонемент на ${days} днів! Дні вже зараховано на ваш баланс — тепер перейдіть до меню, оберіть раціони та дати доставки. Адміністратор перевірить вашу оплату найближчим часом.`
       );
       setFile(null);
 
       if (result.purchase) {
         onPurchaseSuccess?.(result.purchase, days, pkg.name);
       }
+      setTimeout(() => {
+        successBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 100);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Сталася помилка");
     } finally {
@@ -189,8 +233,18 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
       </div>
 
       {success && (
-        <div className="mb-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
-          {success}
+        <div
+          ref={successBoxRef}
+          className="mb-6 rounded-xl border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-950/30 p-4 text-sm text-green-800 dark:text-green-200 space-y-3"
+        >
+          <p className="font-medium leading-relaxed">{success}</p>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white transition"
+          >
+            <span>Перейти до меню та обрати раціони</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
+          </Link>
         </div>
       )}
 
@@ -245,6 +299,74 @@ export default function SubscriptionOptions({ pkg, isNewClient: _isNewClient = t
 
         <div className="mb-8 text-right text-sm font-semibold text-emerald-600">
           Виходить {pricePerDay} ₴ / день
+        </div>
+
+        <div
+          ref={contactBoxRef}
+          className="mb-6 border-t border-gray-100 dark:border-slate-800 pt-6 space-y-4"
+        >
+          <h4 className="font-bold text-gray-900 dark:text-slate-100">Контактні дані:</h4>
+          {!userPhone && (
+            <p className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-amber-900 dark:text-amber-200">
+              Вкажіть ваше ім&apos;я та номер телефону, щоб менеджер міг зв&apos;язатися з вами щодо абонемента та доставки.
+            </p>
+          )}
+          <div className="space-y-3">
+            <div>
+              <label
+                htmlFor="subscription-contact-name"
+                className="mb-1 block text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
+                Ім&apos;я та прізвище *
+              </label>
+              <input
+                id="subscription-contact-name"
+                type="text"
+                autoComplete="name"
+                value={contactName}
+                onChange={(e) => {
+                  setEditedName(e.target.value);
+                  if (contactFieldError === "name") {
+                    setContactFieldError(null);
+                    setError(null);
+                  }
+                }}
+                placeholder="Наприклад: Олена Коваленко"
+                className={`w-full rounded-xl border bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:bg-white dark:focus:bg-slate-900 focus:ring-4 ${
+                  contactFieldError === "name"
+                    ? "border-red-500 focus:border-red-500 focus:ring-red-100 dark:focus:ring-red-900/30"
+                    : "border-slate-200 dark:border-slate-700 focus:border-emerald-500 dark:focus:border-emerald-400 focus:ring-emerald-100 dark:focus:ring-emerald-900/30"
+                }`}
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="subscription-contact-phone"
+                className="mb-1 block text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
+                Номер телефону *
+              </label>
+              <input
+                id="subscription-contact-phone"
+                type="tel"
+                autoComplete="tel"
+                value={contactPhone}
+                onChange={(e) => {
+                  setEditedPhone(e.target.value);
+                  if (contactFieldError === "phone") {
+                    setContactFieldError(null);
+                    setError(null);
+                  }
+                }}
+                placeholder="066 123 45 67"
+                className={`w-full rounded-xl border bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:bg-white dark:focus:bg-slate-900 focus:ring-4 ${
+                  contactFieldError === "phone"
+                    ? "border-red-500 focus:border-red-500 focus:ring-red-100 dark:focus:ring-red-900/30"
+                    : "border-slate-200 dark:border-slate-700 focus:border-emerald-500 dark:focus:border-emerald-400 focus:ring-emerald-100 dark:focus:ring-emerald-900/30"
+                }`}
+              />
+            </div>
+          </div>
         </div>
 
         <div className="mb-6 border-t border-gray-100 dark:border-slate-800 pt-6">

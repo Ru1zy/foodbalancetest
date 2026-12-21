@@ -514,11 +514,6 @@ export default function ProfilePageClient({
       }
       return [...prev, { packageId, remainingDays: days }];
     });
-
-    // 3. Smoothly scroll to action history
-    setTimeout(() => {
-      document.getElementById('action-history')?.scrollIntoView({ behavior: 'smooth' });
-    }, 150);
   }, []);
 
   const handleOrderDayCancelled = useCallback((orderId: string, dayId: string) => {
@@ -836,6 +831,8 @@ export default function ProfilePageClient({
                   isNewClient={isNewClient}
                   onPurchaseSuccess={handlePurchaseSuccess}
                   ibanDetails={ibanDetails}
+                  userName={user.name ?? ""}
+                  userPhone={user.phone ?? ""}
                 />
               )}
             </div>

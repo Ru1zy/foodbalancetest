@@ -18,6 +18,10 @@ import {
   formatRefundedDaysNotice,
 } from "./cancellation-alert-format";
 import {
+  formatAdminClientHtml,
+  stripTelegramUserLinks,
+} from "./telegram-client-label";
+import {
   sendTelegramJsonWithTracker,
   telegramApiFetch,
   type TelegramDeliveryTracker,
@@ -41,6 +45,7 @@ export type TelegramOrder = {
 
 export type TelegramUser = {
   address: string | null;
+  chatId?: string | null;
   name: string;
   notes: string | null;
   phone: string;
@@ -469,7 +474,7 @@ export async function sendOrderNotification(
   const effectiveAddress = order.deliveryAddress || user.address || "Не вказано";
   const message = warningBanner + [
     "🚨 <b>Нове замовлення!</b>",
-    `👤 <b>Клієнт:</b> ${escapeHtml(user.name || "Клієнт")} (${escapeHtml(user.phone)})`,
+    `👤 <b>Клієнт:</b> ${formatAdminClientHtml({ name: user.name, phone: user.phone, chatId: user.chatId })}`,
     (() => {
       const extraKcal = (order.items as { extraKcal?: number } | null)?.extraKcal;
       if (extraKcal && extraKcal > 0) {
@@ -677,9 +682,14 @@ export async function sendSubscriptionPendingAlert(
         : "💵 Готівка";
   const isAutoApproved = purchase.status === "PAID";
 
+  const clientLabelHtml = formatAdminClientHtml({
+    name: user.name,
+    phone: user.phone,
+    chatId: user.chatId,
+  });
   const text = isAutoApproved
-    ? `💰 <b>Оформлено абонемент (${escapeHtml(method)})</b>\n<i>Автоматично схвалено, дні зараховано.</i>\n\n👤 <b>Клієнт:</b> ${escapeHtml(user.name || "Клієнт")} (${escapeHtml(user.phone || "")})\n📦 <b>Пакет:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💳 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\nСпосіб: ${method}`
-    : `💰 <b>Нова заявка на оплату абонемента!</b>\n\n👤 <b>Клієнт:</b> ${escapeHtml(user.name || "Клієнт")} (${escapeHtml(user.phone || "")})\n📦 <b>Пакет:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💳 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\nСпосіб: ${method}`;
+    ? `💰 <b>Оформлено абонемент (${escapeHtml(method)})</b>\n<i>Автоматично схвалено, дні зараховано.</i>\n\n👤 <b>Клієнт:</b> ${clientLabelHtml}\n📦 <b>Пакет:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💳 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\nСпосіб: ${method}`
+    : `💰 <b>Нова заявка на оплату абонемента!</b>\n\n👤 <b>Клієнт:</b> ${clientLabelHtml}\n📦 <b>Пакет:</b> ${escapeHtml(purchase.packageId)} на ${purchase.days} днів\n💳 <b>Сума:</b> ${purchase.finalPrice || 0} ₴\nСпосіб: ${method}`;
 
   const safeSubReceipt = purchase.receiptUrl ? sanitizeTelegramHref(purchase.receiptUrl) : null;
   const tracker = options?.tracker;
@@ -709,6 +719,24 @@ export async function sendSubscriptionPendingAlert(
         if (mediaResp.ok) {
           tracker?.deliveredKeys.add(trackerKey);
           return;
+        }
+        if (mediaResp.status === 400 && text.includes("tg://user?id=")) {
+          const strippedCaption = stripTelegramUserLinks(text);
+          if (strippedCaption !== text) {
+            const strippedMediaBody =
+              endpoint === "sendDocument"
+                ? { chat_id: chatId, document: safeSubReceipt, caption: strippedCaption, parse_mode: "HTML" }
+                : { chat_id: chatId, photo: safeSubReceipt, caption: strippedCaption, parse_mode: "HTML" };
+            const retryResp = await telegramApiFetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(strippedMediaBody),
+            });
+            if (retryResp.ok) {
+              tracker?.deliveredKeys.add(trackerKey);
+              return;
+            }
+          }
         }
         console.warn(`sendSubscriptionPendingAlert ${endpoint} failed for ${chatId}, falling back to sendMessage`);
       } catch (err) {
@@ -859,7 +887,7 @@ export async function sendOrderCancellationAlert(data: {
 
   const lines = [
     heading,
-    `👤 <b>Клієнт:</b> ${escapeHtml(data.clientName)} (${escapeHtml(data.clientPhone)})`,
+    `👤 <b>Клієнт:</b> ${formatAdminClientHtml({ name: data.clientName, phone: data.clientPhone, chatId: data.clientChatId })}`,
     `📦 <b>Пакет:</b> ${escapeHtml(data.packageType)}`,
     isMultiple
       ? `📅 <b>Дати доставки:</b> ${dateFormatted}`
@@ -934,7 +962,7 @@ export async function sendSubscriptionCancellationAlert(data: {
     data.hasReceipt || data.paymentMethod === "bank_transfer"
       ? "🚨 <b>СКАСУВАННЯ АБОНЕМЕНТА З ЧЕКОМ / IBAN!</b>"
       : "ℹ️ <b>Скасування заявки на абонемент</b>",
-    `👤 <b>Клієнт:</b> ${escapeHtml(data.clientName)} (${escapeHtml(data.clientPhone)})`,
+    `👤 <b>Клієнт:</b> ${formatAdminClientHtml({ name: data.clientName, phone: data.clientPhone, chatId: data.clientChatId })}`,
     `📦 <b>Абонемент:</b> ${escapeHtml(data.packageId)} (${data.days} дн.)`,
     `💵 <b>Сума:</b> ${data.price} ₴ (Метод: ${escapeHtml(data.paymentMethod)})`,
     `🛑 <b>Скасовано:</b> ${escapeHtml(data.cancelledBy)}`,
