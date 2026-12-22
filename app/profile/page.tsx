@@ -238,6 +238,9 @@ export default async function ProfilePage(
       id: true,
       name: true,
       phone: true,
+      chatId: true,
+      email: true,
+      googleId: true,
       address: true,
       defaultCutlery: true,
       notes: true,
@@ -260,6 +263,9 @@ export default async function ProfilePage(
     notes: dbUser.notes,
     defaultCutlery: parseCutleryCount(dbUser.defaultCutlery),
     phone: sanitizeTelegramPhone(dbUser.phone),
+    chatId: dbUser.chatId,
+    email: dbUser.email,
+    hasGoogle: Boolean(dbUser.googleId || dbUser.email),
   };
 
   const rawBalances = await prisma.userBalance.findMany({

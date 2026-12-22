@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import prisma from "@/lib/prisma";
-import { AUTH_TOKEN_MAX_AGE, createAuthToken } from "@/lib/auth-token";
+import {
+  AUTH_TOKEN_MAX_AGE,
+  createAuthToken,
+  verifyAuthToken,
+} from "@/lib/auth-token";
 import { 
   buildGooglePlaceholderPhone, 
   getGoogleUserFromCode, 
   getGoogleRedirectUri 
 } from "@/lib/google-auth";
+import { mergeUserAccountsInTx } from "@/lib/user-merge";
 import { createPublicRedirectUrl } from "@/lib/site-config";
 import { safeRelativePath } from "@/lib/security-utils";
 import { timingSafeStringEqual } from "@/lib/server-security";
@@ -24,7 +29,9 @@ export async function GET(request: Request) {
 
   const cookieStore = await cookies();
   const savedState = cookieStore.get("google_oauth_state")?.value;
+  const oauthMode = cookieStore.get("google_oauth_mode")?.value;
   cookieStore.delete("google_oauth_state");
+  cookieStore.delete("google_oauth_mode");
 
   if (!returnedState || !savedState || !timingSafeStringEqual(returnedState, savedState)) {
     return NextResponse.redirect(redirectTo("/auth/error?error=csrf_state_mismatch"));
@@ -48,7 +55,75 @@ export async function GET(request: Request) {
       return NextResponse.redirect(redirectTo("/auth/error?error=unverified_google_email"));
     }
 
-    // Upsert user: find by googleId OR email
+    // Link mode: attach Google to the currently authenticated user instead of creating a duplicate
+    if (oauthMode === "link") {
+      const existingAuthCookie = cookieStore.get("auth_token")?.value;
+      let currentUserId: string | null = null;
+      if (existingAuthCookie) {
+        try {
+          currentUserId = await verifyAuthToken(existingAuthCookie);
+        } catch {
+          currentUserId = null;
+        }
+      }
+
+      if (currentUserId) {
+        const linkResult = await prisma.$transaction(async (tx) => {
+          const currentUser = await tx.user.findUnique({ where: { id: currentUserId } });
+          if (!currentUser) return { ok: false as const, reason: "no_session" };
+
+          const existingGoogleUser = await tx.user.findFirst({
+            where: {
+              OR: [{ googleId: googleUser.sub }, { email: googleUser.email }],
+            },
+          });
+
+          if (!existingGoogleUser || existingGoogleUser.id === currentUser.id) {
+            await tx.user.update({
+              where: { id: currentUser.id },
+              data: {
+                googleId: googleUser.sub,
+                email: googleUser.email,
+                avatarUrl: currentUser.avatarUrl || googleUser.picture,
+              },
+            });
+            return { ok: true as const };
+          }
+
+          // Reject only if the Google account is already attached to a DIFFERENT Telegram account
+          if (existingGoogleUser.chatId && existingGoogleUser.chatId !== currentUser.chatId) {
+            return { ok: false as const, reason: "google_in_use" };
+          }
+
+          // Safe verified merge: user proved ownership of both current session and live Google OAuth
+          await mergeUserAccountsInTx(tx, {
+            keepUserId: currentUser.id,
+            absorbUserId: existingGoogleUser.id,
+          });
+
+          await tx.user.update({
+            where: { id: currentUser.id },
+            data: {
+              googleId: googleUser.sub,
+              email: googleUser.email,
+              avatarUrl: currentUser.avatarUrl || googleUser.picture,
+            },
+          });
+
+          return { ok: true as const };
+        });
+
+        cookieStore.delete("google_oauth_return_to");
+        if (linkResult.ok) {
+          return NextResponse.redirect(redirectTo("/profile?linked=google"));
+        }
+        if (linkResult.reason === "google_in_use") {
+          return NextResponse.redirect(redirectTo("/profile?link_error=google_in_use"));
+        }
+      }
+    }
+
+    // Standard login mode: find by googleId OR email
     let user = await prisma.user.findFirst({
       where: {
         OR: [
@@ -86,7 +161,6 @@ export async function GET(request: Request) {
 
     // Generate session token using existing auth logic
     const token = await createAuthToken(user.id);
-    const cookieStore = await cookies();
 
     cookieStore.set("auth_token", token, {
       httpOnly: true,

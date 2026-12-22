@@ -3,30 +3,12 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import ClientEditModal from "@/components/admin/ClientEditModal";
+import ClientMergeModal, { type MergeModalClient } from "@/components/admin/ClientMergeModal";
 import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 import ExpandableComment from "@/components/admin/ExpandableComment";
 
-type Client = {
-  id: string;
-  name: string;
-  phone: string;
-  email: string | null;
-  chatId: string | null;
-  address: string | null;
-  notes: string | null;
-  defaultPackage: string | null;
-  defaultCutlery: string | null;
-  trialUsed: boolean;
-  _count: {
-    orders: number;
-  };
-  balances: {
-    packageId: string;
-    totalDays: number;
-    usedDays: number;
-  }[];
-};
+type Client = MergeModalClient;
 
 type Props = {
   clients: Client[];
@@ -46,6 +28,10 @@ function getEffectiveChatId(client: { chatId: string | null; phone: string }): s
 export default function ClientsPageClient({ clients }: Props) {
   const [searchQuery, setSearchQuery] = useState("");
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [mergeModalState, setMergeModalState] = useState<{
+    open: boolean;
+    initialKeepClientId: string | null;
+  }>({ open: false, initialKeepClientId: null });
 
   const filteredClients = useMemo(() => {
     if (!(searchQuery || "").trim()) {
@@ -98,6 +84,11 @@ export default function ClientsPageClient({ clients }: Props) {
             text: "Натискайте, якщо клієнт змінив акаунт Telegram і скаржиться, що не приходять сповіщення. Після цього він зможе заново прив'язати свій новий Telegram на сайті.",
           },
           {
+            icon: "🔗",
+            title: "Кнопка «Об'єднати дублі»",
+            text: "Якщо у клієнта створилися два профілі (наприклад, старий гостьовий з номером і новий через Telegram/Google без номера), натисніть «Об'єднати дублі» вгорі або всередині картки клієнта — усі замовлення, абонементи та баланси зіллються в один профіль в 1 клік без заходу в БД.",
+          },
+          {
             icon: "💬",
             title: "Нотатки (кнопка «ще»)",
             text: "Довгі особливості клієнта ховаються в 3 рядки — натисніть «ще», щоб розгорнути весь текст.",
@@ -110,7 +101,7 @@ export default function ClientsPageClient({ clients }: Props) {
       />
 
       <div className="mb-6 rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-sm">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1">
             <input
               type="text"
@@ -120,8 +111,18 @@ export default function ClientsPageClient({ clients }: Props) {
               className="w-full rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-sm text-gray-900 dark:text-slate-100 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
             />
           </div>
-          <div className="rounded-xl bg-gray-900 dark:bg-slate-800 px-5 py-3 text-sm font-bold text-white shadow-sm">
-            {filteredClients.length} клієнтів
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setMergeModalState({ open: true, initialKeepClientId: null })}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 px-4 py-3 text-sm font-bold text-white shadow-sm transition cursor-pointer whitespace-nowrap"
+            >
+              <span>🔗</span>
+              <span>Об&apos;єднати дублі</span>
+            </button>
+            <div className="rounded-xl bg-gray-900 dark:bg-slate-800 px-4 sm:px-5 py-3 text-sm font-bold text-white shadow-sm whitespace-nowrap shrink-0">
+              {filteredClients.length} клієнтів
+            </div>
           </div>
         </div>
       </div>
@@ -385,6 +386,18 @@ export default function ClientsPageClient({ clients }: Props) {
         <ClientEditModal
           client={editingClient}
           onClose={() => setEditingClient(null)}
+          onStartMerge={(clientId) => {
+            setEditingClient(null);
+            setMergeModalState({ open: true, initialKeepClientId: clientId });
+          }}
+        />
+      )}
+
+      {mergeModalState.open && (
+        <ClientMergeModal
+          clients={clients}
+          initialKeepClientId={mergeModalState.initialKeepClientId}
+          onClose={() => setMergeModalState({ open: false, initialKeepClientId: null })}
         />
       )}
     </>

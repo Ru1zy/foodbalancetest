@@ -38,6 +38,7 @@ type Props = {
   ibanDetails?: string;
   userName?: string;
   userPhone?: string;
+  hasTelegram?: boolean;
 };
 
 export default function SubscriptionOptions({
@@ -47,6 +48,7 @@ export default function SubscriptionOptions({
   ibanDetails,
   userName = "",
   userPhone = "",
+  hasTelegram = true,
 }: Props) {
   const router = useRouter();
   const [days, setDays] = useState<number>(14);
@@ -80,6 +82,13 @@ export default function SubscriptionOptions({
   };
 
   const handlePurchase = async () => {
+    if (!hasTelegram) {
+      const msg = "Для покупки абонемента спочатку підключіть Telegram у блоці вище.";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
+
     setIsProcessing(true);
     setError(null);
     setSuccess(null);
@@ -486,11 +495,15 @@ export default function SubscriptionOptions({
 
         <button
           type="button"
-          disabled={isProcessing}
+          disabled={isProcessing || !hasTelegram}
           onClick={handlePurchase}
-          className="w-full rounded-2xl bg-emerald-600 py-4 text-lg font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+          className="w-full rounded-2xl bg-emerald-600 px-4 py-4 text-base sm:text-lg font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
-          {isProcessing ? "Обробка..." : "Оформити покупку"}
+          {!hasTelegram
+            ? "Спочатку підключіть Telegram вище"
+            : isProcessing
+              ? "Обробка..."
+              : "Оформити покупку"}
         </button>
       </div>
     </div>

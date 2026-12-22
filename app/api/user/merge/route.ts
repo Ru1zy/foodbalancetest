@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { verifyAuthToken, createAuthToken, AUTH_TOKEN_MAX_AGE } from "@/lib/auth-token";
 import { normalizePhone } from "@/lib/phone-utils";
 import { assertSameOriginRequest } from "@/lib/server-security";
+import { mergeUserAccountsInTx } from "@/lib/user-merge";
 
 export const runtime = "nodejs";
 
@@ -180,88 +181,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // Perform account merge in transaction
-    // CRITICAL: Delete temp user FIRST to free up unique constraints (email, googleId)
+    // Perform account merge in transaction using shared helper (transfers all
+    // relations including promo codes/redemptions, balances, orders, and trial state)
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      // Transfer orders from current user to old user (if any)
-      await tx.order.updateMany({
-        where: { userId: currentUser.id },
-        data: { userId: oldUser.id },
+      await mergeUserAccountsInTx(tx, {
+        keepUserId: oldUser.id,
+        absorbUserId: currentUser.id,
       });
 
-      // Transfer subscription purchases from current user to old user
-      await tx.subscriptionPurchase.updateMany({
-        where: { userId: currentUser.id },
-        data: { userId: oldUser.id },
-      });
-
-      // Transfer reviews from current user to old user
-      await tx.review.updateMany({
-        where: { userId: currentUser.id },
-        data: { userId: oldUser.id },
-      });
-
-      // Transfer support tickets from current user to old user
-      await tx.supportTicket.updateMany({
-        where: { userId: currentUser.id },
-        data: { userId: oldUser.id },
-      });
-
-      // Transfer balances from current user to old user (if any)
-      const currentBalances = await tx.userBalance.findMany({
-        where: { userId: currentUser.id },
-      });
-
-      for (const balance of currentBalances) {
-        const existingBalance = await tx.userBalance.findUnique({
-          where: {
-            userId_packageId: {
-              userId: oldUser.id,
-              packageId: balance.packageId,
-            },
-          },
-        });
-
-        if (existingBalance) {
-          // Merge balances
-          await tx.userBalance.update({
-            where: {
-              userId_packageId: {
-                userId: oldUser.id,
-                packageId: balance.packageId,
-              },
-            },
-            data: {
-              totalDays: existingBalance.totalDays + balance.totalDays,
-              usedDays: existingBalance.usedDays + balance.usedDays,
-            },
-          });
-        } else {
-          // Transfer balance
-          await tx.userBalance.update({
-            where: { id: balance.id },
-            data: { userId: oldUser.id },
-          });
-        }
-      }
-
-      // Step 1: DELETE current user (placeholder) to free unique constraints
-      await tx.user.delete({
-        where: { id: currentUser.id },
-      });
-
-      // Step 2: UPDATE old user with Google data (now constraints are free)
-      await tx.user.update({
-        where: { id: oldUser.id },
-        data: {
-          email: currentUser.email || oldUser.email,
-          googleId: currentUser.googleId || oldUser.googleId,
-          avatarUrl: currentUser.avatarUrl || oldUser.avatarUrl,
-        },
-      });
-
-      // Step 3: Delete OTP token
-      await tx.mergeToken.delete({
+      await tx.mergeToken.deleteMany({
         where: { phone: normalizedPhone },
       });
     });

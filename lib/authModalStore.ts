@@ -7,6 +7,7 @@ export type AuthModalConfig = {
   badge?: string;
   promoNotice?: string;
   returnTo?: string;
+  telegramRequired?: boolean;
 };
 
 interface AuthModalStore extends AuthModalConfig {
@@ -21,6 +22,7 @@ export const useAuthModal = create<AuthModalStore>((set) => ({
   badge: undefined,
   promoNotice: undefined,
   returnTo: undefined,
+  telegramRequired: undefined,
   openAuthModal: (config) =>
     set({
       isOpen: true,
@@ -29,6 +31,7 @@ export const useAuthModal = create<AuthModalStore>((set) => ({
       badge: config?.badge,
       promoNotice: config?.promoNotice,
       returnTo: config?.returnTo,
+      telegramRequired: config?.telegramRequired,
     }),
   closeAuthModal: () =>
     set({
@@ -38,5 +41,6 @@ export const useAuthModal = create<AuthModalStore>((set) => ({
       badge: undefined,
       promoNotice: undefined,
       returnTo: undefined,
+      telegramRequired: undefined,
     }),
 }));

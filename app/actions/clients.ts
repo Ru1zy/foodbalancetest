@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { isValidUkrainianPhone, normalizePhone } from "@/lib/phone-utils";
 import { isCustomerEligibleForTrial, recordUsedTrialPhones } from "@/lib/trial-eligibility";
+import { mergeUserAccountsInTx, type MergeAccountsSummary } from "@/lib/user-merge";
 
 export type UpdateClientResult =
   | { ok: true }
@@ -271,6 +272,64 @@ export async function unlinkTelegramAccount(
     return {
       ok: false,
       message: "Не вдалося відв'язати Telegram акаунт.",
+    };
+  }
+}
+
+export type MergeClientsResult =
+  | { ok: true; summary: MergeAccountsSummary }
+  | { ok: false; message: string };
+
+export async function mergeClients(
+  keepUserId: string,
+  absorbUserId: string,
+): Promise<MergeClientsResult> {
+  const adminUser = await getAuthenticatedAdminUser();
+
+  if (!adminUser) {
+    return {
+      ok: false,
+      message: "Доступ заборонено. Увійдіть як адміністратор.",
+    };
+  }
+
+  if (!keepUserId || !absorbUserId || keepUserId === absorbUserId) {
+    return {
+      ok: false,
+      message: "Оберіть два різні профілі клієнтів для об'єднання.",
+    };
+  }
+
+  try {
+    const { summary } = await prisma.$transaction((tx) =>
+      mergeUserAccountsInTx(tx, {
+        keepUserId,
+        absorbUserId,
+      }),
+    );
+
+    revalidatePath("/admin/clients");
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin/today");
+    revalidatePath("/admin/pending-payments");
+    revalidatePath("/admin/promos");
+    revalidatePath("/admin/broadcast");
+    revalidatePath("/admin/feedback");
+
+    return { ok: true, summary };
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "MERGE_SAME_USER") {
+        return { ok: false, message: "Неможливо об'єднати профіль із самим собою." };
+      }
+      if (error.message === "MERGE_USER_NOT_FOUND") {
+        return { ok: false, message: "Один із вибраних клієнтів уже не існує. Оновіть сторінку." };
+      }
+    }
+    console.error("mergeClients failed", error);
+    return {
+      ok: false,
+      message: "Не вдалося об'єднати профілі. Спробуйте ще раз.",
     };
   }
 }

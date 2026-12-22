@@ -832,6 +832,14 @@ async function persistOrderInTransaction(
       });
 
       if (existingUser && existingUser.id !== userId) {
+        if (
+          !existingUser.chatId &&
+          !existingUser.googleId &&
+          !existingUser.email &&
+          currentUser.chatId
+        ) {
+          throw new Error("PHONE_IN_USE_BY_GUEST_PROFILE");
+        }
         throw new Error("PHONE_IN_USE_BY_ANOTHER_ACCOUNT");
       }
 
@@ -1062,6 +1070,13 @@ function mapOrderError(error: unknown): { message: string; status: number; code?
           "Цей номер вже зареєстрований у системі (зокрема у нашому Telegram-боті). Будь ласка, увійдіть у свій акаунт — ваш кошик збережеться!",
         status: 409,
         code: "LOGIN_REQUIRED_FOR_PHONE",
+      };
+    }
+    if (error.message === "PHONE_IN_USE_BY_GUEST_PROFILE") {
+      return {
+        message:
+          "Цей номер уже є в базі від ваших попередніх замовлень без авторизації. Відкрийте наш Telegram-бот і натисніть «📱 Поділитися номером телефону» (команда /phone), щоб автоматично об'єднати профілі в 1 клік, і повторіть спробу.",
+        status: 409,
       };
     }
     if (error.message === "PHONE_IN_USE_BY_ANOTHER_ACCOUNT") {

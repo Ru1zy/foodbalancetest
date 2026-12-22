@@ -33,6 +33,8 @@ export default async function AdminClientsPage() {
       name: true,
       phone: true,
       email: true,
+      googleId: true,
+      avatarUrl: true,
       chatId: true,
       address: true,
       notes: true,
@@ -42,6 +44,10 @@ export default async function AdminClientsPage() {
       _count: {
         select: {
           orders: true,
+          subscriptionPurchases: true,
+          reviews: true,
+          supportTickets: true,
+          promoCodes: true,
         },
       },
       balances: {

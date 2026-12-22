@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import {
+  linkVerifiedTelegramPhone,
   recordTelegramAuthConfirmation,
   upsertTelegramLoginUser,
 } from "@/lib/telegram-deeplink-auth";
@@ -9,6 +10,7 @@ import { getPublicAppUrl } from "@/lib/site-config";
 import { getPublicSettings } from "@/app/actions/settings";
 import { buildTelegramAutoReplyPayload } from "@/lib/telegram-auto-reply";
 import { timingSafeStringEqual } from "@/lib/server-security";
+import { isTelegramPlaceholderPhone } from "@/lib/telegram-phone";
 
 export const runtime = "nodejs";
 
@@ -17,6 +19,12 @@ type TelegramUpdate = {
     chat: { id: number; type?: string };
     text?: string;
     from?: { id: number; is_bot?: boolean; first_name?: string; last_name?: string; username?: string };
+    contact?: {
+      phone_number: string;
+      first_name?: string;
+      last_name?: string;
+      user_id?: number;
+    };
   };
   callback_query?: {
     id: string;
@@ -46,6 +54,27 @@ async function sendTelegramRequest(method: string, body: Record<string, unknown>
   return data;
 }
 
+async function promptTelegramPhoneContact(chatId: number | string) {
+  await sendTelegramRequest("sendMessage", {
+    chat_id: chatId,
+    text:
+      "📱 Підтвердьте номер телефону (1 клік)\n\n" +
+      "Натисніть кнопку нижче, щоб ми автоматично підтягнули ваші попередні замовлення, адресу та не створювали дублікат профілю.",
+    reply_markup: {
+      keyboard: [
+        [
+          {
+            text: "📱 Поділитися номером телефону",
+            request_contact: true,
+          },
+        ],
+      ],
+      resize_keyboard: true,
+      one_time_keyboard: true,
+    },
+  });
+}
+
 export async function POST(request: Request) {
   try {
     const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
@@ -63,8 +92,87 @@ export async function POST(request: Request) {
 
     const update: TelegramUpdate = await request.json();
 
-    // Handle /start <uuid> — auth deep link from the site
-    const startText = update.message?.text ?? "";
+    // Handle native Telegram contact sharing (verified phone -> auto-merge guest profile)
+    if (
+      update.message?.contact &&
+      update.message.chat?.id &&
+      !update.message.from?.is_bot &&
+      (!update.message.chat.type || update.message.chat.type === "private")
+    ) {
+      const chatId = String(update.message.chat.id);
+      const senderId = update.message.from?.id ? String(update.message.from.id) : "";
+      const contactUserId = update.message.contact.user_id
+        ? String(update.message.contact.user_id)
+        : "";
+
+      if (!senderId || !contactUserId || senderId !== contactUserId) {
+        await sendTelegramRequest("sendMessage", {
+          chat_id: update.message.chat.id,
+          text: "⚠️ Будь ласка, надішліть саме свій номер через кнопку «Поділитися номером телефону» (переслані чужі контакти не приймаються).",
+          reply_markup: { remove_keyboard: true },
+        });
+        return NextResponse.json({ ok: true });
+      }
+
+      const firstName = (update.message.from?.first_name || "").trim();
+      const lastName = (update.message.from?.last_name || "").trim();
+      const userName =
+        [firstName, lastName].filter(Boolean).join(" ") ||
+        (update.message.from?.username || "").trim() ||
+        "Telegram User";
+
+      try {
+        const result = await linkVerifiedTelegramPhone({
+          chatId,
+          phone: update.message.contact.phone_number,
+          userName,
+        });
+
+        let replyText = "";
+        if (result.status === "merged") {
+          const extras: string[] = [];
+          if (result.mergedOrders > 0) extras.push(`замовлень: ${result.mergedOrders}`);
+          if (result.mergedBalances > 0) extras.push(`абонементів: ${result.mergedBalances}`);
+          const extrasLine = extras.length > 0 ? ` (підтягнуто ${extras.join(", ")})` : "";
+          replyText = `✅ Номер ${result.phone} підтверджено та об'єднано з вашим існуючим профілем${extrasLine}!\n\nМожете повернутися на сайт і продовжити оформлення замовлення.`;
+        } else if (result.status === "linked") {
+          replyText = `✅ Номер ${result.phone} успішно прив'язано до вашого профілю FoodBalance!\n\nМожете повернутися на сайт і продовжити оформлення.`;
+        } else if (result.status === "already_linked") {
+          replyText = `✅ Номер ${result.phone} уже прив'язаний до вашого профілю FoodBalance.`;
+        } else if (result.status === "conflict_other_telegram") {
+          replyText = `⚠️ Номер ${result.phone} уже прив'язаний до іншого Telegram-акаунта. Увійдіть через той акаунт або зверніться до нашої підтримки для перенесення.`;
+        } else if (result.status === "already_has_other_phone") {
+          replyText = `ℹ️ До вашого Telegram-акаунта вже прив'язано номер ${result.currentPhone}. Якщо потрібно змінити номер — оновіть його в налаштуваннях профілю на сайті або напишіть підтримці.`;
+        } else {
+          replyText = "⚠️ Підтримуються лише українські номери телефонів (+380...). Якщо у вас інший номер — зверніться до підтримки.";
+        }
+
+        await sendTelegramRequest("sendMessage", {
+          chat_id: update.message.chat.id,
+          text: replyText,
+          reply_markup: { remove_keyboard: true },
+        });
+      } catch (contactErr) {
+        console.error("Failed to link verified Telegram phone:", contactErr);
+        await sendTelegramRequest("sendMessage", {
+          chat_id: update.message.chat.id,
+          text: "⚠️ Не вдалося прив'язати номер. Спробуйте ще раз або зверніться до підтримки.",
+          reply_markup: { remove_keyboard: true },
+        });
+      }
+
+      return NextResponse.json({ ok: true });
+    }
+
+    // Handle /start <uuid> or /start phone — auth deep link from the site
+    const startText = (update.message?.text ?? "").trim();
+    if (startText === "/start phone" || startText === "/phone") {
+      if (update.message?.chat?.id && (!update.message.chat.type || update.message.chat.type === "private")) {
+        await promptTelegramPhoneContact(update.message.chat.id);
+        return NextResponse.json({ ok: true });
+      }
+    }
+
     if (startText.startsWith("/start ")) {
       const token = startText.slice(7).trim();
       if (UUID_RE.test(token)) {
@@ -114,8 +222,11 @@ export async function POST(request: Request) {
       const baseUrl = getPublicAppUrl(request);
 
       let returnUrl = baseUrl;
+      let needsPhoneShare = false;
       try {
-        await upsertTelegramLoginUser({ chatId, userName });
+        const tgUser = await upsertTelegramLoginUser({ chatId, userName });
+        needsPhoneShare = isTelegramPlaceholderPhone(tgUser.phone);
+
         const oneTimeToken = crypto.randomUUID();
         await prisma.authToken.create({
           data: {
@@ -146,6 +257,10 @@ export async function POST(request: Request) {
             ],
           },
         });
+
+        if (needsPhoneShare) {
+          await promptTelegramPhoneContact(update.callback_query.message.chat.id);
+        }
       }
 
       return NextResponse.json({ ok: true });

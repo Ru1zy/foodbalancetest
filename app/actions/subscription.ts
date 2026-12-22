@@ -136,9 +136,16 @@ export async function createSubscriptionPurchaseAction(
       if (contactCheck.phoneChanged) {
         const existingPhoneOwner = await tx.user.findUnique({
           where: { phone: contactCheck.phone },
-          select: { id: true },
+          select: { id: true, chatId: true, googleId: true, email: true },
         });
         if (existingPhoneOwner && existingPhoneOwner.id !== userId) {
+          if (
+            !existingPhoneOwner.chatId &&
+            !existingPhoneOwner.googleId &&
+            !existingPhoneOwner.email
+          ) {
+            throw new Error("PHONE_IN_USE_BY_GUEST");
+          }
           throw new Error("PHONE_IN_USE");
         }
 
@@ -278,6 +285,14 @@ export async function createSubscriptionPurchaseAction(
       }
     };
   } catch (error: unknown) {
+    if (error instanceof Error && error.message === "PHONE_IN_USE_BY_GUEST") {
+      return {
+        ok: false,
+        field: "phone" as const,
+        error:
+          "Цей номер уже є в базі від попередніх замовлень без авторизації. Відкрийте нашого Telegram-бота і натисніть «📱 Поділитися номером телефону» (або команду /phone), щоб автоматично об'єднати профілі в 1 клік.",
+      };
+    }
     if (
       (error instanceof Error && error.message === "PHONE_IN_USE") ||
       (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")

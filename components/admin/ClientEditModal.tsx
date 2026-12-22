@@ -26,6 +26,7 @@ type Client = {
 type Props = {
   client: Client;
   onClose: () => void;
+  onStartMerge?: (clientId: string) => void;
 };
 
 const PACKAGE_OPTIONS = [
@@ -40,7 +41,7 @@ const PACKAGE_OPTIONS = [
   "Indiv",
 ];
 
-export default function ClientEditModal({ client, onClose }: Props) {
+export default function ClientEditModal({ client, onClose, onStartMerge }: Props) {
   const router = useRouter();
   const [name, setName] = useState(client.name);
   const [phone, setPhone] = useState(client.phone);
@@ -181,7 +182,7 @@ export default function ClientEditModal({ client, onClose }: Props) {
       />
 
       {/* Modal */}
-      <div className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-full max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-sm">
+      <div className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-1.5rem)] sm:w-full max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm">
         <div className="mb-6 flex items-center justify-between border-b border-gray-200 dark:border-slate-700 pb-4">
           <h2 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Редагувати клієнта</h2>
           <button
@@ -411,30 +412,44 @@ export default function ClientEditModal({ client, onClose }: Props) {
             </div>
           )}
 
-          <div className="flex gap-3 border-t border-gray-200 dark:border-slate-700 pt-4">
-            <button
-              onClick={handleDeleteClient}
-              disabled={isPending}
-              className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 px-4 py-3 text-sm font-bold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
-              title="Повне видалення клієнта та всієї його історії"
-            >
-              Видалити
-            </button>
-            <div className="flex-1" />
-            <button
-              onClick={handleSave}
-              disabled={isPending}
-              className="rounded-xl bg-blue-600 py-3 px-8 text-sm font-bold text-white shadow-sm transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isPending ? "Збереження..." : "Зберегти зміни"}
-            </button>
-            <button
-              onClick={onClose}
-              disabled={isPending}
-              className="rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-6 py-3 text-sm font-semibold text-gray-700 dark:text-slate-300 transition hover:bg-gray-50 dark:bg-slate-950 disabled:opacity-50"
-            >
-              Скасувати
-            </button>
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 border-t border-gray-200 dark:border-slate-700 pt-4">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+              <button
+                onClick={handleDeleteClient}
+                disabled={isPending}
+                className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-red-600 transition hover:bg-red-100 disabled:opacity-50 cursor-pointer text-center"
+                title="Повне видалення клієнта та всієї його історії"
+              >
+                Видалити
+              </button>
+              {onStartMerge && (
+                <button
+                  type="button"
+                  onClick={() => onStartMerge(client.id)}
+                  disabled={isPending}
+                  className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-indigo-700 dark:text-indigo-300 transition hover:bg-indigo-100 dark:hover:bg-indigo-900/50 disabled:opacity-50 cursor-pointer text-center whitespace-nowrap"
+                  title="Об'єднати цей профіль з дублікатом"
+                >
+                  🔗 Об&apos;єднати дубль
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+              <button
+                onClick={handleSave}
+                disabled={isPending}
+                className="rounded-xl bg-blue-600 py-2.5 sm:py-3 px-4 sm:px-7 text-xs sm:text-sm font-bold text-white shadow-sm transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer text-center"
+              >
+                {isPending ? "Збереження..." : "Зберегти зміни"}
+              </button>
+              <button
+                onClick={onClose}
+                disabled={isPending}
+                className="rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-gray-700 dark:text-slate-300 transition hover:bg-gray-50 dark:bg-slate-950 disabled:opacity-50 cursor-pointer text-center"
+              >
+                Скасувати
+              </button>
+            </div>
           </div>
         </div>
       </div>

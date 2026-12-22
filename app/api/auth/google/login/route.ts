@@ -30,6 +30,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawReturnTo = searchParams.get("returnTo");
   const returnTo = rawReturnTo ? safeRelativePath(rawReturnTo) : null;
+  const mode = searchParams.get("mode") === "link" ? "link" : "login";
 
   const response = NextResponse.redirect(googleAuthUrl.toString());
   response.cookies.set("google_oauth_state", state, {
@@ -39,6 +40,18 @@ export async function GET(request: Request) {
     maxAge: 10 * 60, // 10 minutes
     path: "/",
   });
+
+  if (mode === "link") {
+    response.cookies.set("google_oauth_mode", "link", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 10 * 60,
+      path: "/",
+    });
+  } else {
+    response.cookies.delete("google_oauth_mode");
+  }
 
   if (rawReturnTo && returnTo) {
     response.cookies.set("google_oauth_return_to", returnTo, {

@@ -22,9 +22,10 @@ function AuthModalWatcher() {
       openAuthModal({
         badge: "🎟️ Персональна знижка до -15%",
         title: "Вхід для оформлення абонемента",
-        subtitle: "Щоб отримати знижку на абонемент та продовжити, будь ласка, увійдіть або зареєструйтесь",
-        promoNotice: "Увійдіть через Telegram або Google, щоб закріпити вигідний тариф та активувати знижку.",
+        subtitle: "Для покупки та використання абонемента потрібен Telegram — туди надходять сповіщення про доставки та списання днів.",
+        promoNotice: "Рекомендуємо увійти одразу через Telegram. Якщо увійдете через Google, Telegram можна буде підключити у профілі перед покупкою.",
         returnTo,
+        telegramRequired: true,
       });
     } else if (authType === "review") {
       openAuthModal({
@@ -47,7 +48,7 @@ function AuthModalWatcher() {
 }
 
 export default function GlobalAuthModal() {
-  const { isOpen, closeAuthModal, title, subtitle, badge, promoNotice, returnTo } = useAuthModal();
+  const { isOpen, closeAuthModal, title, subtitle, badge, promoNotice, returnTo, telegramRequired } = useAuthModal();
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
 
   useEffect(() => {
@@ -98,6 +99,7 @@ export default function GlobalAuthModal() {
           subtitle={subtitle}
           badge={badge}
           promoNotice={promoNotice}
+          telegramRequired={telegramRequired}
         />
       </div>
     </div>

@@ -130,7 +130,8 @@ export async function POST(request: Request) {
     if (!existingUser.chatId) {
       return NextResponse.json(
         {
-          message: "Цей номер вже зареєстрований, але не прив'язаний до Telegram. Зверніться до підтримки.",
+          message:
+            "Цей номер уже є в базі від попередніх замовлень без прив'язаного Telegram. Увійдіть через Telegram і натисніть «📱 Поділитися номером телефону» у боті — профілі об'єднаються автоматично (а Google можна буде прив'язати у профілі), або зверніться до підтримки.",
           ok: false,
         },
         { status: 400 }
