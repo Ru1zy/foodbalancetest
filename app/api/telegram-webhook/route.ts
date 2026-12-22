@@ -173,6 +173,25 @@ export async function POST(request: Request) {
       }
     }
 
+    if (startText.startsWith("/start link_")) {
+      const token = startText.slice(12).trim();
+      if (UUID_RE.test(token)) {
+        const chatId = update.message!.chat.id;
+
+        await sendTelegramRequest("sendMessage", {
+          chat_id: chatId,
+          text: "🔗 Підтвердіть підключення Telegram до вашого профілю FoodBalance\n\nНатискайте кнопку лише якщо ВИ самі щойно почали прив'язку в профілі на сайті.",
+          reply_markup: {
+            inline_keyboard: [[
+              { text: "🔗 Підтвердити підключення", callback_data: `link_${token}` }
+            ]]
+          }
+        });
+
+        return NextResponse.json({ ok: true });
+      }
+    }
+
     if (startText.startsWith("/start ")) {
       const token = startText.slice(7).trim();
       if (UUID_RE.test(token)) {
@@ -190,6 +209,54 @@ export async function POST(request: Request) {
 
         return NextResponse.json({ ok: true });
       }
+    }
+
+    // Handle link confirmation button press (Google/site session -> attach Telegram without creating a duplicate shell)
+    if (update.callback_query?.data?.startsWith("link_")) {
+      const token = update.callback_query.data.slice(5).trim();
+      if (!UUID_RE.test(token)) {
+        await sendTelegramRequest("answerCallbackQuery", {
+          callback_query_id: update.callback_query.id,
+          text: "Недійсне посилання для підключення. Спробуйте ще раз.",
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true });
+      }
+
+      const chatId = String(update.callback_query.from.id);
+      const firstName = (update.callback_query.from.first_name || "").trim();
+      const lastName = (update.callback_query.from.last_name || "").trim();
+      const userName = [firstName, lastName].filter(Boolean).join(" ") ||
+                       (update.callback_query.from.username || "").trim() ||
+                       "Telegram User";
+
+      try {
+        await recordTelegramAuthConfirmation({ token, chatId, userName });
+      } catch (error) {
+        console.error("Failed to confirm Telegram link:", error);
+        await sendTelegramRequest("answerCallbackQuery", {
+          callback_query_id: update.callback_query.id,
+          text: "Не вдалося підтвердити підключення. Спробуйте ще раз.",
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: false }, { status: 500 });
+      }
+
+      await sendTelegramRequest("answerCallbackQuery", {
+        callback_query_id: update.callback_query.id,
+        text: "✅ Підключення підтверджено!",
+      });
+
+      if (update.callback_query.message) {
+        await sendTelegramRequest("editMessageText", {
+          chat_id: update.callback_query.message.chat.id,
+          message_id: update.callback_query.message.message_id,
+          text: "✅ Telegram підтверджено!\n\nПоверніться на відкриту вкладку сайту FoodBalance — ваш Telegram автоматично прив'яжеться до профілю за кілька секунд.",
+          reply_markup: { inline_keyboard: [] },
+        });
+      }
+
+      return NextResponse.json({ ok: true });
     }
 
     // Handle confirm button press

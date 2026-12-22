@@ -503,23 +503,36 @@ export function CheckoutCustomerForm({
               <button
                 type="submit"
                 disabled={isPending || (cartTotalDays === 0 && cartItems.length === 0)}
-                className={`inline-flex w-full items-center justify-center rounded-2xl px-6 py-4 text-base font-bold transition-all duration-200 ease-out active:scale-95 sm:w-full ${
+                className={`inline-flex w-full flex-wrap items-center justify-center gap-x-1.5 rounded-2xl px-4 sm:px-6 py-4 text-center text-base font-bold leading-snug transition-all duration-200 ease-out active:scale-95 sm:w-full ${
                   isPending || (cartTotalDays === 0 && cartItems.length === 0)
                     ? "cursor-not-allowed bg-slate-200 text-slate-400"
                     : "bg-emerald-600 text-white hover:bg-emerald-700 shadow-md hover:shadow-lg cursor-pointer"
                 }`}
               >
-                {isPending
-                  ? "Надсилаємо..."
-                  : grandGrossTotal === 0
-                  ? promoDiscountAmount > 0 && totalBalanceDaysUsedAcrossCart === 0
-                    ? "Підтвердити замовлення (0 ₴)"
-                    : "Оформити з абонемента (0 ₴)"
-                  : totalBalanceDaysUsedAcrossCart > 0
-                  ? `Підтвердити замовлення (${grandGrossTotal} ₴)`
-                  : isIndivPackage(selectedPackageRaw ?? undefined) && orderTotalUah === 0
-                  ? "Надіслати заявку"
-                  : `Підтвердити замовлення (${grandGrossTotal} ₴)`}
+                {isPending ? (
+                  "Надсилаємо..."
+                ) : grandGrossTotal === 0 ? (
+                  promoDiscountAmount > 0 && totalBalanceDaysUsedAcrossCart === 0 ? (
+                    <>
+                      <span>Підтвердити замовлення</span>
+                      <span className="whitespace-nowrap">(0 ₴)</span>
+                    </>
+                  ) : (
+                    "Оформити з абонемента"
+                  )
+                ) : totalBalanceDaysUsedAcrossCart > 0 ? (
+                  <>
+                    <span>Підтвердити замовлення</span>
+                    <span className="whitespace-nowrap">({grandGrossTotal} ₴)</span>
+                  </>
+                ) : isIndivPackage(selectedPackageRaw ?? undefined) && orderTotalUah === 0 ? (
+                  "Надіслати заявку"
+                ) : (
+                  <>
+                    <span>Підтвердити замовлення</span>
+                    <span className="whitespace-nowrap">({grandGrossTotal} ₴)</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

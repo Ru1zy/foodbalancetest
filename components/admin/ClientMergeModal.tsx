@@ -78,7 +78,9 @@ export default function ClientMergeModal({
 
   const mergedPreview = useMemo(() => {
     if (!keepClient || !absorbClient) return null;
-    const profile = computeMergedUserProfile(keepClient, absorbClient);
+    const profile = computeMergedUserProfile(keepClient, absorbClient, {
+      preferSourceNameIfTargetHasPlaceholderPhone: true,
+    });
 
     // Combine remaining balance days per packageId
     const balanceMap = new Map<string, number>();

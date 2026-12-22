@@ -27,11 +27,14 @@ import { uploadReceiptAction } from "@/app/actions/upload-receipt";
 import {
   dateForMenuDayOfWeek,
   earliestMenuDeliveryDateFromCartDays,
+  getDeliveryYmdForDayOfWeek,
+  getMenuWeekMondayYmd,
   getOrderDiscount,
   getOrderPriceBreakdown,
   getOrderTotalUah,
   getPackageLimit,
   getSportExtraDailyPrice,
+  parseOpenWeekMonday,
   type OrderingMode,
   type PackageType,
 } from "@/lib/order-logic";
@@ -229,6 +232,34 @@ export default function CheckoutPageImpl({
       unsubFinish();
     };
   }, []);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+    const prune = () => {
+      const activeWeekMondayYmd = parseOpenWeekMonday(orderingMode)
+        ? getMenuWeekMondayYmd(new Date(), orderingMode)
+        : null;
+      const removed = useOrderStore.getState().pruneExpiredCart({
+        activeWeekMondayYmd,
+        tariffs,
+      });
+      if (removed > 0) {
+        toast("Застарілі дні з минулим терміном замовлення прибрано з кошика", {
+          icon: "🕒",
+        });
+      }
+    };
+    prune();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") prune();
+    };
+    window.addEventListener("focus", prune);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", prune);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [hasHydrated, orderingMode, tariffs]);
 
   const savedAddresses = useMemo(
     () => parseUserAddresses(authenticatedUser?.address || customerProfile.address),
@@ -867,6 +898,18 @@ export default function CheckoutPageImpl({
     if (!pkg || cartData.totalDays === 0 || !deliveryDate) {
       return null;
     }
+    const sortedDays = [...cartData.days].sort(
+      (left, right) => (menuDayByItemId[left.dayId] ?? 99) - (menuDayByItemId[right.dayId] ?? 99),
+    );
+    const weekMondayYmd = getMenuWeekMondayYmd(new Date(), orderingMode);
+    const dayDatesById: Record<string, string> = {};
+    for (const day of sortedDays) {
+      const dow = menuDayByItemId[day.dayId];
+      const ymd = dow ? getDeliveryYmdForDayOfWeek(dow, weekMondayYmd) : null;
+      if (ymd) {
+        dayDatesById[day.dayId] = ymd;
+      }
+    }
     return {
       id: `cart-item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       packageType: pkg,
@@ -876,14 +919,17 @@ export default function CheckoutPageImpl({
           : selectedPackageRaw ?? pkg,
       cartData: {
         ...cartData,
+        days: sortedDays,
         extraKcal: pkg === "Sport" && draftExtraKcal > 0 ? draftExtraKcal : undefined,
       },
       deliveryDate: deliveryDate.toISOString(),
       unitPrice: orderTotalUah,
-      dayCount: cartData.totalDays,
+      dayCount: sortedDays.length,
       dayLabels: summaryDays.map((day) => `${day.dayName} (${day.scheduleLabel})`),
       quantity: draftQuantity,
       extraKcal: pkg === "Sport" && draftExtraKcal > 0 ? draftExtraKcal : undefined,
+      weekMondayYmd,
+      dayDatesById,
     };
   };
 

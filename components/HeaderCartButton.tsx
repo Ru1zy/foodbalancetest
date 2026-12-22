@@ -12,12 +12,29 @@ export default function HeaderCartButton() {
   const [hasHydrated, setHasHydrated] = useState(false);
 
   useEffect(() => {
+    const prune = () => useOrderStore.getState().pruneExpiredCart();
     const unsubHydrate = useOrderStore.persist.onHydrate(() => setHasHydrated(false));
-    const unsubFinish = useOrderStore.persist.onFinishHydration(() => setHasHydrated(true));
-    setHasHydrated(useOrderStore.persist.hasHydrated());
+    const unsubFinish = useOrderStore.persist.onFinishHydration(() => {
+      prune();
+      setHasHydrated(true);
+    });
+    const hydrated = useOrderStore.persist.hasHydrated();
+    if (hydrated) {
+      prune();
+    }
+    setHasHydrated(hydrated);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") prune();
+    };
+    window.addEventListener("focus", prune);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
       unsubHydrate();
       unsubFinish();
+      window.removeEventListener("focus", prune);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 

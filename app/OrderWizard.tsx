@@ -5,7 +5,12 @@ import Link from "next/link";
 
 import type { MenuItem } from "@/lib/menu-types";
 import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
-import { getSelectableMenuDayNumbers, type OrderingMode } from "@/lib/order-logic";
+import {
+  getMenuWeekMondayYmd,
+  getSelectableMenuDayNumbers,
+  parseOpenWeekMonday,
+  type OrderingMode,
+} from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 import { parsePackageType } from "@/lib/package-coerce";
 import { getDaySelectedCount, isDaySelectionComplete, isIndivPackage } from "@/lib/order-selection";
@@ -103,6 +108,26 @@ export default function OrderWizard({
     const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
     window.history.replaceState(null, "", cleanUrl);
   }, [hasHydrated]);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+    const prune = () => {
+      const activeWeekMondayYmd = parseOpenWeekMonday(orderingMode)
+        ? getMenuWeekMondayYmd(new Date(), orderingMode)
+        : null;
+      useOrderStore.getState().pruneExpiredCart({ activeWeekMondayYmd });
+    };
+    prune();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") prune();
+    };
+    window.addEventListener("focus", prune);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", prune);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [hasHydrated, orderingMode]);
 
   const { draftDays, draftComplete, canCheckout, totalDaysCount, totalPackagesCount, hasCartContent, cartLabel } = useMemo(() => {
     if (!hasHydrated) {

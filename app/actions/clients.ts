@@ -305,6 +305,7 @@ export async function mergeClients(
       mergeUserAccountsInTx(tx, {
         keepUserId,
         absorbUserId,
+        preferSourceNameIfTargetHasPlaceholderPhone: true,
       }),
     );
 

@@ -1,7 +1,16 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { PackageType } from "@/lib/order-logic";
-import { getPackageLimit, getOrderTotalUah } from "@/lib/order-logic";
+import {
+  getDeliveryYmdForDayOfWeek,
+  getPackageLimit,
+  getOrderTotalUah,
+} from "@/lib/order-logic";
+import {
+  migrateLegacyOrderPersistedState,
+  pruneExpiredOrderData,
+  type PruneOrderOptions,
+} from "@/lib/cart-expiry";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import type { OrderCartData } from "@/app/actions/order-impl";
 
@@ -37,6 +46,10 @@ export type CartItem = {
   quantity: number;
   /** Extra calories for Sport Active+ (0, 100..1000). */
   extraKcal?: number;
+  /** ISO YYYY-MM-DD (Europe/Kyiv) of the menu week Monday when this item was assembled. */
+  weekMondayYmd?: string;
+  /** Map from Menu.id -> concrete ISO YYYY-MM-DD delivery date for expiry checks. */
+  dayDatesById?: Record<string, string>;
 };
 
 export type CustomerProfile = {
@@ -63,6 +76,10 @@ export interface OrderStore {
   selectedPackage: string | null;
   /** Weekday indices as strings `"1"`…`"7"` (menu week days). */
   selectedDates: string[];
+  /** ISO YYYY-MM-DD (Europe/Kyiv) of the menu week Monday for the current draft. */
+  draftWeekMondayYmd: string | null;
+  /** Map from weekday string `"1"`..`"7"` or `Menu.id` -> ISO YYYY-MM-DD delivery date. */
+  draftDayDates: Record<string, string>;
   /** Wizard screen: 1 = package, 2 = days, 3 = dishes. */
   step: number;
   showSushkaOptions: boolean;
@@ -80,7 +97,7 @@ export interface OrderStore {
     extraKcal: number,
     tariffs?: { name: string; basePrice: number }[],
   ) => void;
-  incrementDish: (dayId: string, dishId: string) => void;
+  incrementDish: (dayId: string, dishId: string, dayDateYmd?: string, weekMondayYmd?: string) => void;
   decrementDish: (dayId: string, dishId: string) => void;
   setCustomerProfile: (profile: Partial<CustomerProfile>) => void;
   setPackage: (packageType: PackageType) => void;
@@ -89,10 +106,10 @@ export interface OrderStore {
   /** Toggle Individual Selection for ONE day; only that day's selections clear. */
   toggleCustomMode: (dayId: string, value: boolean) => void;
   setStep: (step: number) => void;
-  setSelectedDates: (dates: string[]) => void;
+  setSelectedDates: (dates: string[], weekMondayYmd?: string) => void;
   resetWizard: () => void;
   hardReset: () => void;
-  setSelection: (dayId: string, category: string, dishIndex: number) => void;
+  setSelection: (dayId: string, category: string, dishIndex: number, dayDateYmd?: string, weekMondayYmd?: string) => void;
   clearSelections: () => void;
   clearDaySelections: (dayId: string) => void;
   addCartItem: (item: CartItem) => void;
@@ -100,6 +117,7 @@ export interface OrderStore {
   incrementQuantity: (cartItemId: string) => void;
   decrementQuantity: (cartItemId: string) => void;
   clearCart: () => void;
+  pruneExpiredCart: (options?: PruneOrderOptions) => number;
   getCartTotal: () => number;
 }
 
@@ -129,6 +147,8 @@ export const useOrderStore = create<OrderStore>()(
       customModeDays: {},
       selectedPackage: null,
       selectedDates: [],
+      draftWeekMondayYmd: null,
+      draftDayDates: {},
       step: 1,
       showSushkaOptions: false,
       setShowSushkaOptions: (showSushkaOptions) => set({ showSushkaOptions }),
@@ -199,6 +219,8 @@ export const useOrderStore = create<OrderStore>()(
       selectedPackage: packageType,
       selections: {},
       customModeDays: {},
+      draftWeekMondayYmd: null,
+      draftDayDates: {},
     })),
 
   selectWizardPackage: (packageType) =>
@@ -209,6 +231,8 @@ export const useOrderStore = create<OrderStore>()(
         selections: pkgChanged ? {} : state.selections,
         selectedDates: pkgChanged ? [] : state.selectedDates,
         customModeDays: pkgChanged ? {} : state.customModeDays,
+        draftWeekMondayYmd: pkgChanged ? null : state.draftWeekMondayYmd,
+        draftDayDates: pkgChanged ? {} : state.draftDayDates,
         draftExtraKcal: pkgChanged ? 0 : state.draftExtraKcal,
         draftQuantity: pkgChanged ? 1 : state.draftQuantity,
         step: 2,
@@ -231,9 +255,35 @@ export const useOrderStore = create<OrderStore>()(
 
   setStep: (step) => set({ step }),
 
-  setSelectedDates: (dates) =>
-    set({
-      selectedDates: normalizeSelectedDateStrings(dates),
+  setSelectedDates: (dates, weekMondayYmd) =>
+    set((state) => {
+      const normalized = normalizeSelectedDateStrings(dates);
+      const nextWeekMonday =
+        normalized.length === 0 ? null : weekMondayYmd ?? state.draftWeekMondayYmd;
+      const nextDayDates: Record<string, string> = {};
+
+      for (const [k, v] of Object.entries(state.draftDayDates)) {
+        // Preserve menu-row dayId stamps while pruning unselected weekday strings
+        if (!/^[1-7]$/.test(k)) {
+          nextDayDates[k] = v;
+        }
+      }
+      for (const dow of normalized) {
+        const computed = nextWeekMonday
+          ? getDeliveryYmdForDayOfWeek(Number(dow), nextWeekMonday)
+          : null;
+        if (computed) {
+          nextDayDates[dow] = computed;
+        } else if (state.draftDayDates[dow]) {
+          nextDayDates[dow] = state.draftDayDates[dow];
+        }
+      }
+
+      return {
+        selectedDates: normalized,
+        draftWeekMondayYmd: nextWeekMonday,
+        draftDayDates: normalized.length === 0 && Object.keys(state.selections).length === 0 ? {} : nextDayDates,
+      };
     }),
 
   resetWizard: () =>
@@ -242,6 +292,8 @@ export const useOrderStore = create<OrderStore>()(
       selectedPackage: null,
       selectedDates: [],
       customModeDays: {},
+      draftWeekMondayYmd: null,
+      draftDayDates: {},
       showSushkaOptions: false,
       draftExtraKcal: 0,
       draftQuantity: 1,
@@ -254,14 +306,20 @@ export const useOrderStore = create<OrderStore>()(
       selectedDates: [],
       customModeDays: {},
       selections: {},
+      draftWeekMondayYmd: null,
+      draftDayDates: {},
       cartItems: [],
       showSushkaOptions: false,
       draftExtraKcal: 0,
       draftQuantity: 1,
     }),
 
-  setSelection: (dayId, category, dishIndex) =>
+  setSelection: (dayId, category, dishIndex, dayDateYmd, weekMondayYmd) =>
     set((state) => ({
+      draftWeekMondayYmd: weekMondayYmd ?? state.draftWeekMondayYmd,
+      draftDayDates: dayDateYmd
+        ? { ...state.draftDayDates, [dayId]: dayDateYmd }
+        : state.draftDayDates,
       selections: {
         ...state.selections,
         [dayId]: {
@@ -271,7 +329,7 @@ export const useOrderStore = create<OrderStore>()(
       },
     })),
 
-  incrementDish: (dayId, dishId) =>
+  incrementDish: (dayId, dishId, dayDateYmd, weekMondayYmd) =>
     set((state) => {
       const { limit: packageLimit } = getPackageLimit(state.selectedPackage ?? undefined);
       const isIndiv = state.selectedPackage?.toLowerCase().includes("інд") ||
@@ -302,6 +360,10 @@ export const useOrderStore = create<OrderStore>()(
 
       // Allow increment
       return {
+        draftWeekMondayYmd: weekMondayYmd ?? state.draftWeekMondayYmd,
+        draftDayDates: dayDateYmd
+          ? { ...state.draftDayDates, [dayId]: dayDateYmd }
+          : state.draftDayDates,
         selections: {
           ...state.selections,
           [dayId]: {
@@ -356,12 +418,14 @@ export const useOrderStore = create<OrderStore>()(
 
   clearDaySelections: (dayId) =>
     set((state) => {
-      if (!state.selections[dayId]) {
+      if (!state.selections[dayId] && !state.draftDayDates[dayId]) {
         return state;
       }
       const next = { ...state.selections };
       delete next[dayId];
-      return { selections: next };
+      const nextDayDates = { ...state.draftDayDates };
+      delete nextDayDates[dayId];
+      return { selections: next, draftDayDates: nextDayDates };
     }),
 
   addCartItem: (item) =>
@@ -406,6 +470,30 @@ export const useOrderStore = create<OrderStore>()(
       cartItems: [],
     })),
 
+  pruneExpiredCart: (options) => {
+    const state = get();
+    const { changed, removedCount, nextState } = pruneExpiredOrderData(
+      {
+        selectedPackage: state.selectedPackage,
+        selectedDates: state.selectedDates,
+        selections: state.selections,
+        customModeDays: state.customModeDays,
+        draftWeekMondayYmd: state.draftWeekMondayYmd,
+        draftDayDates: state.draftDayDates,
+        cartItems: state.cartItems,
+        draftExtraKcal: state.draftExtraKcal,
+        draftQuantity: state.draftQuantity,
+        step: state.step,
+        showSushkaOptions: state.showSushkaOptions,
+      },
+      options,
+    );
+    if (changed) {
+      set(nextState);
+    }
+    return removedCount;
+  },
+
   getCartTotal: () => {
     const state = get();
     return state.cartItems.reduce(
@@ -416,11 +504,43 @@ export const useOrderStore = create<OrderStore>()(
 }),
     {
       name: "food-balance-storage",
+      version: 2,
+      migrate: (persistedState, version) => {
+        const migrated = migrateLegacyOrderPersistedState(persistedState, version);
+        return {
+          customerProfile: (migrated.customerProfile as CustomerProfile | undefined) ?? {
+            address: "",
+            chatId: "",
+            cutlery: 0,
+            isAuthenticated: false,
+            name: "",
+            notes: "",
+            phone: "",
+            userId: "",
+            username: "",
+          },
+          customModeDays: (migrated.customModeDays as Record<string, boolean> | undefined) ?? {},
+          selectedPackage: (migrated.selectedPackage as string | null | undefined) ?? null,
+          selectedDates: (migrated.selectedDates as string[] | undefined) ?? [],
+          draftWeekMondayYmd: (migrated.draftWeekMondayYmd as string | null | undefined) ?? null,
+          draftDayDates: (migrated.draftDayDates as Record<string, string> | undefined) ?? {},
+          showSushkaOptions: Boolean(migrated.showSushkaOptions),
+          selections: (migrated.selections as Selections | undefined) ?? {},
+          cartItems: (migrated.cartItems as CartItem[] | undefined) ?? [],
+          draftExtraKcal: typeof migrated.draftExtraKcal === "number" ? migrated.draftExtraKcal : 0,
+          draftQuantity: typeof migrated.draftQuantity === "number" ? migrated.draftQuantity : 1,
+        };
+      },
+      onRehydrateStorage: () => (state) => {
+        state?.pruneExpiredCart();
+      },
       partialize: (state) => ({
         customerProfile: state.customerProfile,
         customModeDays: state.customModeDays,
         selectedPackage: state.selectedPackage,
         selectedDates: state.selectedDates,
+        draftWeekMondayYmd: state.draftWeekMondayYmd,
+        draftDayDates: state.draftDayDates,
         showSushkaOptions: state.showSushkaOptions,
         selections: state.selections,
         cartItems: state.cartItems,

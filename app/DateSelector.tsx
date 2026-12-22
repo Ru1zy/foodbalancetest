@@ -5,6 +5,7 @@ import type { MenuItem } from "@/lib/menu-types";
 import { getMenuRowIdsForPackageDay } from "@/lib/menu-for-package";
 import {
   getMenuWeekMonday,
+  getMenuWeekMondayYmd,
   getSelectableMenuDayNumbers,
   getSportExtraDailyPrice,
   isNextWeekOpen,
@@ -107,15 +108,19 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
       if (!pkg) {
         return;
       }
+      const weekMondayYmd = getMenuWeekMondayYmd(new Date(), orderingMode);
       if (isOn) {
         const ids = getMenuRowIdsForPackageDay(menuItems, pkg, dow);
         ids.forEach((id) => clearDaySelections(id));
-        setSelectedDates(selectedDates.filter((d) => d !== key));
+        setSelectedDates(
+          selectedDates.filter((d) => d !== key),
+          weekMondayYmd,
+        );
       } else {
-        setSelectedDates([...selectedDates, key]);
+        setSelectedDates([...selectedDates, key], weekMondayYmd);
       }
     },
-    [clearDaySelections, menuItems, pkg, selectedDates, setSelectedDates],
+    [clearDaySelections, menuItems, orderingMode, pkg, selectedDates, setSelectedDates],
   );
 
   const shell = (title: string, children: ReactNode) => (

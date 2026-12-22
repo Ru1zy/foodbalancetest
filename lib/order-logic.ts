@@ -504,6 +504,42 @@ export function getMenuWeekMonday(reference: Date = new Date(), orderingMode?: s
   return getTargetMonday(getKyivParts(reference), orderingMode, reference);
 }
 
+/** ISO `YYYY-MM-DD` (Europe/Kyiv) of the Monday that starts the active menu week. */
+export function getMenuWeekMondayYmd(reference: Date = new Date(), orderingMode?: string): string {
+  const monday = getMenuWeekMonday(reference, orderingMode);
+  return `${monday.getUTCFullYear()}-${padTwo(monday.getUTCMonth() + 1)}-${padTwo(monday.getUTCDate())}`;
+}
+
+/** ISO `YYYY-MM-DD` for weekday index 1–7 within the given `YYYY-MM-DD` week Monday. */
+export function getDeliveryYmdForDayOfWeek(dayOfWeek: number, weekMondayYmd: string): string | null {
+  if (!Number.isInteger(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 7) {
+    return null;
+  }
+  const monday = parseOpenWeekMonday(formatOpenOrderingMode(weekMondayYmd));
+  if (!monday) {
+    return null;
+  }
+  const target = getTargetDate(dayOfWeek, monday);
+  return `${target.getUTCFullYear()}-${padTwo(target.getUTCMonth() + 1)}-${padTwo(target.getUTCDate())}`;
+}
+
+/**
+ * Checks whether a concrete delivery date (`YYYY-MM-DD`, Europe/Kyiv) is still
+ * strictly before its ordering deadline (same rule as `isDaySelectable`, DST-safe):
+ * - Mon: Saturday 23:00 Kyiv
+ * - Tue–Sat: 2 days prior at 20:00 Kyiv
+ * - Sun: Thursday 20:00 Kyiv
+ */
+export function isYmdBeforeOrderDeadline(ymd: string, reference: Date = new Date()): boolean {
+  const targetDate = parseOpenWeekMonday(formatOpenOrderingMode(ymd));
+  if (!targetDate) {
+    return false;
+  }
+  const nowKyiv = constructUTCFromKyiv(getKyivParts(reference));
+  const deadline = getDeadlineForDay(targetDate);
+  return nowKyiv.getTime() < deadline.getTime();
+}
+
 /** Calendar date for a menu day index 1–7 within the current menu week. */
 export function dateForMenuDayOfWeek(
   dayOfWeek: number,

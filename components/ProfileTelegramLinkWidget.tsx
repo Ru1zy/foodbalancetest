@@ -152,7 +152,7 @@ export default function ProfileTelegramLinkWidget({
       setAuthToken(data.token);
       setIsPolling(true);
 
-      const telegramUrl = `https://t.me/${BOT_USERNAME}?start=${data.token}`;
+      const telegramUrl = `https://t.me/${BOT_USERNAME}?start=link_${data.token}`;
       if (newTab && !newTab.closed) {
         newTab.location.href = telegramUrl;
       } else {
@@ -167,7 +167,7 @@ export default function ProfileTelegramLinkWidget({
     }
   };
 
-  const telegramBotUrl = authToken ? `https://t.me/${BOT_USERNAME}?start=${authToken}` : "#";
+  const telegramBotUrl = authToken ? `https://t.me/${BOT_USERNAME}?start=link_${authToken}` : "#";
 
   return (
     <div className="space-y-2.5">
@@ -178,7 +178,7 @@ export default function ProfileTelegramLinkWidget({
             <span>Очікуємо підтвердження у Telegram...</span>
           </div>
           <p className="text-xs text-sky-800 dark:text-sky-300 leading-relaxed">
-            Натисніть <b>«✅ Підтвердити вхід»</b> у боті — ваш Telegram автоматично прив&apos;яжеться до цього профілю.
+            Натисніть <b>«🔗 Підтвердити підключення»</b> у боті та поверніться на цю вкладку — ваш Telegram автоматично прив&apos;яжеться до цього профілю.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <a

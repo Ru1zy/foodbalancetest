@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
+  getDeliveryYmdForDayOfWeek,
+  getMenuWeekMondayYmd,
   getPackageLimit,
   getSportExtraDailyPrice,
   isDaySelectable,
@@ -60,9 +62,11 @@ type MealSectionProps = {
   packageLimit: PackageLimitInfo;
   selections: Record<string, Record<string, number>>;
   progressByDay: Record<string, { selectedCount: number; isComplete: boolean }>;
-  incrementDish: (dayId: string, dishId: string) => void;
+  dayDateYmd?: string;
+  weekMondayYmd?: string;
+  incrementDish: (dayId: string, dishId: string, dayDateYmd?: string, weekMondayYmd?: string) => void;
   decrementDish: (dayId: string, dishId: string) => void;
-  setSelection: (dayId: string, category: string, dishIndex: number) => void;
+  setSelection: (dayId: string, category: string, dishIndex: number, dayDateYmd?: string, weekMondayYmd?: string) => void;
 };
 
 function MealSection({
@@ -77,6 +81,8 @@ function MealSection({
   packageLimit,
   selections,
   progressByDay,
+  dayDateYmd,
+  weekMondayYmd,
   incrementDish,
   decrementDish,
   setSelection,
@@ -179,7 +185,7 @@ function MealSection({
                         e.preventDefault();
                         e.stopPropagation();
                         if (disabled || isAtLimit) return;
-                        incrementDish(itemId, dishId);
+                        incrementDish(itemId, dishId, dayDateYmd, weekMondayYmd);
                       }}
                       className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 text-base font-bold text-white transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 shadow-xs"
                     >
@@ -201,7 +207,7 @@ function MealSection({
               disabled={disabled}
               onClick={() => {
                 if (disabled) return;
-                setSelection(itemId, category as string, idx);
+                setSelection(itemId, category as string, idx, dayDateYmd, weekMondayYmd);
               }}
             />
           );
@@ -693,90 +699,110 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                   )}
 
                   <div className="flex-grow">
-                    <MealSection
-                      itemId={currentDayItem.id}
-                      category="breakfast"
-                      title="Сніданок"
-                      options={currentDayItem.dishes.breakfast}
-                      disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
-                      pkg={pkg}
-                      isSushka={isSushka}
-                      indivSelected={indivSelected}
-                      packageLimit={packageLimit}
-                      selections={selections}
-                      progressByDay={progressByDay}
-                      incrementDish={incrementDish}
-                      decrementDish={decrementDish}
-                      setSelection={setSelection}
-                    />
-                    <MealSection
-                      itemId={currentDayItem.id}
-                      category="lunch"
-                      title="Обід"
-                      options={currentDayItem.dishes.lunch}
-                      disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
-                      pkg={pkg}
-                      isSushka={isSushka}
-                      indivSelected={indivSelected}
-                      packageLimit={packageLimit}
-                      selections={selections}
-                      progressByDay={progressByDay}
-                      incrementDish={incrementDish}
-                      decrementDish={decrementDish}
-                      setSelection={setSelection}
-                    />
-                    <MealSection
-                      itemId={currentDayItem.id}
-                      category="dinner"
-                      title="Вечеря"
-                      options={currentDayItem.dishes.dinner}
-                      disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
-                      pkg={pkg}
-                      isSushka={isSushka}
-                      indivSelected={indivSelected}
-                      packageLimit={packageLimit}
-                      selections={selections}
-                      progressByDay={progressByDay}
-                      incrementDish={incrementDish}
-                      decrementDish={decrementDish}
-                      setSelection={setSelection}
-                    />
-                    {!(isSushka && pkg === "Sushka XS") && !(pkg === "Slim" && !indivSelected) && (
-                      <MealSection
-                        itemId={currentDayItem.id}
-                        category="snack"
-                        title="Перекус"
-                        options={currentDayItem.dishes.snack}
-                        disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
-                        pkg={pkg}
-                        isSushka={isSushka}
-                        indivSelected={indivSelected}
-                        packageLimit={packageLimit}
-                        selections={selections}
-                        progressByDay={progressByDay}
-                        incrementDish={incrementDish}
-                        decrementDish={decrementDish}
-                        setSelection={setSelection}
-                      />
-                    )}
-                    {pkg === "Sport" && !indivSelected && (
-                      <MealSection
-                        itemId={currentDayItem.id}
-                        category="extra"
-                        title="5-та страва на вибір (Sport)"
-                        options={currentDayItem.dishes.extra}
-                        disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
-                        pkg={pkg}
-                        isSushka={isSushka}
-                        indivSelected={indivSelected}
-                        packageLimit={packageLimit}
-                        selections={selections}
-                        progressByDay={progressByDay}
-                        incrementDish={incrementDish}
-                        decrementDish={decrementDish}
-                        setSelection={setSelection}
-                      />
-                    )}
+                    {(() => {
+                      const weekMondayYmd = getMenuWeekMondayYmd(new Date(), orderingMode);
+                      const dayDateYmd =
+                        getDeliveryYmdForDayOfWeek(currentDayItem.dayOfWeek, weekMondayYmd) ??
+                        undefined;
+                      return (
+                        <>
+                          <MealSection
+                            itemId={currentDayItem.id}
+                            category="breakfast"
+                            title="Сніданок"
+                            options={currentDayItem.dishes.breakfast}
+                            disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                            pkg={pkg}
+                            isSushka={isSushka}
+                            indivSelected={indivSelected}
+                            packageLimit={packageLimit}
+                            selections={selections}
+                            progressByDay={progressByDay}
+                            dayDateYmd={dayDateYmd}
+                            weekMondayYmd={weekMondayYmd}
+                            incrementDish={incrementDish}
+                            decrementDish={decrementDish}
+                            setSelection={setSelection}
+                          />
+                          <MealSection
+                            itemId={currentDayItem.id}
+                            category="lunch"
+                            title="Обід"
+                            options={currentDayItem.dishes.lunch}
+                            disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                            pkg={pkg}
+                            isSushka={isSushka}
+                            indivSelected={indivSelected}
+                            packageLimit={packageLimit}
+                            selections={selections}
+                            progressByDay={progressByDay}
+                            dayDateYmd={dayDateYmd}
+                            weekMondayYmd={weekMondayYmd}
+                            incrementDish={incrementDish}
+                            decrementDish={decrementDish}
+                            setSelection={setSelection}
+                          />
+                          <MealSection
+                            itemId={currentDayItem.id}
+                            category="dinner"
+                            title="Вечеря"
+                            options={currentDayItem.dishes.dinner}
+                            disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                            pkg={pkg}
+                            isSushka={isSushka}
+                            indivSelected={indivSelected}
+                            packageLimit={packageLimit}
+                            selections={selections}
+                            progressByDay={progressByDay}
+                            dayDateYmd={dayDateYmd}
+                            weekMondayYmd={weekMondayYmd}
+                            incrementDish={incrementDish}
+                            decrementDish={decrementDish}
+                            setSelection={setSelection}
+                          />
+                          {!(isSushka && pkg === "Sushka XS") && !(pkg === "Slim" && !indivSelected) && (
+                            <MealSection
+                              itemId={currentDayItem.id}
+                              category="snack"
+                              title="Перекус"
+                              options={currentDayItem.dishes.snack}
+                              disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                              pkg={pkg}
+                              isSushka={isSushka}
+                              indivSelected={indivSelected}
+                              packageLimit={packageLimit}
+                              selections={selections}
+                              progressByDay={progressByDay}
+                              dayDateYmd={dayDateYmd}
+                              weekMondayYmd={weekMondayYmd}
+                              incrementDish={incrementDish}
+                              decrementDish={decrementDish}
+                              setSelection={setSelection}
+                            />
+                          )}
+                          {pkg === "Sport" && !indivSelected && (
+                            <MealSection
+                              itemId={currentDayItem.id}
+                              category="extra"
+                              title="5-та страва на вибір (Sport)"
+                              options={currentDayItem.dishes.extra}
+                              disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                              pkg={pkg}
+                              isSushka={isSushka}
+                              indivSelected={indivSelected}
+                              packageLimit={packageLimit}
+                              selections={selections}
+                              progressByDay={progressByDay}
+                              dayDateYmd={dayDateYmd}
+                              weekMondayYmd={weekMondayYmd}
+                              incrementDish={incrementDish}
+                              decrementDish={decrementDish}
+                              setSelection={setSelection}
+                            />
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <div className="mt-6 flex flex-col gap-4 border-t border-gray-100 dark:border-slate-800 pt-6">
