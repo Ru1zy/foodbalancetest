@@ -18,6 +18,12 @@ import { sendEmail } from "@/lib/email";
 import { generateDeliveryNotificationEmailHtml } from "@/lib/email-templates";
 import { telegramApiFetch } from "@/lib/telegram-fetch";
 import {
+  encodeLegacyRecipientChatId,
+  parseBroadcastRecipientTarget,
+  type BroadcastBotChannel,
+} from "@/lib/legacy-bot-bridge";
+import { getLegacySheetTelegramClients } from "@/lib/legacy-bot-sync";
+import {
   normalizePhoneForLegacy,
   archiveOrdersInSheet,
   syncOrderStatusInSheet,
@@ -317,7 +323,42 @@ export async function notifyDeliveryTime(orderId: string, timeWindow: string): P
   }
 }
 
-export async function broadcastMessage(htmlContent: string): Promise<{ ok: boolean; sent: number; message?: string; broadcastId?: string }> {
+async function sendSingleBotMessage(
+  botToken: string,
+  chatId: string,
+  htmlContent: string,
+): Promise<{ ok: boolean; messageId?: number; description?: string; status?: number }> {
+  const res = await telegramApiFetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: htmlContent,
+      parse_mode: "HTML",
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.ok && data.ok && data.result?.message_id) {
+    return { ok: true, messageId: Number(data.result.message_id) };
+  }
+  return {
+    ok: false,
+    description: data?.description || `код ${res.status}`,
+    status: res.status,
+  };
+}
+
+export async function broadcastMessage(
+  htmlContent: string,
+  channel: BroadcastBotChannel = "smart",
+): Promise<{
+  ok: boolean;
+  sent: number;
+  sentNewBot?: number;
+  sentLegacyBot?: number;
+  message?: string;
+  broadcastId?: string;
+}> {
   const adminUser = await getAuthenticatedAdminUser();
 
   if (!adminUser) {
@@ -337,7 +378,8 @@ export async function broadcastMessage(htmlContent: string): Promise<{ ok: boole
     };
   }
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const legacyBotToken = process.env.LEGACY_BOT_TOKEN?.trim() || "";
   if (!botToken) {
     return {
       ok: false,
@@ -346,20 +388,40 @@ export async function broadcastMessage(htmlContent: string): Promise<{ ok: boole
     };
   }
 
-  try {
-    const users = await prisma.user.findMany({
-      where: {
-        chatId: {
-          not: null,
-        },
-      },
-      select: {
-        chatId: true,
-        name: true,
-      },
-    });
+  const useLegacyBot = channel !== "new_only" && Boolean(legacyBotToken);
 
-    if (users.length === 0) {
+  try {
+    const [dbUsers, legacyClients] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          chatId: {
+            not: null,
+          },
+        },
+        select: {
+          chatId: true,
+          name: true,
+        },
+      }),
+      useLegacyBot ? getLegacySheetTelegramClients() : Promise.resolve([]),
+    ]);
+
+    // Build deduplicated recipient map (DB users first, then legacy-only clients)
+    const recipientsMap = new Map<string, string>();
+    for (const user of dbUsers) {
+      const clean = (user.chatId || "").trim();
+      if (!clean) continue;
+      if (!recipientsMap.has(clean)) {
+        recipientsMap.set(clean, user.name || "Клієнт");
+      }
+    }
+    for (const lc of legacyClients) {
+      if (!recipientsMap.has(lc.chatId)) {
+        recipientsMap.set(lc.chatId, lc.name || "Клієнт (Старий бот)");
+      }
+    }
+
+    if (recipientsMap.size === 0) {
       return {
         ok: false,
         sent: 0,
@@ -376,7 +438,8 @@ export async function broadcastMessage(htmlContent: string): Promise<{ ok: boole
       },
     });
 
-    let sentCount = 0;
+    let sentNewBot = 0;
+    let sentLegacyBot = 0;
     const recipientsData: {
       broadcastId: string;
       chatId: string;
@@ -384,40 +447,47 @@ export async function broadcastMessage(htmlContent: string): Promise<{ ok: boole
       telegramMessageId: number;
     }[] = [];
 
-    for (const user of users) {
-      if (!user.chatId) continue;
-
+    for (const [chatId, userName] of recipientsMap.entries()) {
       try {
-        const payload: Record<string, unknown> = {
-          chat_id: user.chatId,
-          text: trimmed,
-          parse_mode: "HTML",
-        };
+        let deliveredViaNew = false;
 
-        const res = await telegramApiFetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
-        const data = await res.json().catch(() => ({}));
-
-        if (data.ok && data.result?.message_id) {
-          sentCount++;
+        // 1. Always try the new bot first
+        const newRes = await sendSingleBotMessage(botToken, chatId, trimmed);
+        if (newRes.ok && newRes.messageId) {
+          deliveredViaNew = true;
+          sentNewBot++;
           recipientsData.push({
             broadcastId: broadcast.id,
-            chatId: user.chatId,
-            userName: user.name || "Клієнт",
-            telegramMessageId: data.result.message_id,
+            chatId,
+            userName,
+            telegramMessageId: newRes.messageId,
           });
         }
 
-        // Rate limit: 50ms between messages (~20 msgs/sec, safe for Telegram API)
+        // 2. Legacy bot: in "smart" mode only fallback when new bot could not deliver;
+        //    in "both" mode also send via legacy bot even if new bot succeeded.
+        if (useLegacyBot && (channel === "both" || !deliveredViaNew)) {
+          await new Promise((resolve) => setTimeout(resolve, 35));
+          const legacyRes = await sendSingleBotMessage(legacyBotToken, chatId, trimmed);
+          if (legacyRes.ok && legacyRes.messageId) {
+            sentLegacyBot++;
+            recipientsData.push({
+              broadcastId: broadcast.id,
+              chatId: encodeLegacyRecipientChatId(chatId),
+              userName: `${userName} [Старий бот]`,
+              telegramMessageId: legacyRes.messageId,
+            });
+          }
+        }
+
+        // Rate limit: 50ms between recipients (~20 msgs/sec, safe for Telegram API)
         await new Promise((resolve) => setTimeout(resolve, 50));
       } catch (error) {
-        console.error(`Failed to send to ${user.chatId}:`, error);
+        console.error(`Failed to send to ${chatId}:`, error);
       }
     }
+
+    const totalSent = sentNewBot + sentLegacyBot;
 
     if (recipientsData.length > 0) {
       await prisma.broadcastRecipient.createMany({
@@ -427,12 +497,19 @@ export async function broadcastMessage(htmlContent: string): Promise<{ ok: boole
 
     await prisma.broadcastMessage.update({
       where: { id: broadcast.id },
-      data: { sentCount },
+      data: { sentCount: totalSent },
     });
+
+    const channelBreakdown = useLegacyBot
+      ? ` (новий бот: ${sentNewBot}, старий бот: ${sentLegacyBot})`
+      : "";
 
     return {
       ok: true,
-      sent: sentCount,
+      sent: totalSent,
+      sentNewBot,
+      sentLegacyBot,
+      message: `Успішно надіслано ${totalSent} повідомлень${channelBreakdown}!`,
       broadcastId: broadcast.id,
     };
   } catch (error) {
@@ -449,7 +526,8 @@ export async function broadcastMessage(htmlContent: string): Promise<{ ok: boole
 export async function sendDirectTelegramMessage(
   chatId: string,
   htmlContent: string,
-  targetName?: string
+  targetName?: string,
+  channel: BroadcastBotChannel = "smart",
 ): Promise<{ ok: boolean; message?: string; broadcastId?: string }> {
   const adminUser = await getAuthenticatedAdminUser();
 
@@ -476,7 +554,8 @@ export async function sendDirectTelegramMessage(
     };
   }
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const legacyBotToken = process.env.LEGACY_BOT_TOKEN?.trim() || "";
   if (!botToken) {
     return {
       ok: false,
@@ -484,28 +563,43 @@ export async function sendDirectTelegramMessage(
     };
   }
 
+  const useLegacyBot = channel !== "new_only" && Boolean(legacyBotToken);
+
   try {
-    const response = await telegramApiFetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: cleanChatId,
-        text: cleanContent,
-        parse_mode: "HTML",
-      }),
-    });
+    const deliveredRecipients: {
+      chatId: string;
+      userName: string;
+      telegramMessageId: number;
+    }[] = [];
 
-    const data = await response.json().catch(() => ({}));
+    const newRes = await sendSingleBotMessage(botToken, cleanChatId, cleanContent);
+    if (newRes.ok && newRes.messageId) {
+      deliveredRecipients.push({
+        chatId: cleanChatId,
+        userName: targetName || "Клієнт",
+        telegramMessageId: newRes.messageId,
+      });
+    }
 
-    if (!response.ok || !data.ok) {
-      const desc = data?.description || `код ${response.status}`;
+    let legacyRes: { ok: boolean; messageId?: number; description?: string } | null = null;
+    if (useLegacyBot && (channel === "both" || !newRes.ok)) {
+      legacyRes = await sendSingleBotMessage(legacyBotToken, cleanChatId, cleanContent);
+      if (legacyRes.ok && legacyRes.messageId) {
+        deliveredRecipients.push({
+          chatId: encodeLegacyRecipientChatId(cleanChatId),
+          userName: `${targetName || "Клієнт"} [Старий бот]`,
+          telegramMessageId: legacyRes.messageId,
+        });
+      }
+    }
+
+    if (deliveredRecipients.length === 0) {
+      const desc = legacyRes?.description || newRes.description || "Невідома помилка";
       return {
         ok: false,
         message: `Telegram API: ${desc}`,
       };
     }
-
-    const messageId = data.result?.message_id;
 
     // Create BroadcastMessage record for direct message recall
     const broadcast = await prisma.broadcastMessage.create({
@@ -513,23 +607,24 @@ export async function sendDirectTelegramMessage(
         content: cleanContent,
         mode: "single",
         targetName: targetName || cleanChatId,
-        sentCount: 1,
+        sentCount: deliveredRecipients.length,
         status: "SENT",
-        recipients: messageId
-          ? {
-              create: {
-                chatId: cleanChatId,
-                userName: targetName || "Клієнт",
-                telegramMessageId: messageId,
-              },
-            }
-          : undefined,
+        recipients: {
+          create: deliveredRecipients,
+        },
       },
     });
 
+    const deliveredViaLabel =
+      deliveredRecipients.length === 2
+        ? " (новий + старий бот)"
+        : !newRes.ok && legacyRes?.ok
+          ? " (через старий бот)"
+          : "";
+
     return {
       ok: true,
-      message: "Повідомлення успішно надіслано!",
+      message: `Повідомлення успішно надіслано${deliveredViaLabel}!`,
       broadcastId: broadcast.id,
     };
   } catch (error) {
@@ -641,7 +736,8 @@ export async function recallBroadcast(broadcastId: string): Promise<{
     return { ok: false, message: "Недостатньо прав адміністратора." };
   }
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const legacyBotToken = process.env.LEGACY_BOT_TOKEN?.trim() || "";
   if (!botToken) {
     return { ok: false, message: "TELEGRAM_BOT_TOKEN не налаштовано на сервері." };
   }
@@ -664,12 +760,16 @@ export async function recallBroadcast(broadcastId: string): Promise<{
     const deletedRecipientIds: string[] = [];
 
     for (const item of broadcast.recipients) {
+      const target = parseBroadcastRecipientTarget(item.chatId);
+      const tokenToUse = target.bot === "legacy" ? legacyBotToken : botToken;
+      if (!tokenToUse || !target.chatId) continue;
+
       try {
-        const res = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+        const res = await fetch(`https://api.telegram.org/bot${tokenToUse}/deleteMessage`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            chat_id: item.chatId,
+            chat_id: target.chatId,
             message_id: item.telegramMessageId,
           }),
         });
@@ -730,7 +830,8 @@ export async function editBroadcastMessage(
     return { ok: false, message: "Новий текст не може бути порожнім." };
   }
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const legacyBotToken = process.env.LEGACY_BOT_TOKEN?.trim() || "";
   if (!botToken) {
     return { ok: false, message: "TELEGRAM_BOT_TOKEN не налаштовано." };
   }
@@ -752,12 +853,16 @@ export async function editBroadcastMessage(
     let editedCount = 0;
 
     for (const item of broadcast.recipients) {
+      const target = parseBroadcastRecipientTarget(item.chatId);
+      const tokenToUse = target.bot === "legacy" ? legacyBotToken : botToken;
+      if (!tokenToUse || !target.chatId) continue;
+
       try {
-        const res = await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
+        const res = await fetch(`https://api.telegram.org/bot${tokenToUse}/editMessageText`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            chat_id: item.chatId,
+            chat_id: target.chatId,
             message_id: item.telegramMessageId,
             text: trimmed,
             parse_mode: "HTML",

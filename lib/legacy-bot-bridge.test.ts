@@ -5,10 +5,13 @@ import {
   buildLegacyMenuSheetRows,
   buildLegacyOrderDaySnapshot,
   buildLegacyOrderNotes,
+  encodeLegacyRecipientChatId,
   formatLegacyDishCell,
+  formatLegacyWeekStateCell,
   isLegacyBotOrder,
   LEGACY_BOT_ORDER_TAG,
   normalizeLegacyPackageType,
+  parseBroadcastRecipientTarget,
   parseLegacyCutlery,
   parseLegacyDayId,
 } from "./legacy-bot-bridge.ts";
@@ -239,5 +242,23 @@ describe("legacy-bot-bridge", () => {
       formatMonthlyOrderDayDishes({ items: sportSnap.items }, sportSnap.dishes, "Sport"),
       "круасан+рулетики(1.5)+кульки(1.5)+сінабони+рулетики(1.5)",
     );
+  });
+
+  it("encodes/parses dual-bot broadcast recipient targets and legacy week status cells", () => {
+    const encoded = encodeLegacyRecipientChatId("300333050");
+    assert.equal(encoded, "legacy:300333050");
+    assert.deepEqual(parseBroadcastRecipientTarget(encoded), {
+      bot: "legacy",
+      chatId: "300333050",
+    });
+    assert.deepEqual(parseBroadcastRecipientTarget("300333050"), {
+      bot: "new",
+      chatId: "300333050",
+    });
+
+    assert.equal(formatLegacyWeekStateCell("OPEN:2026-12-28"), "OPEN:2026-12-28");
+    assert.equal(formatLegacyWeekStateCell("FORCE_CLOSED"), "CLOSED");
+    assert.equal(formatLegacyWeekStateCell("FORCE_OPEN", "2026-12-28"), "OPEN:2026-12-28");
+    assert.equal(formatLegacyWeekStateCell("AUTO"), "AUTO");
   });
 });

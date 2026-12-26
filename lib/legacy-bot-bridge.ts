@@ -3,7 +3,51 @@ import { hasAnyDishesInMenu } from "./closed-days.ts";
 
 export const LEGACY_BOT_ORDER_TAG = "[Старий бот]";
 export const LEGACY_DAY_ID_PREFIX = "legacy:";
+export const LEGACY_RECIPIENT_PREFIX = "legacy:";
 export const LEGACY_PHOTO_CACHE_SETTING_KEY = "legacy_bot_photo_file_ids";
+export const LEGACY_WEEK_STATUS_RANGE = "Menu!N1:N2";
+
+export type BroadcastBotChannel = "smart" | "new_only" | "both";
+
+export function encodeLegacyRecipientChatId(chatId: string): string {
+  const clean = chatId.trim();
+  if (!clean) return "";
+  return clean.startsWith(LEGACY_RECIPIENT_PREFIX)
+    ? clean
+    : `${LEGACY_RECIPIENT_PREFIX}${clean}`;
+}
+
+export function parseBroadcastRecipientTarget(storedChatId: string): {
+  bot: "legacy" | "new";
+  chatId: string;
+} {
+  const trimmed = (storedChatId || "").trim();
+  if (trimmed.startsWith(LEGACY_RECIPIENT_PREFIX)) {
+    return {
+      bot: "legacy",
+      chatId: trimmed.slice(LEGACY_RECIPIENT_PREFIX.length).trim(),
+    };
+  }
+  return { bot: "new", chatId: trimmed };
+}
+
+/**
+ * Formats FoodBalance's `orderingMode` into a compact value written to `Menu!N2`
+ * in the legacy GAS spreadsheet so opening/closing a week in the admin panel
+ * immediately controls the legacy Telegram bot as well.
+ */
+export function formatLegacyWeekStateCell(
+  orderingMode: string | null | undefined,
+  fallbackMondayYmd?: string,
+): string {
+  const mode = (orderingMode || "").trim();
+  if (mode === "FORCE_CLOSED") return "CLOSED";
+  if (/^OPEN:\d{4}-\d{2}-\d{2}$/.test(mode)) return mode;
+  if (mode === "FORCE_OPEN" && fallbackMondayYmd && /^\d{4}-\d{2}-\d{2}$/.test(fallbackMondayYmd)) {
+    return `OPEN:${fallbackMondayYmd}`;
+  }
+  return "AUTO";
+}
 
 export const LEGACY_DAY_NAMES: Record<number, string> = {
   1: "Понеділок",

@@ -9,6 +9,7 @@ import {
   editBroadcastMessage
 } from "@/app/actions/admin";
 import { sanitizeTelegramPreviewHtml } from "@/lib/security-utils";
+import type { BroadcastBotChannel } from "@/lib/legacy-bot-bridge";
 import AdminClientPicker from "@/components/admin/AdminClientPicker";
 import { 
   Send, 
@@ -70,6 +71,9 @@ export type BroadcastHistoryItem = {
 interface Props {
   clients: BroadcastUser[];
   initialBroadcasts?: BroadcastHistoryItem[];
+  initialTemplateId?: string;
+  weekRangeLabel?: string;
+  hasLegacyBot?: boolean;
 }
 
 const QUICK_EMOJIS = ["🚚", "🥗", "⏰", "🔥", "⭐", "🎁", "💬", "⚡"];
@@ -206,7 +210,18 @@ export const TELEGRAM_HTML_CONSTRUCTS = [
   },
 ];
 
+export function buildNewWeekTemplateSnippet(weekRangeLabel?: string): string {
+  const periodLine = weekRangeLabel ? ` (${weekRangeLabel})` : "";
+  return `🎉 <b>Відкриваємо запис на новий тиждень${periodLine}!</b>\n\nОновлене меню вже готове — обирайте улюблені раціони та дні доставки на нашому сайті:\n👉 <a href="https://foodbalance.com.ua">foodbalance.com.ua</a>\n\nНагадуємо: замовлення приймаються за 2 дні до бажаної дати доставки до <b>20:00</b> (на понеділок — до суботи <b>23:00</b>).\n\nСмачного тижня разом із Food Balance 💚`;
+}
+
 export const TELEGRAM_TEMPLATES = [
+  {
+    id: "new_week",
+    title: "🎉 Відкриття запису на новий тиждень",
+    description: "Анонс нового меню після заповнення та відкриття тижня",
+    snippet: buildNewWeekTemplateSnippet(),
+  },
   {
     id: "delivery",
     title: "🚚 Сповіщення про доставку",
@@ -233,11 +248,37 @@ export const TELEGRAM_TEMPLATES = [
   },
 ];
 
-export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
+export default function BroadcastClient({
+  clients,
+  initialBroadcasts,
+  initialTemplateId,
+  weekRangeLabel,
+  hasLegacyBot = false,
+}: Props) {
+  const templates = useMemo(
+    () =>
+      TELEGRAM_TEMPLATES.map((tpl) =>
+        tpl.id === "new_week"
+          ? { ...tpl, snippet: buildNewWeekTemplateSnippet(weekRangeLabel) }
+          : tpl,
+      ),
+    [weekRangeLabel],
+  );
+
+  const initialPresetContent = useMemo(() => {
+    if (!initialTemplateId) return "";
+    const match = templates.find((t) => t.id === initialTemplateId);
+    return match ? match.snippet : "";
+  }, [initialTemplateId, templates]);
+
   const [mode, setMode] = useState<"all" | "single">("all");
+  const [botChannel, setBotChannel] = useState<BroadcastBotChannel>(
+    hasLegacyBot ? "smart" : "new_only",
+  );
   const [selectedClient, setSelectedClient] = useState<BroadcastUser | null>(null);
   
-  const [content, setContent] = useState("");
+  const [content, setContent] = useState(initialPresetContent);
+  const [showPresetBanner, setShowPresetBanner] = useState(Boolean(initialPresetContent));
   const [isSending, setIsSending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   
@@ -479,16 +520,22 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
       setResult(null);
 
       try {
-        const res = await sendDirectTelegramMessage(selectedClient.chatId, trimmed, selectedClient.name);
+        const res = await sendDirectTelegramMessage(
+          selectedClient.chatId,
+          trimmed,
+          selectedClient.name,
+          botChannel,
+        );
         setResult({
           ok: res.ok,
           message: res.ok
-            ? `Повідомлення успішно надіслано клієнту ${selectedClient.name}!`
+            ? res.message || `Повідомлення успішно надіслано клієнту ${selectedClient.name}!`
             : res.message || "Помилка при відправці",
         });
 
         if (res.ok) {
           setContent("");
+          setShowPresetBanner(false);
           await refreshHistory();
         }
       } catch (err: unknown) {
@@ -501,12 +548,19 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
     }
 
     // Mode === "all"
-    if (clients.length === 0) {
+    if (clients.length === 0 && botChannel === "new_only") {
       alert("Не знайдено жодного клієнта з підключеним Telegram.");
       return;
     }
 
-    const confirmMsg = `УВАГА! Ви збираєтесь надіслати повідомлення ВСІМ (${clients.length}) користувачам у Telegram.\n\nПочаток тексту:\n"${trimmed.slice(0, 120)}..."\n\nПродовжити?`;
+    const channelLabel =
+      botChannel === "smart"
+        ? "Новий бот + автодосилка в старий бот (без дублів)"
+        : botChannel === "both"
+          ? "Обидва боти дублем (новий + старий)"
+          : "Тільки новий бот";
+
+    const confirmMsg = `УВАГА! Ви збираєтесь надіслати масову розсилку клієнтам у Telegram.\nКанал: ${channelLabel}\n\nПочаток тексту:\n"${trimmed.slice(0, 120)}..."\n\nПродовжити?`;
     if (!confirm(confirmMsg)) {
       return;
     }
@@ -515,16 +569,17 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
     setResult(null);
 
     try {
-      const res = await broadcastMessage(trimmed);
+      const res = await broadcastMessage(trimmed, botChannel);
       setResult({
         ok: res.ok,
         message: res.ok
-          ? `Розсилку успішно завершено! Надіслано ${res.sent} повідомлень.`
+          ? res.message || `Розсилку успішно завершено! Надіслано ${res.sent} повідомлень.`
           : res.message || "Помилка при виконанні розсилки",
       });
 
       if (res.ok) {
         setContent("");
+        setShowPresetBanner(false);
         await refreshHistory();
       }
     } catch (err: unknown) {
@@ -548,6 +603,77 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
       {/* Editor Column */}
       <div className="lg:col-span-7 space-y-6">
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-sm">
+          {/* Pre-filled new-week template banner */}
+          {showPresetBanner && (
+            <div className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200">
+              <div className="leading-relaxed">
+                <b className="font-bold">🎉 Шаблон відкриття тижня вже вставлено!</b>{" "}
+                Перевірте текст (можете дописати тематичну назву тижня) — радимо спочатку протестувати на собі через «Окремому клієнту», а потім відправити всім.
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPresetBanner(false)}
+                className="shrink-0 text-emerald-700/70 hover:text-emerald-900 dark:text-emerald-300/70 dark:hover:text-emerald-100 cursor-pointer"
+                aria-label="Закрити підказку"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Dual-bot delivery channel selector (visible when LEGACY_BOT_TOKEN is configured) */}
+          {hasLegacyBot && (
+            <div className="mb-5 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/30 p-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+                  🤖 Канал Telegram-ботів
+                </span>
+                <span className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+                  {botChannel === "smart"
+                    ? "Новий бот + досилка клієнтам старого (без дублів)"
+                    : botChannel === "both"
+                      ? "Надішле в обидва боти одночасно"
+                      : "Тільки підписникам нового бота"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setBotChannel("smart")}
+                  className={`rounded-lg px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                    botChannel === "smart"
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                  }`}
+                >
+                  ✨ 2 боти (без дублів)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBotChannel("new_only")}
+                  className={`rounded-lg px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                    botChannel === "new_only"
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                  }`}
+                >
+                  🚀 Тільки новий бот
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBotChannel("both")}
+                  className={`rounded-lg px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                    botChannel === "both"
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                  }`}
+                >
+                  🔁 Обидва дублем
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Mode Selector Tabs */}
           <div className="flex items-center gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-6">
             <button
@@ -773,7 +899,7 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
                           Готові шаблони для клієнтів (додати в кінець):
                         </div>
                         <div className="space-y-1.5">
-                          {TELEGRAM_TEMPLATES.map((tpl) => (
+                          {templates.map((tpl) => (
                             <button
                               key={tpl.id}
                               type="button"
@@ -1412,7 +1538,7 @@ export default function BroadcastClient({ clients, initialBroadcasts }: Props) {
                   Готові комбо-шаблони для клієнтів (в 1 клік)
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {TELEGRAM_TEMPLATES.map((tpl) => (
+                  {templates.map((tpl) => (
                     <div
                       key={tpl.id}
                       className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col justify-between"

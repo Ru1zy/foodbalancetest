@@ -268,17 +268,25 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
 
           {/* Context Alert / Inputs depending on selected mode */}
           {isSavedOpenWeekActive && (
-            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <b>Прийом замовлень відкрито</b> на тиждень{" "}
-                <b>
-                  {savedOpenMonday
-                    ? formatWeekRangeLabel(formData.orderingMode.replace("OPEN:", ""))
-                    : upcomingRangeLabel}
-                </b>
-                . Дедлайн кожного дня — за 2 дні о <b>20:00</b> (для понеділка — субота <b>23:00</b>). Не забудьте натиснути <b>«Зберегти зміни»</b>, якщо щойно перемкнули.
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs text-emerald-800 dark:text-emerald-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <b>Прийом замовлень відкрито</b> на тиждень{" "}
+                  <b>
+                    {savedOpenMonday
+                      ? formatWeekRangeLabel(formData.orderingMode.replace("OPEN:", ""))
+                      : upcomingRangeLabel}
+                  </b>
+                  . Дедлайн кожного дня — за 2 дні о <b>20:00</b> (для понеділка — субота <b>23:00</b>). При збереженні статус тижня автоматично передається і в <b>старий Telegram-бот</b>.
+                </div>
               </div>
+              <Link
+                href="/admin/broadcast?template=new_week"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition whitespace-nowrap shrink-0"
+              >
+                📢 Розсилка відкриття тижня →
+              </Link>
             </div>
           )}
 

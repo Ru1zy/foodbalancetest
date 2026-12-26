@@ -23,6 +23,7 @@ import {
   serializeClosedDeliveryDates,
   toggleClosedDeliveryDate,
 } from "@/lib/closed-days";
+import { syncOrderingModeToLegacySheet } from "@/lib/legacy-bot-sync";
 
 export type { OrderingMode };
 
@@ -324,6 +325,13 @@ export async function updateAdminSettingsAction(data: Partial<AdminSettingsFormD
         })
       )
     );
+
+    if (persistedOrderingMode !== undefined) {
+      // Best-effort sync of open/closed week state to legacy bot spreadsheet (`Menu!N1:N2`)
+      await syncOrderingModeToLegacySheet(persistedOrderingMode).catch((err) => {
+        console.error("Best-effort syncOrderingModeToLegacySheet failed:", err);
+      });
+    }
 
     revalidatePath("/", "layout");
     revalidatePath("/");

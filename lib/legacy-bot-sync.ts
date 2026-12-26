@@ -9,7 +9,9 @@ import { getPublicSettings } from "@/app/actions/settings";
 import { getDeliveryYmdForDayOfWeek, getMenuWeekMondayYmd } from "./order-logic";
 import {
   buildLegacyMenuSheetRows,
+  formatLegacyWeekStateCell,
   LEGACY_PHOTO_CACHE_SETTING_KEY,
+  LEGACY_WEEK_STATUS_RANGE,
 } from "./legacy-bot-bridge";
 import type { MenuItem } from "./menu-types";
 
@@ -327,6 +329,12 @@ export async function syncMenuToLegacyBotSheet(): Promise<LegacyMenuSyncResult> 
     closedWeekdays,
   });
 
+  const weekMondayYmd = getMenuWeekMondayYmd(new Date(), publicSettings.orderingMode);
+  const weekStateCell = formatLegacyWeekStateCell(
+    publicSettings.orderingMode,
+    weekMondayYmd,
+  );
+
   try {
     await sheets.spreadsheets.values.batchUpdate({
       spreadsheetId,
@@ -335,6 +343,10 @@ export async function syncMenuToLegacyBotSheet(): Promise<LegacyMenuSyncResult> 
         data: [
           { range: "Menu!A2:J8", values: templateRows },
           { range: "Menu!A13:F19", values: sushkaRows },
+          {
+            range: LEGACY_WEEK_STATUS_RANGE,
+            values: [["Статус тижня (Сайт)"], [weekStateCell]],
+          },
         ],
       },
     });
@@ -365,4 +377,82 @@ export async function syncMenuToLegacyBotSheet(): Promise<LegacyMenuSyncResult> 
     photosReused,
     warnings,
   };
+}
+
+/**
+ * Writes the site's current `orderingMode` (`OPEN:YYYY-MM-DD`, `CLOSED`, or `AUTO`)
+ * to `Menu!N1:N2` in the legacy GAS spreadsheet so opening/closing a week in the admin
+ * panel automatically switches the legacy Telegram bot's ordering week too.
+ */
+export async function syncOrderingModeToLegacySheet(
+  orderingMode: string,
+): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  const spreadsheetId = process.env.LEGACY_BOT_SHEET_ID?.trim();
+  if (!spreadsheetId) return { ok: true, skipped: true };
+
+  const sheets = createGoogleSheetsClient();
+  if (!sheets) return { ok: false, error: "Google Sheets client not configured" };
+
+  try {
+    const mondayYmd = getMenuWeekMondayYmd(new Date(), orderingMode);
+    const cellValue = formatLegacyWeekStateCell(orderingMode, mondayYmd);
+    await sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: LEGACY_WEEK_STATUS_RANGE,
+      valueInputOption: "RAW",
+      requestBody: {
+        values: [["Статус тижня (Сайт)"], [cellValue]],
+      },
+    });
+    return { ok: true };
+  } catch (err) {
+    console.error("Failed to sync orderingMode to legacy sheet:", err);
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to update legacy week status",
+    };
+  }
+}
+
+export type LegacySheetTelegramClient = {
+  chatId: string;
+  name: string;
+};
+
+/**
+ * Reads client Telegram chatIds from the legacy GAS spreadsheet (`Info!B2:E`),
+ * so smart dual-bot broadcasts can also reach legacy-only clients who have never
+ * pressed `/start` in the new bot.
+ */
+export async function getLegacySheetTelegramClients(): Promise<LegacySheetTelegramClient[]> {
+  const spreadsheetId = process.env.LEGACY_BOT_SHEET_ID?.trim();
+  if (!spreadsheetId) return [];
+
+  const sheets = createGoogleSheetsClient();
+  if (!sheets) return [];
+
+  try {
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: "Info!B2:E",
+    });
+    const rows = res.data.values || [];
+    const byChatId = new Map<string, string>();
+    for (const row of rows) {
+      const name = String(row?.[0] || "").trim();
+      const rawChat = String(row?.[3] || "").trim();
+      const cleanChat = rawChat.replace(/[^\d-]/g, "");
+      if (!cleanChat || cleanChat.length < 5) continue;
+      if (!byChatId.has(cleanChat)) {
+        byChatId.set(cleanChat, name || "Клієнт (Старий бот)");
+      }
+    }
+    return Array.from(byChatId.entries()).map(([chatId, name]) => ({
+      chatId,
+      name,
+    }));
+  } catch (err) {
+    console.error("Failed to read Info!B2:E from legacy sheet:", err);
+    return [];
+  }
 }
