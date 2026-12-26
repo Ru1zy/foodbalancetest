@@ -33,6 +33,12 @@ describe("Dnipro delivery zone, streets, and city-aware validation", () => {
     assert.equal(isWithinDniproZone(48.532, 35.028), true);
     // Prydniprovsk (Samarskyi)
     assert.equal(isWithinDniproZone(48.402, 35.134), true);
+    // Naberezhna Zavodska / Old Bridge (previously split by hand-drawn seam)
+    assert.equal(isWithinDniproZone(48.4815, 35.002), true);
+    // Pivdenna / Daleka / Lotsmanska (south-east Right Bank)
+    assert.equal(isWithinDniproZone(48.395, 35.091), true);
+    // Diivka / Taromske (far west Right Bank)
+    assert.equal(isWithinDniproZone(48.472, 34.815), true);
   });
 
   it("excludes Zaporizhzhia, Kamianske, Samar (Novomoskovsk), and Pidhorodne", () => {
