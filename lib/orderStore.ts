@@ -11,6 +11,7 @@ import {
   pruneExpiredOrderData,
   type PruneOrderOptions,
 } from "@/lib/cart-expiry";
+import { isIsoYmd } from "@/lib/custom-tariffs";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import type { OrderCartData } from "@/app/actions/order-impl";
 
@@ -97,7 +98,13 @@ export interface OrderStore {
     extraKcal: number,
     tariffs?: { name: string; basePrice: number }[],
   ) => void;
-  incrementDish: (dayId: string, dishId: string, dayDateYmd?: string, weekMondayYmd?: string) => void;
+  incrementDish: (
+    dayId: string,
+    dishId: string,
+    dayDateYmd?: string,
+    weekMondayYmd?: string,
+    customLimit?: number,
+  ) => void;
   decrementDish: (dayId: string, dishId: string) => void;
   setCustomerProfile: (profile: Partial<CustomerProfile>) => void;
   setPackage: (packageType: PackageType) => void;
@@ -125,7 +132,12 @@ export interface OrderStore {
 const MAX_CART_ITEM_QUANTITY = 50;
 
 function normalizeSelectedDateStrings(dates: string[]): string[] {
-  return [...new Set(dates.map((s) => String(s).trim()))]
+  const unique = [...new Set(dates.map((s) => String(s).trim()))];
+  const concrete = unique.filter((s) => isIsoYmd(s)).sort();
+  if (concrete.length > 0) {
+    return concrete;
+  }
+  return unique
     .filter((s) => /^[1-7]$/.test(s))
     .sort((a, b) => Number(a) - Number(b));
 }
@@ -263,19 +275,23 @@ export const useOrderStore = create<OrderStore>()(
       const nextDayDates: Record<string, string> = {};
 
       for (const [k, v] of Object.entries(state.draftDayDates)) {
-        // Preserve menu-row dayId stamps while pruning unselected weekday strings
-        if (!/^[1-7]$/.test(k)) {
+        // Preserve menu-row dayId stamps while pruning unselected weekday/date strings
+        if (!/^[1-7]$/.test(k) && !isIsoYmd(k)) {
           nextDayDates[k] = v;
         }
       }
-      for (const dow of normalized) {
+      for (const entry of normalized) {
+        if (isIsoYmd(entry)) {
+          nextDayDates[entry] = entry;
+          continue;
+        }
         const computed = nextWeekMonday
-          ? getDeliveryYmdForDayOfWeek(Number(dow), nextWeekMonday)
+          ? getDeliveryYmdForDayOfWeek(Number(entry), nextWeekMonday)
           : null;
         if (computed) {
-          nextDayDates[dow] = computed;
-        } else if (state.draftDayDates[dow]) {
-          nextDayDates[dow] = state.draftDayDates[dow];
+          nextDayDates[entry] = computed;
+        } else if (state.draftDayDates[entry]) {
+          nextDayDates[entry] = state.draftDayDates[entry];
         }
       }
 
@@ -329,9 +345,13 @@ export const useOrderStore = create<OrderStore>()(
       },
     })),
 
-  incrementDish: (dayId, dishId, dayDateYmd, weekMondayYmd) =>
+  incrementDish: (dayId, dishId, dayDateYmd, weekMondayYmd, customLimit) =>
     set((state) => {
-      const { limit: packageLimit } = getPackageLimit(state.selectedPackage ?? undefined);
+      const { limit: defaultLimit } = getPackageLimit(state.selectedPackage ?? undefined);
+      const packageLimit =
+        typeof customLimit === "number" && Number.isFinite(customLimit) && customLimit >= 1
+          ? Math.min(10, Math.round(customLimit))
+          : defaultLimit;
       const isIndiv = state.selectedPackage?.toLowerCase().includes("інд") ||
                       state.selectedPackage?.toLowerCase().includes("ind");
 

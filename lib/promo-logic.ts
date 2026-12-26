@@ -15,6 +15,7 @@ export interface PromoCalcItemInput {
   currentFiatPrice: number;
   isTrialApplied: boolean;
   isIndiv: boolean;
+  allowPromoCode?: boolean;
 }
 
 export type PromoCalcResult =
@@ -70,17 +71,24 @@ export function calculatePromoDiscount(
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    if (item.isIndiv || item.isTrialApplied || item.currentFiatPrice <= 0) {
+    if (
+      item.isIndiv ||
+      item.isTrialApplied ||
+      item.currentFiatPrice <= 0 ||
+      item.allowPromoCode === false
+    ) {
       continue;
     }
     eligibleIndices.push(i);
   }
 
   if (eligibleIndices.length === 0) {
+    const blockedOnlyByCustomFlag = items.some((i) => i.allowPromoCode === false);
     return {
       ok: false,
-      error:
-        "Промокод не діє на пробні дні, індивідуальний тариф або оплату з абонемента.",
+      error: blockedOnlyByCustomFlag
+        ? "Промокод не діє на обраний спеціальний тариф."
+        : "Промокод не діє на пробні дні, індивідуальний тариф або оплату з абонемента.",
     };
   }
 

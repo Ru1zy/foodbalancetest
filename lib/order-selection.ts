@@ -1,4 +1,8 @@
-import { getPackageLimit, type PackageType } from "./order-logic.ts";
+import {
+  getPackageLimit,
+  type CustomTariffLimitConfig,
+  type PackageType,
+} from "./order-logic.ts";
 
 export type DaySelections = Record<string, number>;
 
@@ -18,7 +22,17 @@ export function isIndivPackage(packageType?: string): packageType is PackageType
   );
 }
 
-export function isAlwaysCustomPackage(packageType?: string | null): boolean {
+export function isAlwaysCustomPackage(
+  packageType?: string | null,
+  customConfig?: CustomTariffLimitConfig | null,
+): boolean {
+  if (
+    customConfig &&
+    customConfig.menuMode === "selectable" &&
+    customConfig.selectionStyle === "free"
+  ) {
+    return true;
+  }
   const normalized = (packageType || "").trim().toLowerCase();
   return normalized === "2 страви" || isIndivPackage(normalized);
 }
@@ -55,11 +69,17 @@ export function parseIndivDishId(dishId: string) {
   return { category, index };
 }
 
-export function getDaySelectedCount(daySelections: DaySelections, packageType: PackageType) {
+export function getDaySelectedCount(
+  daySelections: DaySelections,
+  packageType: PackageType,
+  customConfig?: CustomTariffLimitConfig | null,
+) {
   // A day counts as individual/custom when the package always uses custom selection
-  // ("2 страви" / "Indiv") OR the day's own selection keys are portion-shaped
-  // (`category:index`). Scoped to a single day so one day's mode never leaks.
-  const isCustomOrIndiv = isAlwaysCustomPackage(packageType) || hasIndivSelections(daySelections);
+  // ("2 страви" / "Indiv" / free-selection custom tariff) OR the day's own selection
+  // keys are portion-shaped (`category:index`). Scoped to a single day so one day's
+  // mode never leaks.
+  const isCustomOrIndiv =
+    isAlwaysCustomPackage(packageType, customConfig) || hasIndivSelections(daySelections);
 
   if (isCustomOrIndiv) {
     // Individual mode: validity is the SUM OF PORTION QUANTITIES, never the
@@ -72,12 +92,16 @@ export function getDaySelectedCount(daySelections: DaySelections, packageType: P
   return Object.values(daySelections).filter((v) => v !== null && v !== undefined && v >= 0).length;
 }
 
-export function isDaySelectionComplete(selectedCount: number, packageType?: string) {
+export function isDaySelectionComplete(
+  selectedCount: number,
+  packageType?: string,
+  customConfig?: CustomTariffLimitConfig | null,
+) {
   if (!packageType) {
     return false;
   }
 
-  const { limit, exact } = getPackageLimit(packageType);
+  const { limit, exact } = getPackageLimit(packageType, customConfig);
 
   if (exact) {
     return selectedCount === limit;

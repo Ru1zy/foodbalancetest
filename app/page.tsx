@@ -10,7 +10,7 @@ export default async function Home() {
   const [publicSettings, tariffs, promoMaterials, showcaseConfig, menuItems, reviewsData] =
     await Promise.all([
       getPublicSettings(),
-      getTariffs(),
+      getTariffs({ includeCustom: true }),
       getPromoMaterialsAction(),
       getDeliveryShowcaseAction(),
       getMenuItems(null),

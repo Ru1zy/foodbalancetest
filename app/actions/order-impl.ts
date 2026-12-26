@@ -31,8 +31,22 @@ import { mergeCheckoutAddressIntoSaved } from "@/lib/address-utils";
 import { isValidIdempotencyKey } from "@/lib/security-utils";
 import { getClientIpFromHeaders, isTrustedReceiptUrl } from "@/lib/server-security";
 import { isCustomerEligibleForTrial, recordUsedTrialPhones } from "@/lib/trial-eligibility";
-import { getCachedHiddenTariffNames } from "@/lib/cache";
+import { getCachedCustomTariffs, getCachedHiddenTariffNames } from "@/lib/cache";
 import { isTariffHidden } from "@/lib/tariff-visibility";
+import {
+  buildFixedMenuPayload,
+  dateFromIsoYmd,
+  findCustomTariffByName,
+  getAvailableDatesForCustomTariff,
+  getFixedDishesForDay,
+  isFixedMenuCustomTariff,
+  parseCustomFixedDayId,
+  parseCustomSelectableDateDayId,
+  toTariffWithConfig,
+  usesConcreteDates,
+  type CustomTariff,
+  type TariffWithConfig,
+} from "@/lib/custom-tariffs";
 import { validatePromoInDb } from "@/lib/promo-server";
 import type { PromoCalcItemInput } from "@/lib/promo-logic";
 
@@ -120,6 +134,8 @@ type PreparedOrder = {
   expectedFiatPrice: number;
   expectedUndiscountedFiatPrice: number;
   usedTrialDiscount: boolean;
+  isCustomTariff?: boolean;
+  allowPromoCode?: boolean;
   promoCode?: string | null;
   promoDiscount?: number;
 };
@@ -157,13 +173,52 @@ type PreparedOrderDay = {
   menuSnapshot: Prisma.JsonValue;
 };
 
-function sanitizeCartData(cartData: OrderCartData): OrderCartData {
-  if (!isOrderablePackageType(cartData.packageType)) {
+function sanitizeCartData(
+  cartData: OrderCartData,
+  customConfig: CustomTariff | null = null,
+): OrderCartData {
+  if (!isOrderablePackageType(cartData.packageType) && !customConfig) {
     throw new Error(`Unsupported package type: ${cartData.packageType}`);
   }
 
   // CRITICAL: Calculate server-side package limit - NEVER trust client's packageLimit
-  const { limit: serverPackageLimit, exact } = getPackageLimit(cartData.packageType);
+  const { limit: serverPackageLimit, exact } = getPackageLimit(
+    cartData.packageType,
+    customConfig,
+  );
+
+  // For custom fixed tariffs, derive exact fixed items server-side (never trust client items)
+  if (customConfig && isFixedMenuCustomTariff(customConfig)) {
+    const days = (Array.isArray(cartData.days) ? cartData.days : [])
+      .filter((day) => day && typeof day.dayId === "string" && (day.dayId || "").trim().length > 0)
+      .map((day) => {
+        const cleanId = day.dayId.trim();
+        const parsed = parseCustomFixedDayId(cleanId);
+        if (!parsed || parsed.tariffId !== customConfig.id) {
+          return null;
+        }
+        const dishesList = getFixedDishesForDay(customConfig, {
+          ymd: parsed.ymd,
+          dayOfWeek: parsed.dayOfWeek,
+        });
+        if (dishesList.length === 0) return null;
+        const payload = buildFixedMenuPayload(dishesList);
+        return {
+          dayId: cleanId,
+          isCustomMode: true,
+          items: payload.items,
+          selectedCount: payload.selectedCount,
+        };
+      })
+      .filter((day): day is NonNullable<typeof day> => day !== null);
+
+    return {
+      days,
+      packageLimit: serverPackageLimit,
+      packageType: customConfig.name,
+      totalDays: days.length,
+    };
+  }
 
   // Validate that client-provided limit matches server calculation
   if (cartData.packageLimit !== serverPackageLimit) {
@@ -173,7 +228,7 @@ function sanitizeCartData(cartData: OrderCartData): OrderCartData {
   }
 
   // For Sushka packages (XS and S), bypass strict dish selection validation
-  if (cartData.packageType.includes("Sushka")) {
+  if (!customConfig && cartData.packageType.includes("Sushka")) {
     const isSushkaXS = cartData.packageType === "Sushka XS";
     const limit = isSushkaXS ? 3 : 4;
 
@@ -211,7 +266,7 @@ function sanitizeCartData(cartData: OrderCartData): OrderCartData {
           return false;
         }
 
-        const isCustom = isAlwaysCustomPackage(cartData.packageType) || day.isCustomMode;
+        const isCustom = isAlwaysCustomPackage(cartData.packageType, customConfig) || day.isCustomMode;
 
         if (isCustom) {
           if (!Array.isArray(day.items)) {
@@ -260,7 +315,7 @@ function sanitizeCartData(cartData: OrderCartData): OrderCartData {
 
   return {
     days: days.map((day) => {
-      const isCustom = isAlwaysCustomPackage(cartData.packageType) || day.isCustomMode;
+      const isCustom = isAlwaysCustomPackage(cartData.packageType, customConfig) || day.isCustomMode;
       if (isCustom) {
         return {
           dayId: day.dayId,
@@ -364,10 +419,192 @@ type ServerDeliveryDaysResult =
 async function resolveServerDeliveryDays(
   sanitizedCartData: OrderCartData,
   orderingMode?: string,
+  customConfig: CustomTariff | null = null,
 ): Promise<ServerDeliveryDaysResult> {
   const uniqueIds = [...new Set(sanitizedCartData.days.map((d) => d.dayId))];
   if (uniqueIds.length === 0 || uniqueIds.length !== sanitizedCartData.days.length) {
     return { ok: false, message: "Не вдалося визначити дні доставки." };
+  }
+
+  const reference = new Date();
+
+  if (customConfig) {
+    const availableSlots = getAvailableDatesForCustomTariff(
+      customConfig,
+      orderingMode,
+      reference,
+    );
+    const concrete = usesConcreteDates(customConfig);
+
+    if (isFixedMenuCustomTariff(customConfig)) {
+      const resolved: PreparedOrderDay[] = [];
+      const seenDates = new Set<string>();
+
+      for (const day of sanitizedCartData.days) {
+        const parsed = parseCustomFixedDayId(day.dayId);
+        if (!parsed || parsed.tariffId !== customConfig.id) {
+          return { ok: false, message: "Некоректний набір меню для обраного тарифу." };
+        }
+        const matchedSlot = concrete
+          ? availableSlots.find((s) => s.ymd === parsed.ymd)
+          : availableSlots.find((s) => s.dayOfWeek === parsed.dayOfWeek);
+
+        if (!matchedSlot) {
+          return {
+            ok: false,
+            message:
+              "Один із обраних днів доставки вже закритий (дедлайн минув) або недоступний для цього тарифу.",
+          };
+        }
+
+        if (seenDates.has(matchedSlot.ymd)) {
+          return { ok: false, message: "Обрано дублюючі дати доставки." };
+        }
+        seenDates.add(matchedSlot.ymd);
+
+        const dishesList = getFixedDishesForDay(customConfig, {
+          ymd: matchedSlot.ymd,
+          dayOfWeek: matchedSlot.dayOfWeek,
+        });
+        if (dishesList.length === 0) {
+          return { ok: false, message: "Для обраного дня не налаштовано склад страв." };
+        }
+        const payload = buildFixedMenuPayload(dishesList);
+        const deliveryDate = concrete
+          ? dateFromIsoYmd(matchedSlot.ymd)
+          : dateForMenuDayOfWeek(matchedSlot.dayOfWeek, reference, orderingMode);
+        if (!deliveryDate) {
+          return { ok: false, message: "Не вдалося визначити дату доставки." };
+        }
+
+        resolved.push({
+          deliveryDate,
+          weekday: matchedSlot.dayOfWeek,
+          menuId: day.dayId,
+          items: {
+            ...day,
+            items: payload.items,
+            selectedCount: payload.selectedCount,
+            isCustomMode: true,
+          },
+          menuSnapshot: payload.dishes as unknown as Prisma.JsonValue,
+        });
+      }
+
+      resolved.sort((left, right) => left.deliveryDate.getTime() - right.deliveryDate.getTime());
+      return { ok: true, days: resolved };
+    }
+
+    // Custom selectable tariff (uses Template menus)
+    if (concrete) {
+      const parsedDays = sanitizedCartData.days.map((day) => ({
+        day,
+        parsed: parseCustomSelectableDateDayId(day.dayId),
+      }));
+      if (parsedDays.some((entry) => !entry.parsed)) {
+        return { ok: false, message: "Некоректний набір меню для обраного тарифу." };
+      }
+      const templateIds = [
+        ...new Set(parsedDays.map((entry) => entry.parsed!.templateMenuId)),
+      ];
+      const rows = await prisma.menu.findMany({
+        where: { id: { in: templateIds } },
+        select: { id: true, dayOfWeek: true, dishes: true, packageType: true },
+      });
+      const menuById = new Map(rows.map((row) => [row.id, row]));
+      const resolved: PreparedOrderDay[] = [];
+      const seenDates = new Set<string>();
+
+      for (const { day, parsed } of parsedDays) {
+        const info = parsed!;
+        const menu = menuById.get(info.templateMenuId);
+        if (
+          !menu ||
+          menu.packageType !== "Template" ||
+          menu.dayOfWeek !== info.dayOfWeek
+        ) {
+          return { ok: false, message: "Некоректний набір меню для обраного тарифу." };
+        }
+        const matchedSlot = availableSlots.find((s) => s.ymd === info.ymd);
+        if (!matchedSlot) {
+          return {
+            ok: false,
+            message:
+              "Один із обраних днів доставки вже закритий (дедлайн минув) або недоступний для цього тарифу.",
+          };
+        }
+        if (seenDates.has(info.ymd)) {
+          return { ok: false, message: "Обрано дублюючі дати доставки." };
+        }
+        seenDates.add(info.ymd);
+
+        if (!validateDayDishesAgainstMenu(day, menu.dishes, sanitizedCartData.packageType)) {
+          return {
+            ok: false,
+            message: "Одна з обраних страв більше недоступна в меню. Оновіть вибір на головній сторінці.",
+          };
+        }
+
+        const deliveryDate = dateFromIsoYmd(info.ymd);
+        if (!deliveryDate) {
+          return { ok: false, message: "Не вдалося визначити дату доставки." };
+        }
+
+        resolved.push({
+          deliveryDate,
+          weekday: info.dayOfWeek,
+          menuId: day.dayId,
+          items: day,
+          menuSnapshot: menu.dishes,
+        });
+      }
+
+      resolved.sort((left, right) => left.deliveryDate.getTime() - right.deliveryDate.getTime());
+      return { ok: true, days: resolved };
+    }
+
+    // Custom selectable tariff on week_days: validate against Template + allowedWeekdays
+    const rows = await prisma.menu.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, dayOfWeek: true, dishes: true, packageType: true },
+    });
+    if (rows.length !== uniqueIds.length) {
+      return { ok: false, message: "Один із вибраних днів меню більше недоступний. Оновіть сторінку." };
+    }
+    const menuById = new Map(rows.map((row) => [row.id, row]));
+    const resolved: PreparedOrderDay[] = [];
+    for (const day of sanitizedCartData.days) {
+      const menu = menuById.get(day.dayId);
+      if (
+        !menu ||
+        menu.packageType !== "Template" ||
+        !availableSlots.some((s) => s.dayOfWeek === menu.dayOfWeek)
+      ) {
+        return {
+          ok: false,
+          message:
+            "Один із обраних днів доставки вже закритий (дедлайн минув) або недоступний для цього тарифу.",
+        };
+      }
+      if (!validateDayDishesAgainstMenu(day, menu.dishes, sanitizedCartData.packageType)) {
+        return {
+          ok: false,
+          message: "Одна з обраних страв більше недоступна в меню. Оновіть вибір на головній сторінці.",
+        };
+      }
+      resolved.push({
+        deliveryDate: dateForMenuDayOfWeek(menu.dayOfWeek, reference, orderingMode),
+        weekday: menu.dayOfWeek,
+        menuId: menu.id,
+        items: day,
+        menuSnapshot: menu.dishes,
+      });
+    }
+    if (new Set(resolved.map((day) => day.weekday)).size !== resolved.length) {
+      return { ok: false, message: "Обрано дублюючі дні тижня." };
+    }
+    resolved.sort((left, right) => left.deliveryDate.getTime() - right.deliveryDate.getTime());
+    return { ok: true, days: resolved };
   }
 
   const rows = await prisma.menu.findMany({
@@ -383,7 +620,6 @@ async function resolveServerDeliveryDays(
   const expectedMenuType = sanitizedCartData.packageType.includes("Sushka")
     ? "Sushka"
     : "Template";
-  const reference = new Date();
   const resolved: PreparedOrderDay[] = [];
 
   for (const day of sanitizedCartData.days) {
@@ -525,9 +761,28 @@ async function prepareOrderForSubmission(
   }
   const paymentMethod = validatedData.paymentMethod;
 
+  const customTariffs = await getCachedCustomTariffs();
+  const customConfig = findCustomTariffByName(customTariffs, cartData.packageType);
+
+  if (customConfig && !customConfig.isActive) {
+    return {
+      ok: false,
+      message: `Раціон «${customConfig.title}» тимчасово недоступний для замовлення.`,
+      status: 400,
+    };
+  }
+
+  if (customConfig && paymentMethod === "balance") {
+    return {
+      ok: false,
+      message: `Оплата з абонемента недоступна для тимчасового тарифу «${customConfig.title}».`,
+      status: 400,
+    };
+  }
+
   let sanitizedCartData: OrderCartData;
   try {
-    sanitizedCartData = sanitizeCartData(cartData);
+    sanitizedCartData = sanitizeCartData(cartData, customConfig);
   } catch (error) {
     console.error("sanitizeCartData failed", error);
     return {
@@ -554,7 +809,11 @@ async function prepareOrderForSubmission(
     };
   }
 
-  const tariffs = await prisma.tariff.findMany();
+  const standardTariffs = await prisma.tariff.findMany();
+  const tariffs: TariffWithConfig[] = [
+    ...standardTariffs.map((t) => ({ ...t, customConfig: null })),
+    ...(customConfig ? [toTariffWithConfig(customConfig)] : []),
+  ];
   
   // The browser may display a price, but it is not a trusted calculation
   // boundary. Always derive the full package total on the server. For a pure
@@ -573,7 +832,13 @@ async function prepareOrderForSubmission(
     allowTrialDiscount &&
     sanitizedCartData.totalDays === 2 &&
     !isIndivPackage(sanitizedCartData.packageType) &&
-    paymentMethod !== "balance";
+    paymentMethod !== "balance" &&
+    (!customConfig || customConfig.allowTrialDiscount);
+
+  const discountOpts = {
+    isNewClientTrial: useTrialDiscount,
+    customConfig,
+  };
 
   const expectedTotalPrice = getOrderTotalUah(
     sanitizedCartData.packageType,
@@ -581,29 +846,31 @@ async function prepareOrderForSubmission(
     tariffs,
     totalDishesCount,
     sanitizedCartData.extraKcal,
-    useTrialDiscount ? { isNewClientTrial: true } : undefined,
+    discountOpts,
   );
   const fullBreakdown = getOrderPriceBreakdown(
     sanitizedCartData.packageType,
     sanitizedCartData.totalDays,
     tariffs,
     sanitizedCartData.extraKcal,
-    useTrialDiscount ? { isNewClientTrial: true } : undefined,
+    discountOpts,
   );
+  const effectivePreAllocatedBalance = customConfig ? 0 : Math.max(0, preAllocatedBalanceDays);
   const expectedFiatDays = Math.max(
     0,
-    sanitizedCartData.totalDays - Math.max(0, preAllocatedBalanceDays),
+    sanitizedCartData.totalDays - effectivePreAllocatedBalance,
   );
   let expectedFiatPrice = expectedTotalPrice;
   let expectedUndiscountedFiatPrice = fullBreakdown.originalTotal;
-  if (preAllocatedBalanceDays > 0 && !isIndivPackage(sanitizedCartData.packageType)) {
+  if (effectivePreAllocatedBalance > 0 && !isIndivPackage(sanitizedCartData.packageType)) {
     const extraKcalPerDay =
       sanitizedCartData.packageType === "Sport" &&
       sanitizedCartData.extraKcal &&
       sanitizedCartData.extraKcal > 0
         ? getSportExtraDailyPrice(sanitizedCartData.extraKcal)
         : 0;
-    const balExtra = extraKcalPerDay * Math.min(preAllocatedBalanceDays, sanitizedCartData.totalDays);
+    const balExtra =
+      extraKcalPerDay * Math.min(effectivePreAllocatedBalance, sanitizedCartData.totalDays);
     if (expectedFiatDays === 0) {
       expectedFiatPrice = balExtra;
       expectedUndiscountedFiatPrice = balExtra;
@@ -651,7 +918,11 @@ async function prepareOrderForSubmission(
   }
 
   const submittedDeliveryDate = normalizeDeliveryDateInput(deliveryDate);
-  const deliveryResolution = await resolveServerDeliveryDays(sanitizedCartData, orderingMode);
+  const deliveryResolution = await resolveServerDeliveryDays(
+    sanitizedCartData,
+    orderingMode,
+    customConfig,
+  );
   if (!deliveryResolution.ok) {
     return {
       ok: false,
@@ -692,6 +963,8 @@ async function prepareOrderForSubmission(
       expectedFiatPrice,
       expectedUndiscountedFiatPrice,
       usedTrialDiscount: useTrialDiscount,
+      isCustomTariff: Boolean(customConfig),
+      allowPromoCode: customConfig ? customConfig.allowPromoCode : true,
     },
   };
 }
@@ -723,7 +996,7 @@ async function persistOrderInTransaction(
   let balanceTotalDays = 0;
   let fiatPrice = totalPrice;
 
-  if (userId && !isIndivPackage(sanitizedCartData.packageType)) {
+  if (userId && !isIndivPackage(sanitizedCartData.packageType) && !prepared.isCustomTariff) {
     const userBalance = await tx.userBalance.findUnique({
       where: {
         userId_packageId: {
@@ -864,7 +1137,7 @@ async function persistOrderInTransaction(
         data: {
           address: mergeCheckoutAddressIntoSaved(currentUser.address, validatedData.address),
           defaultCutlery: String(validatedData.cutlery),
-          defaultPackage: sanitizedCartData.packageType,
+          ...(prepared.isCustomTariff ? {} : { defaultPackage: sanitizedCartData.packageType }),
           name: validatedData.name,
           notes: validatedData.comment || null,
           phone: validatedData.phone,
@@ -951,7 +1224,7 @@ async function persistOrderInTransaction(
         data: {
           address: mergeCheckoutAddressIntoSaved(existingUser.address, validatedData.address),
           defaultCutlery: String(validatedData.cutlery),
-          defaultPackage: sanitizedCartData.packageType,
+          ...(prepared.isCustomTariff ? {} : { defaultPackage: sanitizedCartData.packageType }),
           name: validatedData.name,
           notes: validatedData.comment || null,
         },
@@ -960,7 +1233,7 @@ async function persistOrderInTransaction(
         data: {
           address: validatedData.address || null,
           defaultCutlery: String(validatedData.cutlery),
-          defaultPackage: sanitizedCartData.packageType,
+          defaultPackage: prepared.isCustomTariff ? null : sanitizedCartData.packageType,
           name: validatedData.name,
           notes: validatedData.comment || null,
           phone: validatedData.phone,
@@ -1254,21 +1527,33 @@ export async function submitOrders(
       remainingBalanceMap[b.packageId] = Math.max(0, b.totalDays - b.usedDays);
     }
 
+    const batchCustomTariffs = await getCachedCustomTariffs();
+
     // 1) Validate & prepare EVERY order before any write. A single invalid
     //    order aborts the whole batch with nothing persisted.
     const prepared: PreparedOrder[] = [];
     for (const order of unrolled) {
-      const availBal = remainingBalanceMap[order.cartData.packageType] ?? 0;
-      const usedBal = isIndivPackage(order.cartData.packageType)
+      const orderCustomConfig = findCustomTariffByName(
+        batchCustomTariffs,
+        order.cartData.packageType,
+      );
+      const availBal = orderCustomConfig
         ? 0
-        : Math.min(availBal, order.cartData.totalDays);
-      remainingBalanceMap[order.cartData.packageType] = Math.max(0, availBal - usedBal);
+        : (remainingBalanceMap[order.cartData.packageType] ?? 0);
+      const usedBal =
+        isIndivPackage(order.cartData.packageType) || orderCustomConfig
+          ? 0
+          : Math.min(availBal, order.cartData.totalDays);
+      if (!orderCustomConfig) {
+        remainingBalanceMap[order.cartData.packageType] = Math.max(0, availBal - usedBal);
+      }
 
       const canUseTrialForCopy =
         trialRemaining &&
         usedBal === 0 &&
         order.cartData.totalDays === 2 &&
-        !isIndivPackage(order.cartData.packageType);
+        !isIndivPackage(order.cartData.packageType) &&
+        (!orderCustomConfig || orderCustomConfig.allowTrialDiscount);
 
       const preparation = await prepareOrderForSubmission(
         formData,
@@ -1304,6 +1589,7 @@ export async function submitOrders(
       currentFiatPrice: p.expectedFiatPrice,
       isTrialApplied: p.usedTrialDiscount,
       isIndiv: isIndivPackage(p.sanitizedCartData.packageType),
+      allowPromoCode: p.allowPromoCode ?? true,
     }));
 
     let preValidatedPromoId: string | null = null;

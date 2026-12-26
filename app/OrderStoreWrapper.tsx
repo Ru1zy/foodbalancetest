@@ -7,19 +7,11 @@ import { getPromoMaterialsAction } from "@/app/actions/tariff-impl";
 import OrderWizard from "./OrderWizard";
 import LandingReviewsSection from "@/components/LandingReviewsSection";
 import { MenuItem } from "@/lib/menu-types";
+import type { TariffWithConfig } from "@/lib/custom-tariffs";
 import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
 import type { OrderingMode } from "@/lib/order-logic";
 
-type Tariff = {
-  id: string;
-  name: string;
-  title: string;
-  kcal: string;
-  price: string;
-  basePrice: number;
-  previewImageUrl: string | null;
-  imageUrl: string | null;
-};
+type Tariff = TariffWithConfig;
 
 type PromoItem = {
   key: string;
@@ -80,7 +72,7 @@ export default function OrderStoreWrapper({
         setLoading(true);
         const [items, tariffData, promoData] = await Promise.all([
           getMenuItems(selectedPackage),
-          getTariffs(),
+          getTariffs({ includeCustom: true }),
           getPromoMaterialsAction(),
         ]);
         setMenuItems(items);

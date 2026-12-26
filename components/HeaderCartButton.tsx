@@ -42,6 +42,7 @@ export default function HeaderCartButton() {
   const selectedPackageRaw = useOrderStore((s) => s.selectedPackage);
   const selectedDates = useOrderStore((s) => s.selectedDates);
   const selections = useOrderStore((s) => s.selections);
+  const step = useOrderStore((s) => s.step);
   const draftQuantity = useOrderStore((s) => s.draftQuantity ?? 1);
 
   const { totalPackages, totalDays, hasCartContent } = useMemo(() => {
@@ -64,6 +65,12 @@ export default function HeaderCartButton() {
           }
         }
       }
+    } else if (selectedPackageRaw && selectedDates.length > 0) {
+      // Custom tariff draft (fixed menu or selectable)
+      const selectedEntriesCount = Object.values(selections).filter(
+        (daySel) => Object.values(daySel).some((v) => v !== null && v !== undefined && v > 0),
+      ).length;
+      draftDays = selectedEntriesCount > 0 ? selectedEntriesCount : step >= 3 ? selectedDates.length : 0;
     }
 
     const addedCartDays = cartItems.reduce((sum, item) => sum + item.dayCount * item.quantity, 0);
@@ -77,7 +84,7 @@ export default function HeaderCartButton() {
       totalDays: totalDaysCount,
       hasCartContent: totalDaysCount > 0 || totalPackagesCount > 0,
     };
-  }, [hasHydrated, cartItems, selectedPackageRaw, selectedDates, selections, draftQuantity]);
+  }, [hasHydrated, cartItems, selectedPackageRaw, selectedDates, selections, step, draftQuantity]);
 
   if (!hasHydrated || !hasCartContent) {
     return null;

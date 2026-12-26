@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { verifyAuthToken } from "@/lib/auth-token";
 import prisma from "@/lib/prisma";
 import CheckoutPageImpl from "./page-impl";
-import { getCachedMenus, getCachedTariffs } from "@/lib/cache";
+import { getCachedCustomTariffs, getCachedMenus, getCachedTariffs } from "@/lib/cache";
+import { toTariffWithConfig, type TariffWithConfig } from "@/lib/custom-tariffs";
 import { parseCutleryCount } from "@/lib/checkout";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { getPublicSettings } from "@/app/actions/settings";
@@ -67,10 +68,16 @@ export default async function CheckoutPage() {
     }
   }
 
-  const [tariffs, settings] = await Promise.all([
+  const [standardTariffs, customTariffs, settings] = await Promise.all([
     getCachedTariffs(),
+    getCachedCustomTariffs(),
     getPublicSettings(),
   ]);
+
+  const tariffs: TariffWithConfig[] = [
+    ...standardTariffs.map((t) => ({ ...t, customConfig: null })),
+    ...customTariffs.filter((ct) => ct.isActive).map(toTariffWithConfig),
+  ];
 
   return (
     <CheckoutPageImpl

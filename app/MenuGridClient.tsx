@@ -9,6 +9,7 @@ import {
   getPackageLimit,
   getSportExtraDailyPrice,
   isDaySelectable,
+  isYmdBeforeOrderDeadline,
   SPORT_BASE_KCAL,
   type PackageType,
   type PackageLimitInfo,
@@ -24,6 +25,14 @@ import {
   isDaySelectionComplete,
   isIndivPackage,
 } from "@/lib/order-selection";
+import {
+  buildMenuItemsForCustomTariff,
+  findCustomTariffByName,
+  formatYmdShortUa,
+  isFixedMenuCustomTariff,
+  usesConcreteDates,
+  type TariffWithConfig,
+} from "@/lib/custom-tariffs";
 import { useOrderStore } from "@/lib/orderStore";
 import DishCard from "@/components/DishCard";
 
@@ -42,7 +51,10 @@ const dayNames: Record<number, string> = {
 type Props = {
   menuItems: MenuItem[];
   orderingMode?: OrderingMode;
+  tariffs?: TariffWithConfig[];
 };
+
+type MenuItemWithYmd = MenuItem & { deliveryYmd?: string };
 
 const PACKAGES: PackageType[] = ["2 страви", "Slim", "Balance", "Active", "Sport", "Sushka XS", "Sushka S", "Sushka M", "Indiv"];
 
@@ -58,13 +70,20 @@ type MealSectionProps = {
   disabled: boolean;
   pkg: PackageType | null;
   isSushka: boolean;
+  isCustomFixed?: boolean;
   indivSelected: boolean;
   packageLimit: PackageLimitInfo;
   selections: Record<string, Record<string, number>>;
   progressByDay: Record<string, { selectedCount: number; isComplete: boolean }>;
   dayDateYmd?: string;
   weekMondayYmd?: string;
-  incrementDish: (dayId: string, dishId: string, dayDateYmd?: string, weekMondayYmd?: string) => void;
+  incrementDish: (
+    dayId: string,
+    dishId: string,
+    dayDateYmd?: string,
+    weekMondayYmd?: string,
+    customLimit?: number,
+  ) => void;
   decrementDish: (dayId: string, dishId: string) => void;
   setSelection: (dayId: string, category: string, dishIndex: number, dayDateYmd?: string, weekMondayYmd?: string) => void;
 };
@@ -77,6 +96,7 @@ function MealSection({
   disabled,
   pkg,
   isSushka,
+  isCustomFixed = false,
   indivSelected,
   packageLimit,
   selections,
@@ -103,7 +123,7 @@ function MealSection({
 
   const visibleOptions = isSushka ? options.slice(0, 1) : options;
 
-  if (isSushka) {
+  if (isSushka || isCustomFixed) {
     return (
       <div className="mb-5 last:mb-0">
         <div className="mt-5 mb-3 flex items-center gap-2 text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-slate-100">
@@ -185,7 +205,7 @@ function MealSection({
                         e.preventDefault();
                         e.stopPropagation();
                         if (disabled || isAtLimit) return;
-                        incrementDish(itemId, dishId, dayDateYmd, weekMondayYmd);
+                        incrementDish(itemId, dishId, dayDateYmd, weekMondayYmd, packageLimit.limit);
                       }}
                       className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 text-base font-bold text-white transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 shadow-xs"
                     >
@@ -217,7 +237,7 @@ function MealSection({
   );
 }
 
-export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Props) {
+export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tariffs }: Props) {
   const [zoomedImage, setZoomedImage] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -315,25 +335,43 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
 
   const [activeDayIndex, setActiveDayIndex] = useState(0);
 
-  const pkg = parsePackageType(selectedPackageRaw);
+  const customConfig = useMemo(
+    () => findCustomTariffByName(tariffs, selectedPackageRaw),
+    [tariffs, selectedPackageRaw],
+  );
+  const pkg = parsePackageType(selectedPackageRaw, tariffs);
   const isIndiv = isIndivPackage(selectedPackageRaw ?? undefined);
-  const isAlwaysCustom = isAlwaysCustomPackage(selectedPackageRaw ?? undefined);
-  const isSushka = pkg?.includes("Sushka") ?? false;
+  const isAlwaysCustom = isAlwaysCustomPackage(selectedPackageRaw ?? undefined, customConfig);
+  const isSushka = !customConfig && (pkg?.includes("Sushka") ?? false);
+  const isCustomFixed = isFixedMenuCustomTariff(customConfig);
+  const isFixedMenu = isSushka || isCustomFixed;
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo<MenuItemWithYmd[]>(() => {
     if (!pkg) {
       return [];
     }
-    let rows = getMenuRowsForPackage(menuItems, pkg);
+    if (customConfig) {
+      let rows = buildMenuItemsForCustomTariff(customConfig, menuItems, orderingMode);
+      const wizardFilterActive = step === 3 && selectedDatesFromStore.length > 0;
+      if (wizardFilterActive) {
+        const allow = new Set(selectedDatesFromStore);
+        rows = usesConcreteDates(customConfig)
+          ? rows.filter((item) => Boolean(item.deliveryYmd && allow.has(item.deliveryYmd)))
+          : rows.filter((item) => allow.has(String(item.dayOfWeek)));
+      }
+      return rows;
+    }
+
+    let rows: MenuItemWithYmd[] = getMenuRowsForPackage(menuItems, pkg);
     const wizardFilterActive = step === 3 && selectedDatesFromStore.length > 0;
     if (wizardFilterActive) {
       const allow = new Set(selectedDatesFromStore.map((s) => Number(s)));
       rows = rows.filter((item) => allow.has(item.dayOfWeek));
     }
     return rows;
-  }, [menuItems, pkg, selectedDatesFromStore, step]);
+  }, [customConfig, menuItems, orderingMode, pkg, selectedDatesFromStore, step]);
 
-  const packageLimit = getPackageLimit(pkg ?? undefined);
+  const packageLimit = getPackageLimit(pkg ?? undefined, customConfig);
   const sorted = filtered;
 
   const { progressByDay, completedDaysCount, allWizardDaysComplete } = useMemo(() => {
@@ -344,10 +382,17 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
       return { progressByDay: progress, completedDaysCount: 0, allWizardDaysComplete: false };
     }
 
-    // For Sushka packages, the menu is fixed - auto-complete all days
-    if (isSushka) {
+    // For Sushka and fixed custom packages, the menu is fixed - auto-complete all days
+    if (isFixedMenu) {
       for (const item of sorted) {
-        progress[item.id] = { selectedCount: packageLimit.limit, isComplete: true };
+        const dayDishCount = isCustomFixed
+          ? (item.dishes.breakfast?.length ?? 0) +
+            (item.dishes.lunch?.length ?? 0) +
+            (item.dishes.dinner?.length ?? 0) +
+            (item.dishes.snack?.length ?? 0) +
+            (item.dishes.extra?.length ?? 0)
+          : packageLimit.limit;
+        progress[item.id] = { selectedCount: Math.max(1, dayDishCount), isComplete: true };
         completed += 1;
       }
       return {
@@ -359,11 +404,11 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
 
     for (const item of sorted) {
       const daySelections = selections[item.id] ?? {};
-      const selectedCount = getDaySelectedCount(daySelections, pkg);
+      const selectedCount = getDaySelectedCount(daySelections, pkg, customConfig);
 
       // For Indiv package, any selection >= 1 is complete
       // For other packages, must match the exact limit
-      const isComplete = isDaySelectionComplete(selectedCount, pkg);
+      const isComplete = isDaySelectionComplete(selectedCount, pkg, customConfig);
 
       progress[item.id] = { selectedCount, isComplete };
 
@@ -381,9 +426,11 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
       completedDaysCount: completed,
       allWizardDaysComplete: allComplete,
     };
-  }, [packageLimit, pkg, selections, selectedDatesFromStore.length, sorted, step, isSushka]);
+  }, [customConfig, isCustomFixed, isFixedMenu, packageLimit, pkg, selections, selectedDatesFromStore.length, sorted, step]);
 
-  const allClosed = [1, 2, 3, 4, 5, 6, 7].every((day) => !isDaySelectable(day, orderingMode));
+  const allClosed =
+    !usesConcreteDates(customConfig) &&
+    [1, 2, 3, 4, 5, 6, 7].every((day) => !isDaySelectable(day, orderingMode));
 
   const hidePackageSwitcher = step === 3;
   const wizardFilterActive = step === 3 && selectedDatesFromStore.length > 0;
@@ -490,7 +537,12 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                           : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                       }`}
                     >
-                      <span>{dayNames[item.dayOfWeek] || `День ${item.dayOfWeek}`}</span>
+                      <span>
+                        {dayNames[item.dayOfWeek] || `День ${item.dayOfWeek}`}
+                        {item.deliveryYmd && usesConcreteDates(customConfig)
+                          ? ` ${formatYmdShortUa(item.deliveryYmd)}`
+                          : ""}
+                      </span>
                       {isDayDone && (
                         <span className={`text-[10px] font-black ${isCur ? "text-white" : "text-emerald-600"}`}>
                           ✓
@@ -597,6 +649,9 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                     <div>
                       <h3 className="break-words text-2xl font-black text-slate-900 dark:text-slate-100 sm:text-3xl">
                         {dayNames[currentDayItem.dayOfWeek] || `День ${currentDayItem.dayOfWeek}`}
+                        {currentDayItem.deliveryYmd && usesConcreteDates(customConfig)
+                          ? ` (${formatYmdShortUa(currentDayItem.deliveryYmd)})`
+                          : ""}
                       </h3>
                       <div className="text-xs text-slate-400 dark:text-slate-500 font-semibold mt-0.5">
                         День {activeDayIndex + 1} з {sorted.length} обраних
@@ -614,7 +669,13 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                     </div>
                   </div>
 
-                  {!isAlwaysCustom && !isSushka && (
+                  {isCustomFixed && (
+                    <div className="mb-5 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-3 text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-200 text-left">
+                      🔒 Склад цього раціону фіксований — усі страви нижче вже входять до набору. Можете одразу переходити до оформлення!
+                    </div>
+                  )}
+
+                  {!isAlwaysCustom && !isFixedMenu && (
                     <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900/90 p-1.5 shadow-xs">
                       <button
                         type="button"
@@ -645,7 +706,9 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                     </div>
                   )}
 
-                  {!isDaySelectable(currentDayItem.dayOfWeek, orderingMode) && (
+                  {!(currentDayItem.deliveryYmd && usesConcreteDates(customConfig)
+                    ? isYmdBeforeOrderDeadline(currentDayItem.deliveryYmd)
+                    : isDaySelectable(currentDayItem.dayOfWeek, orderingMode)) && (
                     <div className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
                       Вибір цього дня закритий за дедлайном
                     </div>
@@ -655,7 +718,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <span className="text-sm font-black text-indigo-900 dark:text-indigo-200">
                           {isAlwaysCustom && !isIndiv
-                            ? "✌️ Вільний вибір 2 страв"
+                            ? `✌️ Вільний вибір ${packageLimit.limit} страв`
                             : "✨ Індивідуальна збірка меню"}
                         </span>
                         <span
@@ -700,10 +763,33 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
 
                   <div className="flex-grow">
                     {(() => {
-                      const weekMondayYmd = getMenuWeekMondayYmd(new Date(), orderingMode);
+                      const weekMondayYmd = usesConcreteDates(customConfig)
+                        ? undefined
+                        : getMenuWeekMondayYmd(new Date(), orderingMode);
                       const dayDateYmd =
-                        getDeliveryYmdForDayOfWeek(currentDayItem.dayOfWeek, weekMondayYmd) ??
-                        undefined;
+                        currentDayItem.deliveryYmd ??
+                        (weekMondayYmd
+                          ? getDeliveryYmdForDayOfWeek(currentDayItem.dayOfWeek, weekMondayYmd) ??
+                            undefined
+                          : undefined);
+                      const dayDisabled = currentDayItem.deliveryYmd && usesConcreteDates(customConfig)
+                        ? !isYmdBeforeOrderDeadline(currentDayItem.deliveryYmd)
+                        : !isDaySelectable(currentDayItem.dayOfWeek, orderingMode);
+                      const hideSnackForStandard =
+                        (isSushka && pkg === "Sushka XS") ||
+                        (pkg === "Slim" && !indivSelected) ||
+                        (Boolean(customConfig) &&
+                          !isCustomFixed &&
+                          !indivSelected &&
+                          packageLimit.limit <= 3);
+                      const showExtraCategory =
+                        (pkg === "Sport" && !indivSelected) ||
+                        (isCustomFixed && (currentDayItem.dishes.extra?.length ?? 0) > 0) ||
+                        (Boolean(customConfig) &&
+                          !isCustomFixed &&
+                          !indivSelected &&
+                          packageLimit.limit >= 5 &&
+                          (currentDayItem.dishes.extra?.length ?? 0) > 0);
                       return (
                         <>
                           <MealSection
@@ -711,9 +797,10 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                             category="breakfast"
                             title="Сніданок"
                             options={currentDayItem.dishes.breakfast}
-                            disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                            disabled={dayDisabled}
                             pkg={pkg}
                             isSushka={isSushka}
+                            isCustomFixed={isCustomFixed}
                             indivSelected={indivSelected}
                             packageLimit={packageLimit}
                             selections={selections}
@@ -729,9 +816,10 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                             category="lunch"
                             title="Обід"
                             options={currentDayItem.dishes.lunch}
-                            disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                            disabled={dayDisabled}
                             pkg={pkg}
                             isSushka={isSushka}
+                            isCustomFixed={isCustomFixed}
                             indivSelected={indivSelected}
                             packageLimit={packageLimit}
                             selections={selections}
@@ -747,9 +835,10 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                             category="dinner"
                             title="Вечеря"
                             options={currentDayItem.dishes.dinner}
-                            disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                            disabled={dayDisabled}
                             pkg={pkg}
                             isSushka={isSushka}
+                            isCustomFixed={isCustomFixed}
                             indivSelected={indivSelected}
                             packageLimit={packageLimit}
                             selections={selections}
@@ -760,15 +849,16 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                             decrementDish={decrementDish}
                             setSelection={setSelection}
                           />
-                          {!(isSushka && pkg === "Sushka XS") && !(pkg === "Slim" && !indivSelected) && (
+                          {!hideSnackForStandard && (
                             <MealSection
                               itemId={currentDayItem.id}
                               category="snack"
                               title="Перекус"
                               options={currentDayItem.dishes.snack}
-                              disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                              disabled={dayDisabled}
                               pkg={pkg}
                               isSushka={isSushka}
+                              isCustomFixed={isCustomFixed}
                               indivSelected={indivSelected}
                               packageLimit={packageLimit}
                               selections={selections}
@@ -780,15 +870,22 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO" }: Pro
                               setSelection={setSelection}
                             />
                           )}
-                          {pkg === "Sport" && !indivSelected && (
+                          {showExtraCategory && (
                             <MealSection
                               itemId={currentDayItem.id}
                               category="extra"
-                              title="5-та страва на вибір (Sport)"
+                              title={
+                                isCustomFixed
+                                  ? "Додатково у наборі"
+                                  : pkg === "Sport"
+                                    ? "5-та страва на вибір (Sport)"
+                                    : "Додаткова страва на вибір"
+                              }
                               options={currentDayItem.dishes.extra}
-                              disabled={!isDaySelectable(currentDayItem.dayOfWeek, orderingMode)}
+                              disabled={dayDisabled}
                               pkg={pkg}
                               isSushka={isSushka}
+                              isCustomFixed={isCustomFixed}
                               indivSelected={indivSelected}
                               packageLimit={packageLimit}
                               selections={selections}

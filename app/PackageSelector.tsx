@@ -3,22 +3,19 @@
 import { useState, useMemo, useRef, useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { isTwoDishesPackage, type PackageType } from "@/lib/order-logic";
+import { isTwoDishesPackage, type OrderingMode, type PackageType } from "@/lib/order-logic";
 import { useOrderStore } from "@/lib/orderStore";
 import { useAuthModal } from "@/lib/authModalStore";
 import { DEFAULT_DELIVERY_SHOWCASE, type DeliveryShowcaseConfig } from "@/lib/showcase-config";
+import {
+  formatYmdShortUa,
+  getAvailableDatesForCustomTariff,
+  isCustomTariffOrderableNow,
+  type TariffWithConfig,
+} from "@/lib/custom-tariffs";
 import CalorieCalculator from "@/components/CalorieCalculator";
 
-type Tariff = {
-  id: string;
-  name: string;
-  title: string;
-  kcal: string;
-  price: string;
-  basePrice: number;
-  previewImageUrl: string | null;
-  imageUrl: string | null;
-};
+type Tariff = TariffWithConfig;
 
 type PromoItem = {
   key: string;
@@ -30,6 +27,7 @@ type Props = {
   onSushkaViewChange?: (isOpen: boolean) => void;
   promoMaterials?: PromoItem[];
   showcaseConfig?: DeliveryShowcaseConfig;
+  orderingMode?: OrderingMode;
 };
 
 // Information slides for the Sushka intermediate presentation
@@ -148,7 +146,7 @@ const getCalcHiddenSnapshot = () => {
   }
 };
 
-export default function PackageSelector({ tariffs, onSushkaViewChange, promoMaterials, showcaseConfig }: Props) {
+export default function PackageSelector({ tariffs, onSushkaViewChange, promoMaterials, showcaseConfig, orderingMode = "AUTO" }: Props) {
   const showcase = showcaseConfig ?? DEFAULT_DELIVERY_SHOWCASE;
   const selectedPackage = useOrderStore((s) => s.selectedPackage);
   const selectWizardPackage = useOrderStore((s) => s.selectWizardPackage);
@@ -235,27 +233,42 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
   // Sorting and reconstruction logic (Indiv card stays hidden on the landing grid,
   // while per-day individual selection remains enabled inside standard packages)
   const { sortedMainItems, sushkaOptions } = useMemo(() => {
-    const standards = tariffs.filter(t => ["2 страви", "Slim", "Balance", "Active", "Sport"].includes(t.name));
-    const sushkas = tariffs.filter(t => t.name.includes("Sushka"));
-    
+    const standards = tariffs.filter(
+      (t) => !t.customConfig && ["2 страви", "Slim", "Balance", "Active", "Sport"].includes(t.name),
+    );
+    const sushkas = tariffs.filter((t) => !t.customConfig && t.name.includes("Sushka"));
+    const orderableCustom = tariffs.filter(
+      (t) => t.customConfig && isCustomTariffOrderableNow(t.customConfig, orderingMode),
+    );
+    const topCustom = orderableCustom
+      .filter((t) => t.customConfig?.placement !== "bottom")
+      .sort((a, b) => (a.customConfig?.sortOrder ?? 0) - (b.customConfig?.sortOrder ?? 0));
+    const bottomCustom = orderableCustom
+      .filter((t) => t.customConfig?.placement === "bottom")
+      .sort((a, b) => (a.customConfig?.sortOrder ?? 0) - (b.customConfig?.sortOrder ?? 0));
+
     // 1. Sort standard packages by basePrice ("2 страви" 440 -> Slim 610 -> Balance 670 -> Active 750 -> Sport 850)
     standards.sort((a, b) => a.basePrice - b.basePrice);
 
     // Sort Sushka packages (XS 710 -> S 770 -> M 850)
     sushkas.sort((a, b) => a.basePrice - b.basePrice);
 
-    // 2. Reconstruct the array (6 cards -> two symmetric 3-card rows on desktop)
-    const result: (Tariff | { type: "sushka-folder" })[] = [...standards];
-    
+    // 2. Reconstruct the array (custom top -> standards -> sushka folder -> custom bottom)
+    const result: (Tariff | { type: "sushka-folder" })[] = [...topCustom, ...standards];
+
     if (sushkas.length > 0) {
       result.push({ type: "sushka-folder" });
     }
 
-    return { 
-      sortedMainItems: result, 
-      sushkaOptions: sushkas 
+    if (bottomCustom.length > 0) {
+      result.push(...bottomCustom);
+    }
+
+    return {
+      sortedMainItems: result,
+      sushkaOptions: sushkas,
     };
-  }, [tariffs]);
+  }, [tariffs, orderingMode]);
 
   const sushkaPriceRange = useMemo(() => {
     if (sushkaOptions.length === 0) return null;
@@ -1111,6 +1124,131 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
           }
 
           const pkg = item as Tariff;
+
+          if (pkg.customConfig) {
+            const ct = pkg.customConfig;
+            const availableSlots = getAvailableDatesForCustomTariff(ct, orderingMode);
+            const scheduleSummary =
+              ct.availabilityMode === "specific_dates"
+                ? `Доставка: ${availableSlots.slice(0, 3).map((s) => formatYmdShortUa(s.ymd)).join(", ")}${availableSlots.length > 3 ? ` +${availableSlots.length - 3}` : ""}`
+                : ct.availabilityMode === "date_range" && ct.dateFrom && ct.dateTo
+                  ? `Доступно: ${formatYmdShortUa(ct.dateFrom)} – ${formatYmdShortUa(ct.dateTo)}`
+                  : availableSlots.length === 1
+                    ? "Доступно 1 день на тижні"
+                    : `Доступно ${availableSlots.length} дн. на тижні`;
+
+            const priceUnitLabel =
+              ct.availabilityMode === "specific_dates" && availableSlots.length === 1
+                ? "/ набір"
+                : "/ день";
+            const customPreview = pkg.previewImageUrl || pkg.imageUrl;
+
+            return (
+              <div
+                key={pkg.id}
+                className="w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc((100%-3rem)/3)] flex flex-col rounded-3xl border-2 border-amber-300/80 dark:border-amber-700/70 bg-white dark:bg-slate-900 overflow-hidden shadow-md hover:shadow-2xl hover:border-amber-500/80 transition-all duration-300 hover:-translate-y-1.5"
+              >
+                {/* Top visual banner */}
+                <div
+                  className="group relative h-60 sm:h-64 w-full cursor-pointer overflow-hidden bg-slate-950 flex items-center justify-center border-b border-amber-200/50 dark:border-amber-900/50"
+                  onClick={() =>
+                    customPreview
+                      ? openLightbox(customPreview, `${pkg.title} • детальне фото`)
+                      : handleSelectPackage(pkg)
+                  }
+                >
+                  <div className="absolute inset-0 bg-gradient-to-br from-amber-900/70 via-slate-900 to-emerald-950/90 pointer-events-none" />
+
+                  {customPreview ? (
+                    <img
+                      src={customPreview}
+                      alt={pkg.title}
+                      className="relative z-10 h-full w-auto max-w-full object-contain p-2.5 drop-shadow-xl transition-transform duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="relative z-10 flex flex-col items-center justify-center gap-2 text-center px-4">
+                      <span className="text-5xl drop-shadow-lg">🎁</span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-amber-200/90">
+                        Спецпропозиція
+                      </span>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35 pointer-events-none z-10" />
+
+                  <div
+                    title={ct.badge || "Спецпропозиція"}
+                    className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-amber-500/95 border border-amber-300/40 text-[10px] sm:text-xs font-black text-white shadow-sm max-w-[60%] truncate"
+                  >
+                    {ct.badge || "🔥 Лімітований"}
+                  </div>
+                  <div className="absolute top-3 right-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-right shadow-sm shrink-0 whitespace-nowrap">
+                    <span className="text-xs font-black text-white">{pkg.price}</span>{" "}
+                    <span className="text-[10px] text-gray-300 font-medium">{priceUnitLabel}</span>
+                  </div>
+
+                  <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
+                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-bold text-amber-200 flex items-center gap-1 shadow-sm truncate">
+                      <span>{ct.menuMode === "fixed" ? "🔒" : "🍽️"}</span>
+                      <span className="truncate">
+                        {ct.menuMode === "fixed"
+                          ? `Фікс-меню (${ct.fixedDishes.length} страв)`
+                          : `${ct.dishesLimit} страв на вибір`}
+                      </span>
+                    </div>
+                    {pkg.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openLightbox(pkg.imageUrl!, pkg.title);
+                        }}
+                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-amber-600 border border-white/20 text-[10px] sm:text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm shrink-0 active:scale-95"
+                      >
+                        <span>📋</span>
+                        <span>Деталі</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Card Body */}
+                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5">
+                  <div>
+                    <h3 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white leading-tight">
+                      {pkg.title}
+                    </h3>
+                    {pkg.kcal && (
+                      <p className="text-xs font-bold text-amber-700 dark:text-amber-400 mt-1">
+                        {pkg.kcal}
+                      </p>
+                    )}
+                    {ct.subtitle && (
+                      <p className="text-xs text-gray-600 dark:text-slate-400 mt-1.5 leading-relaxed">
+                        {ct.subtitle}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50 text-[11px] sm:text-xs text-amber-900 dark:text-amber-200">
+                    <span className="font-bold flex items-center gap-1.5">
+                      <span>📅</span>
+                      <span>{scheduleSummary}</span>
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPackage(pkg)}
+                    className="w-full rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.98] min-h-[44px] py-3 sm:py-3.5 text-xs sm:text-sm font-black text-white shadow-md shadow-amber-500/20 hover:shadow-amber-500/30 transition-all text-center flex items-center justify-center gap-1.5 mt-auto cursor-pointer"
+                  >
+                    <span>Обрати {pkg.title}</span>
+                    <span className="text-sm sm:text-base leading-none">→</span>
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
           const rationMeta = RATION_FLYERS[pkg.name];
           const flyerUrl = pkg.imageUrl || rationMeta?.flyer;
           const previewUrl = pkg.previewImageUrl || DEFAULT_PREVIEWS[pkg.name] || flyerUrl;

@@ -4,6 +4,11 @@ import {
   HIDDEN_TARIFFS_SETTING_KEY,
   parseHiddenTariffNames,
 } from "./tariff-visibility";
+import {
+  CUSTOM_TARIFFS_SETTING_KEY,
+  parseCustomTariffs,
+  type CustomTariff,
+} from "./custom-tariffs";
 
 export const getCachedMenus = unstable_cache(
   async () => {
@@ -72,5 +77,16 @@ export const getCachedHiddenTariffNames = unstable_cache(
     return parseHiddenTariffNames(setting?.value);
   },
   ["hidden-tariffs-cache"],
+  { tags: ["tariffs"] },
+);
+
+export const getCachedCustomTariffs = unstable_cache(
+  async (): Promise<CustomTariff[]> => {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: CUSTOM_TARIFFS_SETTING_KEY },
+    });
+    return parseCustomTariffs(setting?.value);
+  },
+  ["custom-tariffs-cache"],
   { tags: ["tariffs"] },
 );

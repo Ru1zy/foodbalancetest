@@ -5,8 +5,17 @@ import prisma from "@/lib/prisma";
 import type { Menu } from "@prisma/client";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { type MenuItem } from "@/lib/menu-types";
-import { getCachedHiddenTariffNames, getCachedMenus, getCachedTariffs } from "@/lib/cache";
+import {
+  getCachedCustomTariffs,
+  getCachedHiddenTariffNames,
+  getCachedMenus,
+  getCachedTariffs,
+} from "@/lib/cache";
 import { isTariffHidden } from "@/lib/tariff-visibility";
+import {
+  toTariffWithConfig,
+  type TariffWithConfig,
+} from "@/lib/custom-tariffs";
 
 export type JsonValue =
   | string
@@ -122,15 +131,29 @@ export async function updateMenuPhoto(menuId: string, photoUrl: string | null) {
   }
 }
 
-export async function getTariffs() {
+export async function getTariffs(options?: {
+  includeCustom?: boolean;
+}): Promise<TariffWithConfig[]> {
   try {
-    const [tariffs, hiddenNames] = await Promise.all([
+    const [tariffs, hiddenNames, customTariffs] = await Promise.all([
       getCachedTariffs(),
       getCachedHiddenTariffNames(),
+      options?.includeCustom ? getCachedCustomTariffs() : Promise.resolve([]),
     ]);
-    return [...tariffs]
+    const standardVisible: TariffWithConfig[] = [...tariffs]
       .filter((t) => !isTariffHidden(t.name, hiddenNames))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((t) => ({ ...t, customConfig: null }));
+
+    if (!options?.includeCustom) {
+      return standardVisible;
+    }
+
+    const customVisible: TariffWithConfig[] = customTariffs
+      .filter((ct) => ct.isActive && !isTariffHidden(ct.name, hiddenNames))
+      .map(toTariffWithConfig);
+
+    return [...standardVisible, ...customVisible];
   } catch (error) {
     console.error("Error fetching tariffs:", error);
     return [];

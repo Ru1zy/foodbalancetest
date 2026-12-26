@@ -9,6 +9,11 @@ import { parseCutleryCount, kyivCalendarDateKey } from "@/lib/checkout";
 import { sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { parseIndivDishId } from "@/lib/order-selection";
 import { resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
+import {
+  dateFromIsoYmd,
+  getYmdFromCustomDayId,
+  parseCustomSelectableDateDayId,
+} from "@/lib/custom-tariffs";
 import { isCustomerEligibleForTrial } from "@/lib/trial-eligibility";
 import { findActivePersonalPromoCodesForUser } from "@/lib/promo-server";
 import { getTariffs } from "@/app/actions/menu-impl";
@@ -65,10 +70,32 @@ async function resolveOrderDishes(order: {
 
   // Fetch all Menu records using cache to avoid N+1 queries
   const allMenus = await getCachedMenus();
-  const menus = allMenus.filter(menu => dayIds.includes(menu.id));
+  const expandedDayIds = new Set(
+    dayIds.flatMap((id) => {
+      const parsedSel = parseCustomSelectableDateDayId(id);
+      return parsedSel ? [id, parsedSel.templateMenuId] : [id];
+    }),
+  );
+  const menus = allMenus.filter((menu) => expandedDayIds.has(menu.id));
 
   const menuById = new Map(
     menus.map((menu: { id: string; dishes: Prisma.JsonValue; dayOfWeek: number }) => [menu.id, menu]),
+  );
+
+  const persistedDays = (order as Order & {
+    days?: Array<{
+      id: string;
+      deliveryDate: Date;
+      status: string;
+      menuId?: string | null;
+      menuSnapshot?: Prisma.JsonValue | null;
+      weekday?: number;
+    }>;
+  }).days;
+  const orderDayByMenuId = new Map(
+    (persistedDays ?? [])
+      .filter((d): d is typeof d & { menuId: string } => Boolean(d.menuId))
+      .map((d) => [d.menuId, d]),
   );
 
   // `order.deliveryDate` is the calendar date of the EARLIEST selected day, i.e.
@@ -77,7 +104,10 @@ async function resolveOrderDishes(order: {
   // sequential `+ index` offset is wrong whenever days are non-consecutive
   // (e.g. Mon + Wed + Fri) — it would render Mon/Tue/Wed instead.
   const selectedDaysOfWeek = days
-    .map((day) => (day?.dayId ? menuById.get(day.dayId)?.dayOfWeek : undefined))
+    .map((day) => {
+      if (!day?.dayId) return undefined;
+      return menuById.get(day.dayId)?.dayOfWeek ?? orderDayByMenuId.get(day.dayId)?.weekday;
+    })
     .filter((n): n is number => typeof n === "number");
   const minDayOfWeek = selectedDaysOfWeek.length > 0 ? Math.min(...selectedDaysOfWeek) : 1;
 
@@ -88,19 +118,37 @@ async function resolveOrderDishes(order: {
     const day = days[dayIndex];
     const dayDishes: string[] = [];
 
-    // Calculate actual date via UTC milliseconds (no server-local timezone shift).
-    const dayOfWeek = day?.dayId ? menuById.get(day.dayId)?.dayOfWeek : undefined;
-    const dateOffset = typeof dayOfWeek === "number" ? dayOfWeek - minDayOfWeek : dayIndex;
-    const actualDate = new Date(order.deliveryDate.getTime() + dateOffset * 24 * 60 * 60 * 1000);
+    const dayIdStr = day?.dayId || "";
+    const parsedSel = parseCustomSelectableDateDayId(dayIdStr);
+    const menu =
+      menuById.get(dayIdStr) ??
+      (parsedSel ? menuById.get(parsedSel.templateMenuId) : undefined);
+    const persistedDay = orderDayByMenuId.get(dayIdStr);
+    const rawDishesSource = menu?.dishes ?? persistedDay?.menuSnapshot ?? null;
 
-    // Handle individual package items (Indiv or custom mode)
+    // Calculate actual date via persisted OrderDay, custom YMD, or UTC weekday offset.
+    let actualDate: Date;
+    if (persistedDay?.deliveryDate) {
+      actualDate = new Date(persistedDay.deliveryDate);
+    } else {
+      const customYmd = getYmdFromCustomDayId(dayIdStr);
+      const customDate = customYmd ? dateFromIsoYmd(customYmd) : null;
+      if (customDate) {
+        actualDate = customDate;
+      } else {
+        const dayOfWeek = menu?.dayOfWeek;
+        const dateOffset = typeof dayOfWeek === "number" ? dayOfWeek - minDayOfWeek : dayIndex;
+        actualDate = new Date(order.deliveryDate.getTime() + dateOffset * 24 * 60 * 60 * 1000);
+      }
+    }
+
+    // Handle individual package items (Indiv or custom mode / custom fixed packs)
     if (Array.isArray(day?.items) && day.dayId) {
-      const menu = menuById.get(day.dayId);
-      if (menu) {
+      if (rawDishesSource) {
         const dishes =
-          typeof menu.dishes === "string"
-            ? (JSON.parse(menu.dishes) as Record<string, unknown>)
-            : (menu.dishes as Record<string, unknown>);
+          typeof rawDishesSource === "string"
+            ? (JSON.parse(rawDishesSource) as Record<string, unknown>)
+            : (rawDishesSource as Record<string, unknown>);
 
         const CATEGORY_SORT_ORDER: Record<string, number> = {
           breakfast: 0,
@@ -151,13 +199,11 @@ async function resolveOrderDishes(order: {
 
     // Handle standard package selections (supports Sport's extra category & 1.5x portions)
     if (day?.selections && typeof day.selections === "object" && day.dayId) {
-      const menu = menuById.get(day.dayId);
-
-      if (menu) {
+      if (rawDishesSource) {
         const dishes =
-          typeof menu.dishes === "string"
-            ? (JSON.parse(menu.dishes) as Record<string, unknown>)
-            : (menu.dishes as Record<string, unknown>);
+          typeof rawDishesSource === "string"
+            ? (JSON.parse(rawDishesSource) as Record<string, unknown>)
+            : (rawDishesSource as Record<string, unknown>);
 
         Object.entries(day.selections).forEach(([category, selectionIndex]) => {
           const categoryLabel = CATEGORY_LABELS[category] || category;
@@ -307,7 +353,7 @@ export default async function ProfilePage(
   const [rawOrders, rawPurchases] = await Promise.all([
     orderIds.length > 0 ? prisma.order.findMany({ 
       where: { id: { in: orderIds } }, 
-      include: { days: { select: { id: true, deliveryDate: true, status: true } } } 
+      include: { days: { select: { id: true, deliveryDate: true, status: true, menuId: true, menuSnapshot: true, weekday: true } } } 
     }) : Promise.resolve([]),
     purchaseIds.length > 0
       ? prisma.subscriptionPurchase.findMany({

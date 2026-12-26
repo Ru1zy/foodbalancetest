@@ -8,11 +8,16 @@ import {
 } from "@/lib/delivery-orders";
 import { kyivDayRangeUtc } from "@/lib/order-logic";
 import { formatMonthlyOrderDayDishes } from "@/lib/monthly-sheets-format";
+import { parseCustomSelectableDateDayId } from "@/lib/custom-tariffs";
 import type { Prisma } from "@prisma/client";
 
 export const runtime = "nodejs";
 
-async function parseOrderItems(items: unknown, packageType: string): Promise<string[]> {
+async function parseOrderItems(
+  items: unknown,
+  packageType: string,
+  fallbackMenuSnapshot?: Prisma.JsonValue | null,
+): Promise<string[]> {
   if (!items || typeof items !== "object") {
     return [];
   }
@@ -25,14 +30,18 @@ async function parseOrderItems(items: unknown, packageType: string): Promise<str
   const parsedItems: string[] = [];
 
   // Fetch menu items for all dayIds in this order
-  const dayIds = days
-    .map((day: unknown) => {
-      if (day && typeof day === "object" && "dayId" in day) {
-        return day.dayId;
-      }
-      return null;
-    })
-    .filter(Boolean) as string[];
+  const dayIds = [
+    ...new Set(
+      days
+        .flatMap((day: unknown) => {
+          if (day && typeof day === "object" && "dayId" in day && typeof day.dayId === "string" && day.dayId) {
+            const parsedSel = parseCustomSelectableDateDayId(day.dayId);
+            return parsedSel ? [day.dayId, parsedSel.templateMenuId] : [day.dayId];
+          }
+          return [];
+        }),
+    ),
+  ];
 
   if (dayIds.length === 0) {
     return [];
@@ -64,11 +73,13 @@ async function parseOrderItems(items: unknown, packageType: string): Promise<str
   for (const day of days) {
     const selections = day.selections || {};
     const items = day.items || [];
-    const menu = menuById.get(day.dayId);
+    const parsedSel = typeof day.dayId === "string" ? parseCustomSelectableDateDayId(day.dayId) : null;
+    const menu = menuById.get(day.dayId) ?? (parsedSel ? menuById.get(parsedSel.templateMenuId) : undefined);
+    const dishesSource = menu?.dishes ?? fallbackMenuSnapshot ?? null;
 
-    // Prefer shared monthly dish formatter (adds 1.5x suffixes & resolves Sport extra)
-    if (menu && (Object.keys(selections).length > 0 || items.length > 0)) {
-      const compact = formatMonthlyOrderDayDishes(day, menu.dishes, packageType);
+    // Prefer shared monthly dish formatter (adds 1.5x suffixes & resolves Sport extra & custom snapshots)
+    if (dishesSource && (Object.keys(selections).length > 0 || items.length > 0)) {
+      const compact = formatMonthlyOrderDayDishes(day, dishesSource, packageType);
       if (compact) {
         parsedItems.push(...compact.split("+"));
         continue;
@@ -178,6 +189,7 @@ export async function GET(request: Request) {
         const parsedItems = await parseOrderItems(
           order.orderDayItems ? { days: [order.orderDayItems] } : order.items,
           order.packageType,
+          order.menuSnapshot,
         );
         const dishesString = parsedItems.join("+");
 

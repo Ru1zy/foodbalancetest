@@ -3,7 +3,19 @@
 import { revalidatePath, updateTag } from "next/cache";
 import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
-import { getCachedHiddenTariffNames, getCachedTariffs } from "@/lib/cache";
+import {
+  getCachedCustomTariffs,
+  getCachedHiddenTariffNames,
+  getCachedTariffs,
+} from "@/lib/cache";
+import {
+  CUSTOM_TARIFF_ID_PREFIX,
+  CUSTOM_TARIFFS_SETTING_KEY,
+  sanitizeCustomTariff,
+  serializeCustomTariffs,
+  validateCustomTariffDraft,
+  type CustomTariff,
+} from "@/lib/custom-tariffs";
 import {
   HIDDEN_TARIFFS_SETTING_KEY,
   parseHiddenTariffNames,
@@ -439,6 +451,165 @@ export async function resetDeliveryShowcaseAction(): Promise<{
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Помилка скидання блоку доставки",
+    };
+  }
+}
+
+export async function getCustomTariffsAction(): Promise<CustomTariff[]> {
+  try {
+    return await getCachedCustomTariffs();
+  } catch (error) {
+    console.error("Failed to fetch custom tariffs:", error);
+    return [];
+  }
+}
+
+function revalidateCustomTariffPaths() {
+  updateTag("tariffs");
+  revalidatePath("/admin/tariffs");
+  revalidatePath("/");
+  revalidatePath("/checkout");
+}
+
+export type SaveCustomTariffInput = Omit<CustomTariff, "id" | "createdAt" | "updatedAt"> & {
+  id?: string;
+};
+
+export async function saveCustomTariffAction(
+  input: SaveCustomTariffInput,
+): Promise<{ ok: boolean; tariffs?: CustomTariff[]; saved?: CustomTariff; error?: string }> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    return { ok: false, error: "Unauthorized: Admin access required" };
+  }
+
+  try {
+    const existingList = await getCachedCustomTariffs();
+    const validation = validateCustomTariffDraft(input, existingList);
+    if (!validation.ok) {
+      return { ok: false, error: validation.error };
+    }
+
+    const now = new Date().toISOString();
+    const existing = input.id
+      ? existingList.find((item) => item.id === input.id)
+      : undefined;
+
+    const id = existing
+      ? existing.id
+      : `${CUSTOM_TARIFF_ID_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+    const sanitized = sanitizeCustomTariff({
+      ...input,
+      id,
+      name: (input.name || input.title).trim(),
+      title: input.title.trim(),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    });
+
+    if (!sanitized) {
+      return { ok: false, error: "Некоректні дані тимчасового тарифу." };
+    }
+
+    const updatedList = existing
+      ? existingList.map((item) => (item.id === id ? sanitized : item))
+      : [...existingList, sanitized];
+
+    updatedList.sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+    );
+
+    await prisma.systemSetting.upsert({
+      where: { key: CUSTOM_TARIFFS_SETTING_KEY },
+      create: {
+        key: CUSTOM_TARIFFS_SETTING_KEY,
+        value: serializeCustomTariffs(updatedList),
+      },
+      update: {
+        value: serializeCustomTariffs(updatedList),
+      },
+    });
+
+    revalidateCustomTariffPaths();
+    return { ok: true, tariffs: updatedList, saved: sanitized };
+  } catch (error) {
+    console.error("Failed to save custom tariff:", error);
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Помилка збереження тимчасового тарифу",
+    };
+  }
+}
+
+export async function toggleCustomTariffActiveAction(
+  id: string,
+  isActive: boolean,
+): Promise<{ ok: boolean; tariffs?: CustomTariff[]; error?: string }> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    return { ok: false, error: "Unauthorized: Admin access required" };
+  }
+
+  try {
+    const existingList = await getCachedCustomTariffs();
+    const now = new Date().toISOString();
+    const updatedList = existingList.map((item) =>
+      item.id === id ? { ...item, isActive, updatedAt: now } : item,
+    );
+
+    await prisma.systemSetting.upsert({
+      where: { key: CUSTOM_TARIFFS_SETTING_KEY },
+      create: {
+        key: CUSTOM_TARIFFS_SETTING_KEY,
+        value: serializeCustomTariffs(updatedList),
+      },
+      update: {
+        value: serializeCustomTariffs(updatedList),
+      },
+    });
+
+    revalidateCustomTariffPaths();
+    return { ok: true, tariffs: updatedList };
+  } catch (error) {
+    console.error("Failed to toggle custom tariff visibility:", error);
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Помилка зміни видимості тарифу",
+    };
+  }
+}
+
+export async function deleteCustomTariffAction(
+  id: string,
+): Promise<{ ok: boolean; tariffs?: CustomTariff[]; error?: string }> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    return { ok: false, error: "Unauthorized: Admin access required" };
+  }
+
+  try {
+    const existingList = await getCachedCustomTariffs();
+    const updatedList = existingList.filter((item) => item.id !== id);
+
+    await prisma.systemSetting.upsert({
+      where: { key: CUSTOM_TARIFFS_SETTING_KEY },
+      create: {
+        key: CUSTOM_TARIFFS_SETTING_KEY,
+        value: serializeCustomTariffs(updatedList),
+      },
+      update: {
+        value: serializeCustomTariffs(updatedList),
+      },
+    });
+
+    revalidateCustomTariffPaths();
+    return { ok: true, tariffs: updatedList };
+  } catch (error) {
+    console.error("Failed to delete custom tariff:", error);
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Помилка видалення тимчасового тарифу",
     };
   }
 }

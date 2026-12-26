@@ -53,6 +53,20 @@ import {
 import { parsePackageType } from "@/lib/package-coerce";
 import { parseUserAddresses } from "@/lib/address-utils";
 import { useOrderStore, type CartItem } from "@/lib/orderStore";
+import {
+  buildCustomFixedDayId,
+  buildFixedMenuPayload,
+  dateFromIsoYmd,
+  findCustomTariffByName,
+  getDayOfWeekFromCustomDayId,
+  getFixedDishesForDay,
+  getIsoWeekdayFromYmd,
+  getYmdFromCustomDayId,
+  isFixedMenuCustomTariff,
+  isIsoYmd,
+  usesConcreteDates,
+  type TariffWithConfig,
+} from "@/lib/custom-tariffs";
 import { isTelegramPlaceholderPhone, sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { isValidUkrainianPhone, normalizePhone } from "@/lib/phone-utils";
 import { checkoutSchema, type CheckoutSchema } from "@/lib/validations";
@@ -77,7 +91,7 @@ type Props = {
   initialPersonalPromos?: PersonalPromoChip[];
   menuDayByItemId: Record<string, number>;
   sushkaMenuIdByDay: Record<number, string>;
-  tariffs?: { name: string; basePrice: number }[];
+  tariffs?: TariffWithConfig[];
   ibanDetails?: string;
   orderingMode?: OrderingMode;
 };
@@ -92,18 +106,43 @@ const dayNames: Record<number, string> = {
   7: "Неділя",
 };
 
+function resolveEarliestCartDeliveryDate(
+  days: OrderCartData["days"],
+  menuDayByItemId: Record<string, number>,
+  orderingMode?: OrderingMode,
+): Date | null {
+  const customDates = days
+    .map((day) => {
+      const ymd = getYmdFromCustomDayId(day.dayId);
+      if (ymd) return dateFromIsoYmd(ymd);
+      const dow = menuDayByItemId[day.dayId] ?? getDayOfWeekFromCustomDayId(day.dayId);
+      if (Number.isInteger(dow) && dow && dow >= 1 && dow <= 7) {
+        return dateForMenuDayOfWeek(dow, undefined, orderingMode);
+      }
+      return null;
+    })
+    .filter((d): d is Date => d !== null);
+
+  if (customDates.length > 0 && customDates.length === days.length) {
+    return customDates.reduce((min, cur) => (cur.getTime() < min.getTime() ? cur : min));
+  }
+
+  return earliestMenuDeliveryDateFromCartDays(days, menuDayByItemId, undefined, orderingMode);
+}
+
 function allocateOrderCopies(params: {
   packageType: PackageType;
   dayCount: number;
   quantity: number;
   remainingBalance: number;
-  tariffs?: { name: string; basePrice: number }[];
+  tariffs?: TariffWithConfig[];
   totalDishesCount?: number;
   extraKcal?: number;
   allowTrialDiscount?: boolean;
 }) {
   const { packageType, dayCount, quantity, tariffs, totalDishesCount, extraKcal, allowTrialDiscount } = params;
-  let available = Math.max(0, params.remainingBalance);
+  const customConfig = findCustomTariffByName(tariffs, packageType);
+  let available = customConfig ? 0 : Math.max(0, params.remainingBalance);
   let balanceDaysUsed = 0;
   let fiatDays = 0;
   let fiatPrice = 0;
@@ -132,14 +171,18 @@ function allocateOrderCopies(params: {
         trialRemaining &&
         copyBalance === 0 &&
         copyFiatDays === 2 &&
-        !isIndivPackage(packageType);
+        !isIndivPackage(packageType) &&
+        (!customConfig || customConfig.allowTrialDiscount);
       const copyPrice = getOrderTotalUah(
         packageType,
         copyFiatDays,
         tariffs,
         totalDishesCount,
         extraKcal,
-        canApplyTrial ? { isNewClientTrial: true } : undefined,
+        {
+          isNewClientTrial: canApplyTrial,
+          customConfig,
+        },
       );
       if (canApplyTrial) {
         trialRemaining = false;
@@ -147,11 +190,10 @@ function allocateOrderCopies(params: {
       }
       const copyRate =
         canApplyTrial || copyFiatDays >= 5
-          ? getOrderDiscount(
-              packageType,
-              copyFiatDays,
-              canApplyTrial ? { isNewClientTrial: true } : undefined,
-            )
+          ? getOrderDiscount(packageType, copyFiatDays, {
+              isNewClientTrial: canApplyTrial,
+              customConfig,
+            })
           : 0;
       maxDiscountPercent = Math.max(maxDiscountPercent, Math.round(copyRate * 100));
       undiscountedFiatSum += copyRate > 0 ? Math.round(copyPrice / (1 - copyRate)) : copyPrice;
@@ -197,7 +239,12 @@ export default function CheckoutPageImpl({
   const incrementQuantity = useOrderStore((state) => state.incrementQuantity);
   const decrementQuantity = useOrderStore((state) => state.decrementQuantity);
   const clearCart = useOrderStore((state) => state.clearCart);
-  const pkg = parsePackageType(selectedPackageRaw);
+  const customConfig = useMemo(
+    () => findCustomTariffByName(tariffs, selectedPackageRaw),
+    [tariffs, selectedPackageRaw],
+  );
+  const isFixedCustom = isFixedMenuCustomTariff(customConfig);
+  const pkg = parsePackageType(selectedPackageRaw, tariffs);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [submitted, setSubmitted] = useState<SubmittedState | null>(null);
   const [availableDays, setAvailableDays] = useState<number>(0);
@@ -426,7 +473,7 @@ export default function CheckoutPageImpl({
     setCustomerProfile({ phone: "" });
   }, [customerProfile.phone, setCustomerProfile]);
 
-  const packageLimitInfo = getPackageLimit(pkg ?? undefined);
+  const packageLimitInfo = getPackageLimit(pkg ?? undefined, customConfig);
 
   const customModeDays = useOrderStore((state) => state.customModeDays);
   const draftExtraKcal = useOrderStore((state) => state.draftExtraKcal);
@@ -440,6 +487,49 @@ export default function CheckoutPageImpl({
         packageLimit: getPackageLimit().limit,
         packageType: "Slim",
         totalDays: 0,
+      };
+    }
+
+    if (customConfig && isFixedCustom) {
+      const concrete = usesConcreteDates(customConfig);
+      const days = selectedDates
+        .map((entry) => {
+          if (concrete) {
+            if (!isIsoYmd(entry)) return null;
+            const dow = getIsoWeekdayFromYmd(entry);
+            if (!dow) return null;
+            const dishesList = getFixedDishesForDay(customConfig, {
+              ymd: entry,
+              dayOfWeek: dow,
+            });
+            if (dishesList.length === 0) return null;
+            const payload = buildFixedMenuPayload(dishesList);
+            return {
+              dayId: buildCustomFixedDayId(customConfig.id, entry),
+              isCustomMode: true,
+              items: payload.items,
+              selectedCount: payload.selectedCount,
+            };
+          }
+          const dow = Number(entry);
+          if (!Number.isInteger(dow) || dow < 1 || dow > 7) return null;
+          const dishesList = getFixedDishesForDay(customConfig, { dayOfWeek: dow });
+          if (dishesList.length === 0) return null;
+          const payload = buildFixedMenuPayload(dishesList);
+          return {
+            dayId: buildCustomFixedDayId(customConfig.id, dow),
+            isCustomMode: true,
+            items: payload.items,
+            selectedCount: payload.selectedCount,
+          };
+        })
+        .filter((day): day is NonNullable<typeof day> => day !== null);
+
+      return {
+        days,
+        packageLimit: packageLimitInfo.limit,
+        packageType: pkg,
+        totalDays: days.length,
       };
     }
 
@@ -485,11 +575,11 @@ export default function CheckoutPageImpl({
 
     const days = Object.entries(selections)
       .map(([dayId, daySelections]) => {
-        const selectedCount = getDaySelectedCount(daySelections, pkg);
-        // Custom mode is resolved PER DAY: always-custom tariffs ("2 страви" / "Indiv"),
+        const selectedCount = getDaySelectedCount(daySelections, pkg, customConfig);
+        // Custom mode is resolved PER DAY: always-custom tariffs ("2 страви" / "Indiv" / free custom),
         // this day's explicit toggle, or portion-shaped selection keys.
         const isCustom =
-          isAlwaysCustomPackage(selectedPackageRaw ?? undefined) ||
+          isAlwaysCustomPackage(selectedPackageRaw ?? undefined, customConfig) ||
           !!customModeDays[dayId] ||
           hasIndivSelections(daySelections);
 
@@ -508,7 +598,7 @@ export default function CheckoutPageImpl({
           selections: daySelections,
         };
       })
-      .filter((day) => isDaySelectionComplete(day.selectedCount, pkg));
+      .filter((day) => isDaySelectionComplete(day.selectedCount, pkg, customConfig));
 
     return {
       days,
@@ -516,7 +606,7 @@ export default function CheckoutPageImpl({
       packageType: pkg,
       totalDays: days.length,
     };
-  }, [packageLimitInfo.limit, pkg, selectedDates, selectedPackageRaw, selections, sushkaMenuIdByDay, customModeDays]);
+  }, [customConfig, isFixedCustom, packageLimitInfo.limit, pkg, selectedDates, selectedPackageRaw, selections, sushkaMenuIdByDay, customModeDays]);
 
   const totalDishesCount = useMemo(() => {
     return cartData.days.reduce(
@@ -649,13 +739,7 @@ export default function CheckoutPageImpl({
   const fiatPrice = draftAllocation.fiatPrice;
 
   const deliveryDate = useMemo(
-    () =>
-      earliestMenuDeliveryDateFromCartDays(
-        cartData.days,
-        menuDayByItemId,
-        undefined,
-        orderingMode,
-      ),
+    () => resolveEarliestCartDeliveryDate(cartData.days, menuDayByItemId, orderingMode),
     [cartData.days, menuDayByItemId, orderingMode],
   );
 
@@ -664,8 +748,22 @@ export default function CheckoutPageImpl({
 
     return cartData.days
       .map((day) => {
-        const dayOfWeek = menuDayByItemId[day.dayId];
-        if (!Number.isInteger(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 7) {
+        const customYmd = getYmdFromCustomDayId(day.dayId);
+        if (customYmd) {
+          const date = dateFromIsoYmd(customYmd);
+          const dayOfWeek = getIsoWeekdayFromYmd(customYmd) ?? 1;
+          if (!date) return null;
+          return {
+            dayId: day.dayId,
+            dayName: dayNames[dayOfWeek] || `День ${dayOfWeek}`,
+            dayOfWeek,
+            scheduleLabel: formatScheduleDayLabel(date),
+            sortKey: date.getTime(),
+          };
+        }
+
+        const dayOfWeek = menuDayByItemId[day.dayId] ?? getDayOfWeekFromCustomDayId(day.dayId);
+        if (!Number.isInteger(dayOfWeek) || !dayOfWeek || dayOfWeek < 1 || dayOfWeek > 7) {
           return null;
         }
 
@@ -676,22 +774,29 @@ export default function CheckoutPageImpl({
           dayName: dayNames[dayOfWeek] || `День ${dayOfWeek}`,
           dayOfWeek,
           scheduleLabel: formatScheduleDayLabel(date),
+          sortKey: date.getTime(),
         };
       })
-      .filter((day): day is SummaryDay => day !== null)
-      .sort((left, right) => left.dayOfWeek - right.dayOfWeek);
+      .filter((day): day is SummaryDay & { sortKey: number } => day !== null)
+      .sort((left, right) => left.sortKey - right.sortKey)
+      .map((item) => ({
+        dayId: item.dayId,
+        dayName: item.dayName,
+        dayOfWeek: item.dayOfWeek,
+        scheduleLabel: item.scheduleLabel,
+      }));
   }, [cartData.days, menuDayByItemId, orderingMode]);
 
   const incompleteDaysCount = useMemo(() => {
-    if (!pkg || pkg.includes("Sushka")) {
+    if (!pkg || pkg.includes("Sushka") || isFixedCustom) {
       return 0;
     }
 
     return Object.values(selections).filter((daySelections) => {
-      const selectedCount = getDaySelectedCount(daySelections, pkg);
-      return selectedCount > 0 && !isDaySelectionComplete(selectedCount, pkg);
+      const selectedCount = getDaySelectedCount(daySelections, pkg, customConfig);
+      return selectedCount > 0 && !isDaySelectionComplete(selectedCount, pkg, customConfig);
     }).length;
-  }, [pkg, selections]);
+  }, [customConfig, isFixedCustom, pkg, selections]);
 
   const formKey = useMemo(
     () =>
@@ -794,19 +899,28 @@ export default function CheckoutPageImpl({
       extraKcal?: number,
     ) => {
       const isIndiv = isIndivPackage(pkgType);
+      const itemCustomConfig = findCustomTariffByName(tariffs, pkgType);
       const extraPerDay =
         pkgType === "Sport" && extraKcal && extraKcal > 0
           ? getSportExtraDailyPrice(extraKcal)
           : 0;
       for (let i = 0; i < qty; i++) {
-        const availBal = remainingBalances[pkgType] ?? 0;
-        const usedBal = isIndiv ? 0 : Math.min(availBal, dayCount);
-        remainingBalances[pkgType] = Math.max(0, availBal - usedBal);
+        const availBal = itemCustomConfig ? 0 : (remainingBalances[pkgType] ?? 0);
+        const usedBal = isIndiv || itemCustomConfig ? 0 : Math.min(availBal, dayCount);
+        if (!itemCustomConfig) {
+          remainingBalances[pkgType] = Math.max(0, availBal - usedBal);
+        }
         const fiatDays = Math.max(0, dayCount - usedBal);
-        const useTrial = trialRemaining && usedBal === 0 && dayCount === 2 && !isIndiv;
+        const useTrial =
+          trialRemaining &&
+          usedBal === 0 &&
+          dayCount === 2 &&
+          !isIndiv &&
+          (!itemCustomConfig || itemCustomConfig.allowTrialDiscount);
         if (useTrial) trialRemaining = false;
 
         const balExtra = extraPerDay * Math.min(usedBal, dayCount);
+        const allowPromoCode = itemCustomConfig ? itemCustomConfig.allowPromoCode : true;
         if (fiatDays === 0) {
           items.push({
             packageType: pkgType,
@@ -815,6 +929,7 @@ export default function CheckoutPageImpl({
             currentFiatPrice: balExtra,
             isTrialApplied: useTrial,
             isIndiv,
+            allowPromoCode,
           });
         } else {
           const bd = getOrderPriceBreakdown(
@@ -822,7 +937,10 @@ export default function CheckoutPageImpl({
             fiatDays,
             tariffs,
             extraKcal,
-            useTrial ? { isNewClientTrial: true } : undefined,
+            {
+              isNewClientTrial: useTrial,
+              customConfig: itemCustomConfig,
+            },
           );
           items.push({
             packageType: pkgType,
@@ -831,6 +949,7 @@ export default function CheckoutPageImpl({
             currentFiatPrice: bd.finalTotal + balExtra,
             isTrialApplied: useTrial,
             isIndiv,
+            allowPromoCode,
           });
         }
       }
@@ -898,18 +1017,31 @@ export default function CheckoutPageImpl({
     if (!pkg || cartData.totalDays === 0 || !deliveryDate) {
       return null;
     }
-    const sortedDays = [...cartData.days].sort(
-      (left, right) => (menuDayByItemId[left.dayId] ?? 99) - (menuDayByItemId[right.dayId] ?? 99),
-    );
-    const weekMondayYmd = getMenuWeekMondayYmd(new Date(), orderingMode);
+    const concreteCustom = usesConcreteDates(customConfig);
+    const weekMondayYmd = concreteCustom
+      ? undefined
+      : getMenuWeekMondayYmd(new Date(), orderingMode);
     const dayDatesById: Record<string, string> = {};
-    for (const day of sortedDays) {
-      const dow = menuDayByItemId[day.dayId];
-      const ymd = dow ? getDeliveryYmdForDayOfWeek(dow, weekMondayYmd) : null;
+    for (const day of cartData.days) {
+      const customYmd = getYmdFromCustomDayId(day.dayId);
+      if (customYmd) {
+        dayDatesById[day.dayId] = customYmd;
+        continue;
+      }
+      const dow = menuDayByItemId[day.dayId] ?? getDayOfWeekFromCustomDayId(day.dayId);
+      const ymd = dow && weekMondayYmd ? getDeliveryYmdForDayOfWeek(dow, weekMondayYmd) : null;
       if (ymd) {
         dayDatesById[day.dayId] = ymd;
       }
     }
+    const sortedDays = [...cartData.days].sort((left, right) => {
+      const leftDate = dayDatesById[left.dayId] || "";
+      const rightDate = dayDatesById[right.dayId] || "";
+      if (leftDate && rightDate && leftDate !== rightDate) {
+        return leftDate.localeCompare(rightDate);
+      }
+      return (menuDayByItemId[left.dayId] ?? 99) - (menuDayByItemId[right.dayId] ?? 99);
+    });
     return {
       id: `cart-item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       packageType: pkg,
@@ -965,8 +1097,13 @@ export default function CheckoutPageImpl({
   };
 
   const handleRemoveDay = (day: SummaryDay) => {
-    setSelectedDates(selectedDates.filter((value) => Number(value) !== day.dayOfWeek));
-    if (cartData.packageType.includes("Sushka")) {
+    const customYmd = getYmdFromCustomDayId(day.dayId);
+    if (customYmd) {
+      setSelectedDates(selectedDates.filter((value) => value !== customYmd));
+    } else {
+      setSelectedDates(selectedDates.filter((value) => Number(value) !== day.dayOfWeek));
+    }
+    if (cartData.packageType.includes("Sushka") || isFixedCustom) {
       return;
     }
 
@@ -985,14 +1122,14 @@ export default function CheckoutPageImpl({
     // Validate the current draft (if present) the same way as before.
     if (hasDraft && pkg) {
       const indivPackage = isIndivPackage(selectedPackageRaw ?? undefined);
-      const serverPackageLimit = getPackageLimit(pkg);
+      const serverPackageLimit = getPackageLimit(pkg, customConfig);
 
       for (const day of cartData.days) {
         if (indivPackage) {
           if (!day.items) return;
           const totalQuantity = day.items.reduce((sum, item) => sum + item.quantity, 0);
           if (totalQuantity < 1 || totalQuantity > 10) return;
-        } else if (!pkg.includes("Sushka") && day.selectedCount !== serverPackageLimit.limit) {
+        } else if (!pkg.includes("Sushka") && !isFixedCustom && day.selectedCount !== serverPackageLimit.limit) {
           return;
         }
       }

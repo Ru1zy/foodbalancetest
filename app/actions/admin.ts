@@ -1972,14 +1972,28 @@ export async function exportToKitchenSheet(
             formattedDishes = "Меню Sushka не знайдено";
           }
         } else {
-          // Try to format from order items
-          formattedDishes = await formatOrderDishes(
-            order.items,
-            menuById,
-            order.packageType,
-            startDay,
-            order.originalDeliveryDate,
-          );
+          // Prefer persisted OrderDay items + menuSnapshot (handles custom fixed packs & concrete dates accurately)
+          if (order.orderDayItems && order.menuSnapshot) {
+            formattedDishes = formatMonthlyOrderDayDishes(
+              order.orderDayItems as unknown as {
+                items?: Array<{ dishId?: string; quantity?: number }>;
+                selections?: Record<string, number | undefined>;
+              },
+              order.menuSnapshot,
+              order.packageType,
+            );
+          }
+
+          // Fallback to order items lookup by menuId
+          if (!formattedDishes) {
+            formattedDishes = await formatOrderDishes(
+              order.items,
+              menuById,
+              order.packageType,
+              startDay,
+              order.originalDeliveryDate,
+            );
+          }
           
           // Fallback to Template menu if empty and NOT an Indiv package
           if (!formattedDishes && !isIndiv && templateMenu) {

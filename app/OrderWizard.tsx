@@ -14,20 +14,17 @@ import {
 import { useOrderStore } from "@/lib/orderStore";
 import { parsePackageType } from "@/lib/package-coerce";
 import { getDaySelectedCount, isDaySelectionComplete, isIndivPackage } from "@/lib/order-selection";
+import {
+  findCustomTariffByName,
+  isCustomTariffOrderableNow,
+  isFixedMenuCustomTariff,
+  type TariffWithConfig,
+} from "@/lib/custom-tariffs";
 import DateSelector from "./DateSelector";
 import MenuGridClient from "./MenuGridClient";
 import PackageSelector from "./PackageSelector";
 
-type Tariff = {
-  id: string;
-  name: string;
-  title: string;
-  kcal: string;
-  price: string;
-  basePrice: number;
-  previewImageUrl: string | null;
-  imageUrl: string | null;
-};
+type Tariff = TariffWithConfig;
 
 type PromoItem = {
   key: string;
@@ -85,7 +82,7 @@ export default function OrderWizard({
     }
     const params = new URLSearchParams(window.location.search);
     const pkgParam = params.get("pkg");
-    const parsedPkg = parsePackageType(pkgParam);
+    const parsedPkg = parsePackageType(pkgParam, tariffs);
     if (!parsedPkg) {
       return;
     }
@@ -107,7 +104,7 @@ export default function OrderWizard({
     const nextSearch = params.toString();
     const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
     window.history.replaceState(null, "", cleanUrl);
-  }, [hasHydrated]);
+  }, [hasHydrated, tariffs]);
 
   useEffect(() => {
     if (!hasHydrated) return;
@@ -142,17 +139,18 @@ export default function OrderWizard({
       };
     }
 
-    const pkg = parsePackageType(selectedPackageRaw);
+    const customConfig = findCustomTariffByName(tariffs, selectedPackageRaw);
+    const pkg = parsePackageType(selectedPackageRaw, tariffs);
     let draft = 0;
 
     if (pkg) {
-      if (pkg.includes("Sushka")) {
+      if (pkg.includes("Sushka") || isFixedMenuCustomTariff(customConfig)) {
         draft = selectedDates.length;
       } else {
         const isIndiv = isIndivPackage(selectedPackageRaw ?? undefined);
         for (const daySelections of Object.values(selections)) {
-          const count = getDaySelectedCount(daySelections, pkg);
-          if (isIndiv ? count >= 1 : isDaySelectionComplete(count, pkg)) {
+          const count = getDaySelectedCount(daySelections, pkg, customConfig);
+          if (isIndiv ? count >= 1 : isDaySelectionComplete(count, pkg, customConfig)) {
             draft += 1;
           }
         }
@@ -188,7 +186,7 @@ export default function OrderWizard({
       hasCartContent: totalDays > 0 || totalPackages > 0,
       cartLabel: label,
     };
-  }, [hasHydrated, cartItems, selectedPackageRaw, selectedDates, selections]);
+  }, [hasHydrated, cartItems, selectedPackageRaw, selectedDates, selections, tariffs]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -205,8 +203,11 @@ export default function OrderWizard({
   }
 
   const selectableDays = getSelectableMenuDayNumbers(orderingMode);
+  const hasOrderableCustomTariffs = tariffs.some(
+    (t) => t.customConfig && isCustomTariffOrderableNow(t.customConfig, orderingMode),
+  );
 
-  if (selectableDays.length === 0 || orderingMode === "FORCE_CLOSED") {
+  if ((selectableDays.length === 0 && !hasOrderableCustomTariffs) || orderingMode === "FORCE_CLOSED") {
     return (
       <div id="menu" className="scroll-mt-28 rounded-xl border border-yellow-300 dark:border-yellow-700/60 bg-yellow-50 dark:bg-yellow-950/40 p-6 text-sm font-semibold text-yellow-800 dark:text-yellow-200 max-w-2xl mx-auto my-8 shadow-sm">
         <div className="flex items-start gap-3">
@@ -485,6 +486,7 @@ export default function OrderWizard({
               tariffs={tariffs}
               promoMaterials={promoMaterials}
               showcaseConfig={showcaseConfig}
+              orderingMode={orderingMode}
               onSushkaViewChange={setIsSushkaView}
             />
           </div>
@@ -504,11 +506,18 @@ export default function OrderWizard({
       return (
         <div id="menu" className="w-full max-w-6xl mx-auto flex flex-col items-center text-center gap-6 px-0 sm:px-4 md:px-8 scroll-mt-28">
           {renderStepper()}
-          <MenuGridClient menuItems={menuItems} orderingMode={orderingMode} />
+          <MenuGridClient menuItems={menuItems} orderingMode={orderingMode} tariffs={tariffs} />
           {renderFloatingCart()}
         </div>
       );
     default:
-      return <PackageSelector tariffs={tariffs} promoMaterials={promoMaterials} showcaseConfig={showcaseConfig} />;
+      return (
+        <PackageSelector
+          tariffs={tariffs}
+          promoMaterials={promoMaterials}
+          showcaseConfig={showcaseConfig}
+          orderingMode={orderingMode}
+        />
+      );
   }
 }

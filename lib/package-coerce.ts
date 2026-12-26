@@ -14,10 +14,23 @@ const PACKAGE_VALUES: readonly string[] = [
   "Template",
 ];
 
-/** Valid tariff id from the store (`string | null`) → typed package for menu/cart logic. */
-export function parsePackageType(value: string | null | undefined): PackageType | null {
+/** Valid tariff id from the store (`string | null`) → typed package for menu/cart logic.
+ * Accepts standard packages plus any active custom tariff present in `tariffs`. */
+export function parsePackageType(
+  value: string | null | undefined,
+  tariffs?: ReadonlyArray<{ name: string }>,
+): PackageType | null {
   if (value == null || value === "") {
     return null;
   }
-  return PACKAGE_VALUES.includes(value) ? (value as PackageType) : null;
+  if (PACKAGE_VALUES.includes(value)) {
+    return value as PackageType;
+  }
+  if (tariffs && tariffs.length > 0) {
+    const matched = tariffs.find((t) => t.name === value);
+    if (matched) {
+      return matched.name as PackageType;
+    }
+  }
+  return null;
 }

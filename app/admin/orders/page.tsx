@@ -25,6 +25,11 @@ import {
   getOrderStatusLabel,
 } from "@/lib/order-status";
 import { isUnpaidPlataOrder, resolveMenuDishEntry } from "@/lib/monthly-sheets-format";
+import {
+  dateFromIsoYmd,
+  getYmdFromCustomDayId,
+  parseCustomSelectableDateDayId,
+} from "@/lib/custom-tariffs";
 import { parseIndivDishId } from "@/lib/order-selection";
 
 export const dynamic = "force-dynamic";
@@ -115,7 +120,7 @@ async function parseOrderMenuDetails(
   };
 
   // Fetch menu items for all dayIds in this order
-  const dayIds = days
+  const rawDayIds = days
     .map((day: unknown) => {
       if (day && typeof day === "object" && "dayId" in day) {
         return (day as { dayId: string }).dayId;
@@ -124,9 +129,18 @@ async function parseOrderMenuDetails(
     })
     .filter((id): id is string => Boolean(id));
 
-  if (dayIds.length === 0) {
+  if (rawDayIds.length === 0) {
     return null;
   }
+
+  const dayIds = [
+    ...new Set(
+      rawDayIds.flatMap((id) => {
+        const parsedSel = parseCustomSelectableDateDayId(id);
+        return parsedSel ? [id, parsedSel.templateMenuId] : [id];
+      }),
+    ),
+  ];
 
   const menuItems = await prisma.menu.findMany({
     where: {
@@ -143,6 +157,19 @@ async function parseOrderMenuDetails(
 
   const menuById = new Map(menuItems.map((item: { id: string; dishes: Prisma.JsonValue; dayOfWeek: number }) => [item.id, item]));
 
+  const needsOrderDaySnapshot = rawDayIds.some((id) => !menuById.has(id));
+  const orderDays = needsOrderDaySnapshot
+    ? await prisma.orderDay.findMany({
+        where: { orderId },
+        select: { menuId: true, deliveryDate: true, weekday: true, menuSnapshot: true },
+      })
+    : [];
+  const orderDayByMenuId = new Map(
+    orderDays
+      .filter((od): od is typeof od & { menuId: string } => Boolean(od.menuId))
+      .map((od) => [od.menuId, od]),
+  );
+
   // `deliveryDate` is the calendar date of the EARLIEST selected day (smallest
   // `dayOfWeek` in the single menu week). Each day's real date is therefore
   // `deliveryDate + (dayOfWeek - minDayOfWeek)`. A sequential `+ index` offset
@@ -150,7 +177,8 @@ async function parseOrderMenuDetails(
   const selectedDaysOfWeek = days
     .map((day: unknown) => {
       if (day && typeof day === "object" && "dayId" in day) {
-        return menuById.get((day as { dayId?: string }).dayId || "")?.dayOfWeek;
+        const id = (day as { dayId?: string }).dayId || "";
+        return menuById.get(id)?.dayOfWeek ?? orderDayByMenuId.get(id)?.weekday;
       }
       return undefined;
     })
@@ -172,17 +200,33 @@ async function parseOrderMenuDetails(
     const dayNum = index + 1;
     const selections = dayObj.selections || {};
     const items = dayObj.items || [];
-    const menu = menuById.get(dayObj.dayId || "");
-    const parsedDishes = menu
-      ? (typeof menu.dishes === "string" ? JSON.parse(menu.dishes) : menu.dishes)
+    const dayIdStr = dayObj.dayId || "";
+    const parsedSel = parseCustomSelectableDateDayId(dayIdStr);
+    const menu =
+      menuById.get(dayIdStr) ??
+      (parsedSel ? menuById.get(parsedSel.templateMenuId) : undefined);
+    const persistedDay = orderDayByMenuId.get(dayIdStr);
+    const rawDishes = menu?.dishes ?? persistedDay?.menuSnapshot ?? null;
+    const parsedDishes = rawDishes
+      ? (typeof rawDishes === "string" ? JSON.parse(rawDishes) : rawDishes)
       : null;
 
-    // Calculate actual date for this day from its weekday (fallback to the
-    // sequential index only when the menu row / dayOfWeek is unavailable).
-    const dayOfWeek = menu?.dayOfWeek;
-    const dateOffset = typeof dayOfWeek === "number" ? dayOfWeek - minDayOfWeek : index;
-    const actualDate = new Date(deliveryDate);
-    actualDate.setDate(actualDate.getDate() + dateOffset);
+    // Calculate actual date for this day from persisted OrderDay, custom YMD, or weekday offset.
+    let actualDate: Date;
+    if (persistedDay?.deliveryDate) {
+      actualDate = new Date(persistedDay.deliveryDate);
+    } else {
+      const customYmd = getYmdFromCustomDayId(dayIdStr);
+      const customDate = customYmd ? dateFromIsoYmd(customYmd) : null;
+      if (customDate) {
+        actualDate = customDate;
+      } else {
+        const dayOfWeek = menu?.dayOfWeek;
+        const dateOffset = typeof dayOfWeek === "number" ? dayOfWeek - minDayOfWeek : index;
+        actualDate = new Date(deliveryDate);
+        actualDate.setDate(actualDate.getDate() + dateOffset);
+      }
+    }
     const dateStr = `${String(actualDate.getDate()).padStart(2, '0')}.${String(actualDate.getMonth() + 1).padStart(2, '0')}`;
 
     let dayDetails = `День ${dayNum} (${dateStr}):\n`;

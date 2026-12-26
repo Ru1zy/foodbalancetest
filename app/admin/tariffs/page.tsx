@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import {
   getAllTariffs,
+  getCustomTariffsAction,
   getHiddenTariffNamesAction,
   getPromoMaterialsAction,
   getTariffAddonsAction,
@@ -10,6 +11,7 @@ import {
 import { isTariffHidden } from "@/lib/tariff-visibility";
 import TariffRow from "./TariffRow";
 import TariffVisibilityQuickBar from "./TariffVisibilityQuickBar";
+import CustomTariffsManager from "./CustomTariffsManager";
 import TariffAddonsManager from "./TariffAddonsManager";
 import PromoMaterialsManager from "./PromoMaterialsManager";
 import DeliveryShowcaseManager from "./DeliveryShowcaseManager";
@@ -20,8 +22,9 @@ export default async function TariffsPage() {
   if (!adminUser) {
     notFound();
   }
-  const [tariffs, hiddenTariffs, promoMaterials, addons, showcaseConfig] = await Promise.all([
+  const [tariffs, customTariffs, hiddenTariffs, promoMaterials, addons, showcaseConfig] = await Promise.all([
     getAllTariffs(),
+    getCustomTariffsAction(),
     getHiddenTariffNamesAction(),
     getPromoMaterialsAction(),
     getTariffAddonsAction(),
@@ -129,6 +132,8 @@ export default async function TariffsPage() {
             </table>
           </div>
         </div>
+
+        <CustomTariffsManager initialCustomTariffs={customTariffs} />
 
         <TariffAddonsManager initialAddons={addons} />
 

@@ -15,6 +15,17 @@ import {
 } from "@/lib/order-logic";
 import { parsePackageType } from "@/lib/package-coerce";
 import { useOrderStore } from "@/lib/orderStore";
+import {
+  buildCustomFixedDayId,
+  buildCustomSelectableDateDayId,
+  dateFromIsoYmd,
+  formatYmdShortUa,
+  getAvailableDatesForCustomTariff,
+  isFixedMenuCustomTariff,
+  usesConcreteDates,
+  type CustomTariffAvailableDate,
+  type TariffWithConfig,
+} from "@/lib/custom-tariffs";
 
 const dayNames: Record<number, string> = {
   1: "Понеділок",
@@ -37,16 +48,7 @@ const RATION_DEFAULT_FLYERS: Record<string, string> = {
   Indiv: "/images/rations/programs-overview.jpg",
 };
 
-type Tariff = {
-  id: string;
-  name: string;
-  title: string;
-  kcal: string;
-  price: string;
-  basePrice: number;
-  previewImageUrl: string | null;
-  imageUrl: string | null;
-};
+type Tariff = TariffWithConfig;
 
 type Props = {
   menuItems: MenuItem[];
@@ -99,7 +101,21 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
   }, [orderingMode]);
 
   const selectableDays = getSelectableMenuDayNumbers(orderingMode);
-  const pkg = parsePackageType(selectedPackage);
+  const pkg = parsePackageType(selectedPackage, tariffs);
+  const customConfig = currentTariff?.customConfig ?? null;
+  const customConcreteDates = usesConcreteDates(customConfig);
+
+  const customAvailableDates = useMemo<CustomTariffAvailableDate[]>(() => {
+    if (!customConfig) return [];
+    return getAvailableDatesForCustomTariff(customConfig, orderingMode);
+  }, [customConfig, orderingMode]);
+
+  const effectiveWeekDays = useMemo(() => {
+    if (customConfig && !customConcreteDates) {
+      return customAvailableDates.map((d) => d.dayOfWeek);
+    }
+    return selectableDays;
+  }, [customConfig, customConcreteDates, customAvailableDates, selectableDays]);
 
   const toggleDay = useCallback(
     (dow: number) => {
@@ -110,8 +126,12 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
       }
       const weekMondayYmd = getMenuWeekMondayYmd(new Date(), orderingMode);
       if (isOn) {
-        const ids = getMenuRowIdsForPackageDay(menuItems, pkg, dow);
-        ids.forEach((id) => clearDaySelections(id));
+        if (customConfig && isFixedMenuCustomTariff(customConfig)) {
+          clearDaySelections(buildCustomFixedDayId(customConfig.id, dow));
+        } else {
+          const ids = getMenuRowIdsForPackageDay(menuItems, pkg, dow);
+          ids.forEach((id) => clearDaySelections(id));
+        }
         setSelectedDates(
           selectedDates.filter((d) => d !== key),
           weekMondayYmd,
@@ -120,7 +140,28 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
         setSelectedDates([...selectedDates, key], weekMondayYmd);
       }
     },
-    [clearDaySelections, menuItems, orderingMode, pkg, selectedDates, setSelectedDates],
+    [clearDaySelections, customConfig, menuItems, orderingMode, pkg, selectedDates, setSelectedDates],
+  );
+
+  const toggleConcreteDate = useCallback(
+    (slot: CustomTariffAvailableDate) => {
+      const isOn = selectedDates.includes(slot.key);
+      if (!pkg || !customConfig) return;
+      if (isOn) {
+        if (isFixedMenuCustomTariff(customConfig)) {
+          clearDaySelections(buildCustomFixedDayId(customConfig.id, slot.ymd));
+        } else {
+          const tplIds = menuItems
+            .filter((m) => m.packageType === "Template" && m.dayOfWeek === slot.dayOfWeek)
+            .map((m) => buildCustomSelectableDateDayId(slot.ymd, m.id));
+          tplIds.forEach((id) => clearDaySelections(id));
+        }
+        setSelectedDates(selectedDates.filter((d) => d !== slot.key));
+      } else {
+        setSelectedDates([...selectedDates, slot.key]);
+      }
+    },
+    [clearDaySelections, customConfig, menuItems, pkg, selectedDates, setSelectedDates],
   );
 
   const shell = (title: string, children: ReactNode) => (
@@ -187,7 +228,16 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
 
       {/* Discount threshold callout */}
       <div className="mb-6 max-w-xl mx-auto text-center px-2">
-        {isTwoDishesPackage(pkg) ? (
+        {customConfig && !customConfig.allowMultiDayDiscount && !customConfig.allowTrialDiscount ? (
+          <div className="inline-flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3.5 py-1.5 rounded-full font-bold text-center">
+            <span>{customConfig.badge || "✨"}</span>
+            <span>
+              {isFixedMenuCustomTariff(customConfig)
+                ? "Спеціальний раціон із фіксованим складом від шефа"
+                : `Спеціальний раціон (${customConfig.dishesLimit} страв на вибір)`}
+            </span>
+          </div>
+        ) : isTwoDishesPackage(pkg) ? (
           selectedDates.length >= 14 ? (
             <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 text-xs sm:text-sm font-black shadow-xs animate-in fade-in duration-200 text-center">
               <span>🎉</span>
@@ -234,50 +284,131 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
         )}
       </div>
 
-      <p className="mb-8 text-center text-sm sm:text-base text-gray-600 dark:text-slate-400 max-w-2xl mx-auto">
-        Оберіть зручні дні доставки (меню на тиждень:{" "}
-        <span className="font-bold text-gray-900 dark:text-slate-100">{menuWeekMondayLabel}</span>
-        {isNextOpen ? ", доступне попереднє замовлення на наступний тиждень" : ""}):
-      </p>
+      {customConcreteDates ? (
+        <>
+          <p className="mb-8 text-center text-sm sm:text-base text-gray-600 dark:text-slate-400 max-w-2xl mx-auto">
+            Оберіть доступні дати доставки для спеціальної пропозиції{" "}
+            <span className="font-bold text-gray-900 dark:text-slate-100">
+              «{currentTariff?.title || selectedPackage}»
+            </span>
+            :
+          </p>
 
-      <div className="flex flex-wrap justify-center gap-3 sm:gap-4 max-w-4xl mx-auto w-full">
-        {selectableDays.map((dow) => {
-          const key = String(dow);
-          const on = selectedDates.includes(key);
-          return (
-            <button
-              key={dow}
-              type="button"
-              onClick={() => toggleDay(dow)}
-              className={`w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(33.333%-0.75rem)] group relative rounded-2xl border-2 p-5 text-left transition-all duration-300 ease-out hover:-translate-y-1 active:scale-[0.98] ${
-                on
-                  ? "border-emerald-500 dark:border-emerald-400 bg-emerald-50/90 dark:bg-emerald-950/50 shadow-md shadow-emerald-600/10"
-                  : "border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 hover:border-emerald-400/50 dark:hover:border-emerald-500/40 shadow-xs"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                    День {dow}
-                  </div>
-                  <div className={`text-lg font-black mt-0.5 ${on ? "text-emerald-950 dark:text-emerald-200" : "text-slate-800 dark:text-slate-200"}`}>
-                    {dayNames[dow] ?? `День ${dow}`}
-                  </div>
-                </div>
-                <div
-                  className={`h-8 w-8 rounded-full flex items-center justify-center transition-all duration-200 ${
-                    on
-                      ? "bg-emerald-500 text-white shadow-sm scale-105"
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:text-emerald-500"
-                  }`}
-                >
-                  {on ? "✓" : "+"}
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+          {customAvailableDates.length === 0 ? (
+            <div className="max-w-lg mx-auto rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-6 text-center text-sm font-semibold text-amber-900 dark:text-amber-200">
+              Наразі всі доступні дати для цього набору вже закриті за дедлайном. Оберіть інший тариф.
+            </div>
+          ) : (
+            <div className="flex flex-wrap justify-center gap-3 sm:gap-4 max-w-4xl mx-auto w-full">
+              {customAvailableDates.map((slot) => {
+                const on = selectedDates.includes(slot.key);
+                const parsedDate = dateFromIsoYmd(slot.ymd);
+                const prettyDate = parsedDate
+                  ? new Intl.DateTimeFormat("uk-UA", {
+                      day: "numeric",
+                      month: "long",
+                      timeZone: "Europe/Kyiv",
+                    }).format(parsedDate)
+                  : formatYmdShortUa(slot.ymd);
+                return (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    onClick={() => toggleConcreteDate(slot)}
+                    className={`w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(33.333%-0.75rem)] group relative rounded-2xl border-2 p-5 text-left transition-all duration-300 ease-out hover:-translate-y-1 active:scale-[0.98] cursor-pointer ${
+                      on
+                        ? "border-emerald-500 dark:border-emerald-400 bg-emerald-50/90 dark:bg-emerald-950/50 shadow-md shadow-emerald-600/10"
+                        : "border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 hover:border-emerald-400/50 dark:hover:border-emerald-500/40 shadow-xs"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                          {dayNames[slot.dayOfWeek] ?? `День ${slot.dayOfWeek}`}
+                        </div>
+                        <div
+                          className={`text-lg font-black mt-0.5 ${
+                            on
+                              ? "text-emerald-950 dark:text-emerald-200"
+                              : "text-slate-800 dark:text-slate-200"
+                          }`}
+                        >
+                          {prettyDate}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mt-0.5">
+                          {formatYmdShortUa(slot.ymd)}
+                        </div>
+                      </div>
+                      <div
+                        className={`h-8 w-8 rounded-full flex items-center justify-center transition-all duration-200 ${
+                          on
+                            ? "bg-emerald-500 text-white shadow-sm scale-105"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:text-emerald-500"
+                        }`}
+                      >
+                        {on ? "✓" : "+"}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="mb-8 text-center text-sm sm:text-base text-gray-600 dark:text-slate-400 max-w-2xl mx-auto">
+            Оберіть зручні дні доставки (меню на тиждень:{" "}
+            <span className="font-bold text-gray-900 dark:text-slate-100">{menuWeekMondayLabel}</span>
+            {isNextOpen ? ", доступне попереднє замовлення на наступний тиждень" : ""}):
+          </p>
+
+          {effectiveWeekDays.length === 0 ? (
+            <div className="max-w-lg mx-auto rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-6 text-center text-sm font-semibold text-amber-900 dark:text-amber-200">
+              Наразі для цього тарифу немає відкритих днів тижня. Оберіть інший тариф.
+            </div>
+          ) : (
+            <div className="flex flex-wrap justify-center gap-3 sm:gap-4 max-w-4xl mx-auto w-full">
+              {effectiveWeekDays.map((dow) => {
+                const key = String(dow);
+                const on = selectedDates.includes(key);
+                return (
+                  <button
+                    key={dow}
+                    type="button"
+                    onClick={() => toggleDay(dow)}
+                    className={`w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(33.333%-0.75rem)] group relative rounded-2xl border-2 p-5 text-left transition-all duration-300 ease-out hover:-translate-y-1 active:scale-[0.98] ${
+                      on
+                        ? "border-emerald-500 dark:border-emerald-400 bg-emerald-50/90 dark:bg-emerald-950/50 shadow-md shadow-emerald-600/10"
+                        : "border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 hover:border-emerald-400/50 dark:hover:border-emerald-500/40 shadow-xs"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                          День {dow}
+                        </div>
+                        <div className={`text-lg font-black mt-0.5 ${on ? "text-emerald-950 dark:text-emerald-200" : "text-slate-800 dark:text-slate-200"}`}>
+                          {dayNames[dow] ?? `День ${dow}`}
+                        </div>
+                      </div>
+                      <div
+                        className={`h-8 w-8 rounded-full flex items-center justify-center transition-all duration-200 ${
+                          on
+                            ? "bg-emerald-500 text-white shadow-sm scale-105"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:text-emerald-500"
+                        }`}
+                      >
+                        {on ? "✓" : "+"}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
 
       <div className="mt-8 sm:mt-12 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 w-full px-2">
         <button

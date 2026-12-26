@@ -14,6 +14,11 @@ import {
   type IndivDishQuantity,
 } from "@/lib/order-selection";
 import {
+  dateFromIsoYmd,
+  getYmdFromCustomDayId,
+  parseCustomSelectableDateDayId,
+} from "@/lib/custom-tariffs";
+import {
   formatCancelledDatesLabel,
   formatRefundedDaysNotice,
 } from "./cancellation-alert-format";
@@ -256,11 +261,20 @@ async function formatDays(
     return "• Немає даних про дні";
   }
 
+  const menuLookupIds = [
+    ...new Set(
+      cartDays.flatMap((day) => {
+        const parsedSel = parseCustomSelectableDateDayId(day.dayId);
+        return parsedSel ? [day.dayId, parsedSel.templateMenuId] : [day.dayId];
+      }),
+    ),
+  ];
+
   const [menuItems, orderDays] = await Promise.all([
     prisma.menu.findMany({
       where: {
         id: {
-          in: cartDays.map((day) => day.dayId),
+          in: menuLookupIds,
         },
       },
       select: {
@@ -273,12 +287,12 @@ async function formatDays(
     orderId
       ? prisma.orderDay.findMany({
           where: { orderId },
-          select: { menuId: true, deliveryDate: true, weekday: true },
+          select: { menuId: true, deliveryDate: true, weekday: true, menuSnapshot: true },
         })
       : Promise.resolve([]),
   ]);
 
-  const menuById = new Map(
+  const rawMenuById = new Map(
     menuItems.map((item: Pick<Menu, "id" | "dayOfWeek" | "dishes" | "packageType">) => [
       item.id,
       transformMenuForPackage(
@@ -292,6 +306,26 @@ async function formatDays(
       ),
     ]),
   );
+
+  const menuById = new Map<string, MenuRecord>(rawMenuById);
+  for (const day of cartDays) {
+    if (menuById.has(day.dayId)) continue;
+    const parsedSel = parseCustomSelectableDateDayId(day.dayId);
+    if (parsedSel && rawMenuById.has(parsedSel.templateMenuId)) {
+      const tpl = rawMenuById.get(parsedSel.templateMenuId)!;
+      menuById.set(day.dayId, { ...tpl, id: day.dayId, dayOfWeek: parsedSel.dayOfWeek });
+      continue;
+    }
+    const matchedOd = orderDays.find((od) => od.menuId === day.dayId);
+    if (matchedOd?.menuSnapshot) {
+      menuById.set(day.dayId, {
+        id: day.dayId,
+        dayOfWeek: matchedOd.weekday,
+        packageType,
+        dishes: normalizeDishes(matchedOd.menuSnapshot),
+      });
+    }
+  }
 
   const baseDate = deliveryDate ? new Date(deliveryDate) : null;
   const selectedWeekdays = cartDays
@@ -308,6 +342,13 @@ async function formatDays(
         orderDays.find((od) => od.menuId === day.dayId) ||
         orderDays.find((od) => od.weekday === menu?.dayOfWeek);
       if (matched) dayDate = new Date(matched.deliveryDate);
+    }
+
+    if (!dayDate) {
+      const customYmd = getYmdFromCustomDayId(day.dayId);
+      if (customYmd) {
+        dayDate = dateFromIsoYmd(customYmd);
+      }
     }
 
     if (!dayDate && baseDate && menu && minWeekday !== null) {

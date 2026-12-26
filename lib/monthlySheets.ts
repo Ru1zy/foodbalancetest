@@ -20,6 +20,10 @@ import {
 import type { Menu, Order, User } from "@prisma/client";
 import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
 import { escapeSheetCell } from "./security-utils";
+import {
+  getYmdFromCustomDayId,
+  parseCustomSelectableDateDayId,
+} from "./custom-tariffs";
 
 /**
  * Real-time, month-keyed Google Sheets export.
@@ -34,6 +38,10 @@ import { escapeSheetCell } from "./security-utils";
 import type { Menu, Order, User } from "@prisma/client";
 import type { OrderCartData, OrderCartDay } from "@/app/actions/order-impl";
 import { escapeSheetCell } from "./security-utils";
+import {
+  getYmdFromCustomDayId,
+  parseCustomSelectableDateDayId,
+} from "./custom-tariffs";
 
 /**
  * Real-time, month-keyed Google Sheets export.
@@ -143,11 +151,11 @@ function localizedDateFromYmd({ day, month, year }: Ymd): string {
 /** Build compact "тортик+суп(1.5)+суп(1.5)+кіш" dishes string with 1.5x Active/Sport suffixes. */
 function formatDayDishes(
   day: OrderCartDay,
-  menu: Menu | undefined,
+  menuDishes: unknown,
   packageType: string,
 ): string {
-  if (!menu) return "";
-  return formatMonthlyOrderDayDishes(day, menu.dishes, packageType);
+  if (!menuDishes) return "";
+  return formatMonthlyOrderDayDishes(day, menuDishes, packageType);
 }
 
 /**
@@ -162,12 +170,29 @@ async function resolveOrderDays(order: Order): Promise<OrderDay[]> {
     return [];
   }
 
-  const dayIds = cartData.days
-    .map((d: OrderCartDay) => d.dayId)
-    .filter((id: string) => typeof id === "string" && id.length > 0);
+  const dayIds = [
+    ...new Set(
+      cartData.days.flatMap((d: OrderCartDay) => {
+        if (typeof d.dayId !== "string" || d.dayId.length === 0) return [];
+        const parsedSel = parseCustomSelectableDateDayId(d.dayId);
+        return parsedSel ? [d.dayId, parsedSel.templateMenuId] : [d.dayId];
+      }),
+    ),
+  ];
 
-  const menus = await prisma.menu.findMany({ where: { id: { in: dayIds } } });
+  const [menus, persistedOrderDays] = await Promise.all([
+    prisma.menu.findMany({ where: { id: { in: dayIds } } }),
+    prisma.orderDay.findMany({
+      where: { orderId: order.id },
+      select: { menuId: true, deliveryDate: true, weekday: true, menuSnapshot: true },
+    }),
+  ]);
   const menuById = new Map(menus.map((m: Menu) => [m.id, m]));
+  const orderDayByMenuId = new Map(
+    persistedOrderDays
+      .filter((od): od is typeof od & { menuId: string } => typeof od.menuId === "string" && od.menuId.length > 0)
+      .map((od) => [od.menuId, od]),
+  );
 
   // `findDeliveryOrdersForRange` mutates `order.deliveryDate` to that single day's date
   // while preserving Day-1's anchor in `originalDeliveryDate`. Always anchor multi-day
@@ -185,10 +210,28 @@ async function resolveOrderDays(order: Order): Promise<OrderDay[]> {
     selectedDaysOfWeek.length > 0 ? Math.min(...selectedDaysOfWeek) : null;
 
   return cartData.days.map((day: OrderCartDay, index: number) => {
-    const menu = menuById.get(day.dayId);
-    const dateOffset =
-      menu && minDayOfWeek !== null ? menu.dayOfWeek - minDayOfWeek : index;
-    const ymd = addDays(baseYmd, dateOffset);
+    const parsedSel = parseCustomSelectableDateDayId(day.dayId);
+    const menu =
+      menuById.get(day.dayId) ??
+      (parsedSel ? menuById.get(parsedSel.templateMenuId) : undefined);
+    const persisted = orderDayByMenuId.get(day.dayId);
+
+    let ymd: Ymd;
+    if (persisted?.deliveryDate) {
+      ymd = kyivYmd(new Date(persisted.deliveryDate));
+    } else {
+      const customYmd = getYmdFromCustomDayId(day.dayId);
+      if (customYmd) {
+        const [y, m, d] = customYmd.split("-").map(Number);
+        ymd = { year: y, month: m, day: d };
+      } else {
+        const dateOffset =
+          menu && minDayOfWeek !== null ? menu.dayOfWeek - minDayOfWeek : index;
+        ymd = addDays(baseYmd, dateOffset);
+      }
+    }
+
+    const dishesSource = menu?.dishes ?? persisted?.menuSnapshot ?? null;
     const isCustom =
       isIndivPackage(order.packageType) || (Array.isArray(day.items) && day.items.length > 0);
     return {
@@ -196,7 +239,7 @@ async function resolveOrderDays(order: Order): Promise<OrderDay[]> {
       monthKey: monthKeyFromYmd(ymd),
       tabName: tabNameFromYmd(ymd),
       localizedDate: localizedDateFromYmd(ymd),
-      dishes: formatDayDishes(day, menu, order.packageType),
+      dishes: formatDayDishes(day, dishesSource, order.packageType),
       isCustom,
     };
   });

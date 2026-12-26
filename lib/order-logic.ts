@@ -1,4 +1,24 @@
-export type PackageType = "2 страви" | "Slim" | "Balance" | "Active" | "Sport" | "Sushka" | "Sushka XS" | "Sushka S" | "Sushka M" | "Indiv" | "Template";
+export type StandardPackageType = "2 страви" | "Slim" | "Balance" | "Active" | "Sport" | "Sushka" | "Sushka XS" | "Sushka S" | "Sushka M" | "Indiv" | "Template";
+
+export type PackageType = StandardPackageType | (string & {});
+
+export type CustomTariffDiscountFlags = {
+  allowMultiDayDiscount: boolean;
+  allowTrialDiscount: boolean;
+};
+
+export type CustomTariffLimitConfig = {
+  menuMode: "fixed" | "selectable";
+  dishesLimit: number;
+  fixedDishes?: readonly unknown[];
+  selectionStyle?: "standard" | "free";
+};
+
+export type TariffPricingInput = {
+  name: string;
+  basePrice: number;
+  customConfig?: (CustomTariffDiscountFlags & Partial<CustomTariffLimitConfig>) | null;
+};
 
 /** Package cards that a customer can actually buy. `Sushka` is only a UI
  * grouping and `Template` is a menu source; neither may become a zero-price
@@ -22,7 +42,7 @@ export function isOrderablePackageType(value: string): value is OrderablePackage
 }
 
 /** Базова ціна одного дня (грн) для розрахунку замовлення (для Indiv — розраховується індивідуально менеджером). */
-export const PACKAGE_PRICES: Record<PackageType, number> = {
+export const PACKAGE_PRICES: Record<string, number> = {
   "2 страви": 440,
   Slim: 610,
   Balance: 670,
@@ -59,6 +79,7 @@ export function getTrialDiscountRate(packageType: string): number {
 
 export type OrderDiscountOptions = {
   isNewClientTrial?: boolean;
+  customConfig?: CustomTariffDiscountFlags | null;
 };
 
 /**
@@ -67,12 +88,26 @@ export type OrderDiscountOptions = {
  * - Для «2 страви»: тиждень (7-13 дн.) = 5%, 2 тижні (14-29 дн.) = 7%, місяць (30+ дн.) = 10% (без 5-6 дн. та 15%).
  * - Для Сушки: 5-6 дн. = 3%, 7-13 дн. = 5%, 14+ дн. = 10%.
  * - Для решти тарифів: 5-6 дн. = 3%, 7-13 дн. = 5%, 14-29 дн. = 10%, 30+ дн. = 15%.
+ * - Для кастомних (тимчасових) тарифів керується прапорцями `allowTrialDiscount` та `allowMultiDayDiscount`.
  */
 export function getOrderDiscount(
   packageType: string,
   totalDays: number,
   options?: OrderDiscountOptions,
 ): number {
+  if (options?.customConfig) {
+    if (options.isNewClientTrial && totalDays === 2) {
+      return options.customConfig.allowTrialDiscount ? 0.15 : 0;
+    }
+    if (!options.customConfig.allowMultiDayDiscount || totalDays < 5) {
+      return 0;
+    }
+    if (totalDays >= 30) return 0.15;
+    if (totalDays >= 14) return 0.10;
+    if (totalDays >= 7) return 0.05;
+    return 0.03;
+  }
+
   if (options?.isNewClientTrial && totalDays === 2) {
     return getTrialDiscountRate(packageType);
   }
@@ -116,7 +151,7 @@ export function getSportExtraDailyPrice(extraKcal?: number): number {
 export function getOrderTotalUah(
   packageType: PackageType,
   totalDays: number,
-  tariffs?: { name: string; basePrice: number }[],
+  tariffs?: TariffPricingInput[],
   totalDishesCount?: number,
   extraKcal?: number,
   options?: OrderDiscountOptions,
@@ -127,11 +162,15 @@ export function getOrderTotalUah(
   }
 
   let unit = PACKAGE_PRICES[packageType] ?? 0;
+  let matchedCustomConfig: CustomTariffDiscountFlags | null | undefined = options?.customConfig;
   
   if (tariffs && tariffs.length > 0) {
     const tariff = tariffs.find(t => t.name === packageType);
     if (tariff) {
       unit = tariff.basePrice;
+      if (tariff.customConfig && !matchedCustomConfig) {
+        matchedCustomConfig = tariff.customConfig;
+      }
     }
   }
 
@@ -144,14 +183,17 @@ export function getOrderTotalUah(
   }
   
   const original = totalDays * unit;
-  const discountRate = getOrderDiscount(packageType, totalDays, options);
+  const discountRate = getOrderDiscount(packageType, totalDays, {
+    ...options,
+    customConfig: matchedCustomConfig,
+  });
   return Math.round(original * (1 - discountRate));
 }
 
 export function getOrderPriceBreakdown(
   packageType: PackageType,
   totalDays: number,
-  tariffs?: { name: string; basePrice: number }[],
+  tariffs?: TariffPricingInput[],
   extraKcal?: number,
   options?: OrderDiscountOptions,
 ): {
@@ -176,10 +218,14 @@ export function getOrderPriceBreakdown(
   }
 
   let baseUnit = PACKAGE_PRICES[packageType] ?? 0;
+  let matchedCustomConfig: CustomTariffDiscountFlags | null | undefined = options?.customConfig;
   if (tariffs && tariffs.length > 0) {
     const tariff = tariffs.find(t => t.name === packageType);
     if (tariff) {
       baseUnit = tariff.basePrice;
+      if (tariff.customConfig && !matchedCustomConfig) {
+        matchedCustomConfig = tariff.customConfig;
+      }
     }
   }
 
@@ -203,7 +249,10 @@ export function getOrderPriceBreakdown(
   }
 
   const originalTotal = totalDays * unit;
-  const discountRate = getOrderDiscount(packageType, totalDays, options);
+  const discountRate = getOrderDiscount(packageType, totalDays, {
+    ...options,
+    customConfig: matchedCustomConfig,
+  });
   const finalTotal = Math.round(originalTotal * (1 - discountRate));
   const discountPercent = Math.round(discountRate * 100);
   const discountAmount = originalTotal - finalTotal;
@@ -224,7 +273,22 @@ export type PackageLimitInfo = {
   exact: boolean;
 };
 
-export function getPackageLimit(packageName?: string): PackageLimitInfo {
+export function getPackageLimit(
+  packageName?: string,
+  customConfig?: CustomTariffLimitConfig | null,
+): PackageLimitInfo {
+  if (customConfig) {
+    if (customConfig.menuMode === "fixed") {
+      const count = Array.isArray(customConfig.fixedDishes)
+        ? customConfig.fixedDishes.length
+        : customConfig.dishesLimit;
+      return { limit: Math.max(1, count || 1), exact: true };
+    }
+    return {
+      limit: Math.min(10, Math.max(1, Math.round(customConfig.dishesLimit || 4))),
+      exact: true,
+    };
+  }
   if (!packageName) return { limit: 4, exact: true };
   const p = String(packageName).trim().toLowerCase();
   if (p.includes("2 страви") || p === "2") return { limit: 2, exact: true };
