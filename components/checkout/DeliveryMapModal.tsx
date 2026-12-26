@@ -9,15 +9,37 @@ import {
   ZAPORIZHZHIA_ZONE_OUTLINES,
   isWithinZaporizhzhiaZone,
 } from "@/lib/zaporizhzhia-zone";
+import {
+  DNIPRO_CENTER,
+  DNIPRO_BOUNDS_SW,
+  DNIPRO_BOUNDS_NE,
+  DNIPRO_ZONE_OUTLINES,
+  isWithinDniproZone,
+} from "@/lib/dnipro-zone";
+import { DEFAULT_CITY_ID, getCityConfig, type CityId } from "@/lib/cities";
 
 type Props = {
   isOpen: boolean;
+  cityId?: CityId;
   onClose: () => void;
   onSelectAddress: (result: { road: string; houseNumber: string; fullStreet: string }) => void;
   onSwitchToManual?: () => void;
 };
 
-export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onSwitchToManual }: Props) {
+export default function DeliveryMapModal({
+  isOpen,
+  cityId = DEFAULT_CITY_ID,
+  onClose,
+  onSelectAddress,
+  onSwitchToManual,
+}: Props) {
+  const city = getCityConfig(cityId);
+  const isDnipro = cityId === "dnipro";
+  const cityCenter = isDnipro ? DNIPRO_CENTER : ZAPORIZHZHIA_CENTER;
+  const cityBoundsSW = isDnipro ? DNIPRO_BOUNDS_SW : ZAPORIZHZHIA_BOUNDS_SW;
+  const cityBoundsNE = isDnipro ? DNIPRO_BOUNDS_NE : ZAPORIZHZHIA_BOUNDS_NE;
+  const cityOutlines = isDnipro ? DNIPRO_ZONE_OUTLINES : ZAPORIZHZHIA_ZONE_OUTLINES;
+  const isInCityZone = isDnipro ? isWithinDniproZone : isWithinZaporizhzhiaZone;
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
@@ -58,10 +80,10 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
       if (!mapContainerRef.current || !isMounted) return;
 
       if (!mapInstanceRef.current) {
-        const bounds = L.latLngBounds(ZAPORIZHZHIA_BOUNDS_SW, ZAPORIZHZHIA_BOUNDS_NE);
+        const bounds = L.latLngBounds(cityBoundsSW, cityBoundsNE);
         const map = L.map(mapContainerRef.current, {
-          center: ZAPORIZHZHIA_CENTER,
-          zoom: 14,
+          center: cityCenter,
+          zoom: isDnipro ? 13 : 14,
           minZoom: 11,
           maxZoom: 19,
           maxBounds: bounds,
@@ -72,8 +94,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         }).addTo(map);
 
-        // Draw clean dissolved Zaporizhzhia (+ Soniachne, Volodymyrivske) delivery zone outlines
-        for (const outline of ZAPORIZHZHIA_ZONE_OUTLINES) {
+        for (const outline of cityOutlines) {
           L.polygon(outline, {
             color: "#10b981",
             weight: 2,
@@ -84,13 +105,13 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
           }).addTo(map);
         }
 
-        const marker = L.marker(ZAPORIZHZHIA_CENTER, {
+        const marker = L.marker(cityCenter, {
           draggable: true,
         }).addTo(map);
 
         // Fetch address for coordinates
         const updateAddressForCoords = async (lat: number, lon: number) => {
-          if (!isWithinZaporizhzhiaZone(lat, lon)) {
+          if (!isInCityZone(lat, lon)) {
             setIsOutOfZone(true);
             setAddressData(null);
             return;
@@ -98,7 +119,9 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
           setIsOutOfZone(false);
           setLoading(true);
           try {
-            const res = await fetch(`/api/address/reverse?lat=${lat}&lon=${lon}`);
+            const res = await fetch(
+              `/api/address/reverse?lat=${lat}&lon=${lon}&city=${encodeURIComponent(cityId)}`,
+            );
             if (res.ok) {
               const data = await res.json();
               if (data.outOfZone) {
@@ -140,7 +163,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
         markerRef.current = marker;
 
         // Trigger initial address lookup
-        updateAddressForCoords(ZAPORIZHZHIA_CENTER[0], ZAPORIZHZHIA_CENTER[1]);
+        updateAddressForCoords(cityCenter[0], cityCenter[1]);
 
         // Fix map tile rendering after modal transition
         setTimeout(() => {
@@ -159,7 +182,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
         markerRef.current = null;
       }
     };
-  }, [isOpen]);
+  }, [isOpen, cityId]);
 
   const handleLocateMe = () => {
     setGeoError(null);
@@ -177,7 +200,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
           setLocating(false);
           return;
         }
-        if (!isWithinZaporizhzhiaZone(latitude, longitude)) {
+        if (!isInCityZone(latitude, longitude)) {
           setLocating(false);
           setIsOutOfZone(true);
           setAddressData(null);
@@ -189,7 +212,9 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
         setLocating(false);
         // Trigger reverse geocoding
         setLoading(true);
-        fetch(`/api/address/reverse?lat=${latitude}&lon=${longitude}`)
+        fetch(
+          `/api/address/reverse?lat=${latitude}&lon=${longitude}&city=${encodeURIComponent(cityId)}`,
+        )
           .then((r) => r.json())
           .then((data) => {
             if (!mapInstanceRef.current) return;
@@ -249,7 +274,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
             <span className="text-lg sm:text-xl shrink-0">📍</span>
             <div className="min-w-0">
               <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-lg leading-tight">
-                Вкажіть адресу на карті Запоріжжя
+                Вкажіть адресу на карті {city.genitiveName}
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-snug">
                 Перетягніть маркер або торкніться потрібного будинку
@@ -275,8 +300,8 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
             <div className="min-w-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-2.5 py-1.5 sm:px-3 rounded-xl shadow-lg border border-emerald-500/40 flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight">
               <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 shrink-0 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20" />
               <span className="break-words">
-                <span className="sm:hidden">Зона: Запоріжжя, Сонячне, Володимирівське</span>
-                <span className="hidden sm:inline">Зона доставки: м. Запоріжжя, Сонячне, Володимирівське</span>
+                <span className="sm:hidden">{city.mapZoneShort}</span>
+                <span className="hidden sm:inline">{city.mapZoneFull}</span>
               </span>
             </div>
 
@@ -327,7 +352,7 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
               ) : isOutOfZone ? (
                 <span className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400 font-bold">
                   <span>⚠️</span>
-                  <span>Поза зоною доставки (тільки м. Запоріжжя)</span>
+                  <span>Поза зоною доставки (тільки {city.cityPrefixLabel})</span>
                 </span>
               ) : addressData?.fullStreet ? (
                 addressData.fullStreet
@@ -337,18 +362,18 @@ export default function DeliveryMapModal({ isOpen, onClose, onSelectAddress, onS
             </div>
             {!isOutOfZone && (addressData?.quarter || addressData?.settlement) && (
               <div className="text-xs text-slate-500 dark:text-slate-400 break-words">
-                {addressData.settlement && addressData.settlement !== "Запоріжжя"
+                {addressData.settlement && addressData.settlement !== city.name
                   ? addressData.quarter && addressData.quarter !== addressData.settlement
                     ? `${addressData.quarter}, ${addressData.settlement}`
                     : addressData.settlement
                   : addressData.quarter
-                  ? `${addressData.quarter}, Запоріжжя`
-                  : "Запоріжжя"}
+                  ? `${addressData.quarter}, ${city.name}`
+                  : city.name}
               </div>
             )}
             {isOutOfZone && (
               <div className="text-xs font-medium text-red-500 dark:text-red-400 mt-0.5">
-                с. Бабурка, Кушугум, Балабине та інші передмістя поза зоною доставки. Оберіть точку в межах зелених зон.
+                {city.outOfZoneMessage}. Оберіть точку в межах зелених зон.
               </div>
             )}
             {onSwitchToManual && (

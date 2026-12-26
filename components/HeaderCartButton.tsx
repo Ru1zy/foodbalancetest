@@ -1,28 +1,42 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useOrderStore } from "@/lib/orderStore";
 import { parsePackageType } from "@/lib/package-coerce";
 import { getDaySelectedCount, isDaySelectionComplete, isIndivPackage } from "@/lib/order-selection";
 
+function subscribeHydration(onStoreChange: () => void) {
+  const unsubHydrate = useOrderStore.persist.onHydrate(onStoreChange);
+  const unsubFinish = useOrderStore.persist.onFinishHydration(onStoreChange);
+  return () => {
+    unsubHydrate();
+    unsubFinish();
+  };
+}
+
+function getClientHydratedSnapshot() {
+  return useOrderStore.persist.hasHydrated();
+}
+
+function getServerHydratedSnapshot() {
+  return false;
+}
+
 export default function HeaderCartButton() {
   const pathname = usePathname();
-  const [hasHydrated, setHasHydrated] = useState(false);
+  const hasHydrated = useSyncExternalStore(
+    subscribeHydration,
+    getClientHydratedSnapshot,
+    getServerHydratedSnapshot,
+  );
 
   useEffect(() => {
     const prune = () => useOrderStore.getState().pruneExpiredCart();
-    const unsubHydrate = useOrderStore.persist.onHydrate(() => setHasHydrated(false));
-    const unsubFinish = useOrderStore.persist.onFinishHydration(() => {
-      prune();
-      setHasHydrated(true);
-    });
-    const hydrated = useOrderStore.persist.hasHydrated();
-    if (hydrated) {
+    if (hasHydrated) {
       prune();
     }
-    setHasHydrated(hydrated);
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") prune();
@@ -31,12 +45,10 @@ export default function HeaderCartButton() {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      unsubHydrate();
-      unsubFinish();
       window.removeEventListener("focus", prune);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, []);
+  }, [hasHydrated]);
 
   const cartItems = useOrderStore((s) => s.cartItems);
   const selectedPackageRaw = useOrderStore((s) => s.selectedPackage);
@@ -105,7 +117,7 @@ export default function HeaderCartButton() {
       <span className="text-sm sm:text-base leading-none transition-transform duration-300 group-hover:scale-115 shrink-0">
         🛒
       </span>
-      <span className="hidden md:inline font-black">Кошик</span>
+      <span className="hidden xl:inline font-black">Кошик</span>
       <span
         className={`rounded-full px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-black tracking-tight whitespace-nowrap shrink-0 ${
           isCheckoutPage

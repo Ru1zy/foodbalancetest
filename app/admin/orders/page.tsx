@@ -31,6 +31,7 @@ import {
   parseCustomSelectableDateDayId,
 } from "@/lib/custom-tariffs";
 import { isLegacyBotOrder } from "@/lib/legacy-bot-bridge";
+import { extractOrderCityId } from "@/lib/cities";
 import { parseIndivDishId } from "@/lib/order-selection";
 
 export const dynamic = "force-dynamic";
@@ -822,6 +823,14 @@ export default async function AdminOrdersPage(props: {
                               🤖 Старий бот
                             </span>
                           )}
+                          {extractOrderCityId(order.notes, order.items) === "dnipro" && (
+                            <span
+                              title="Замовлення для м. Дніпро"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-xs font-black border border-sky-200 dark:border-sky-800/60"
+                            >
+                              📍 Дніпро
+                            </span>
+                          )}
                           {cancelSummary && (
                             <span
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
@@ -992,6 +1001,14 @@ export default async function AdminOrdersPage(props: {
                                       className="inline-flex items-center gap-1 rounded-lg border border-fuchsia-200 dark:border-fuchsia-800/60 bg-fuchsia-50 dark:bg-fuchsia-950/60 px-2.5 py-1 text-xs font-black text-fuchsia-700 dark:text-fuchsia-300"
                                     >
                                       🤖 Старий бот
+                                    </span>
+                                  )}
+                                  {extractOrderCityId(order.notes, order.items) === "dnipro" && (
+                                    <span
+                                      title="Замовлення для м. Дніпро"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/60 px-2.5 py-1 text-xs font-black text-sky-700 dark:text-sky-300"
+                                    >
+                                      📍 Дніпро
                                     </span>
                                   )}
                                   {cancelSummary && (

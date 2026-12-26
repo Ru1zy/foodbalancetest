@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getZaporizhzhiaDeliverySector } from "@/lib/zaporizhzhia-zone";
+import { getDniproDeliverySector } from "@/lib/dnipro-zone";
+import { getActiveCityContext } from "@/lib/city-server";
+import { getCityConfig } from "@/lib/cities";
 import { addressLimiter } from "@/lib/rate-limit";
 import { getClientIpFromHeaders } from "@/lib/server-security";
 
@@ -12,6 +15,10 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const lat = searchParams.get("lat");
   const lon = searchParams.get("lon");
+  const requestedCity = searchParams.get("city");
+  const { cityId } = await getActiveCityContext(requestedCity);
+  const city = getCityConfig(cityId);
+  const isDnipro = cityId === "dnipro";
 
   if (!lat || !lon) {
     return NextResponse.json({ error: "Missing coordinates" }, { status: 400 });
@@ -21,14 +28,17 @@ export async function GET(request: NextRequest) {
   const numLon = parseFloat(lon);
 
   const sectorName =
-    !isNaN(numLat) && !isNaN(numLon) ? getZaporizhzhiaDeliverySector(numLat, numLon) : null;
+    !isNaN(numLat) && !isNaN(numLon)
+      ? isDnipro
+        ? getDniproDeliverySector(numLat, numLon)
+        : getZaporizhzhiaDeliverySector(numLat, numLon)
+      : null;
 
-  // Restrict strictly to the verified Zaporizhzhia (+ Soniachne, Volodymyrivske) delivery sectors
   if (!sectorName) {
     return NextResponse.json({
       outOfZone: true,
       error: "OUT_OF_DELIVERY_ZONE",
-      message: "Доставка здійснюється тільки по м. Запоріжжя, с-ще Сонячне та с. Володимирівське (с. Бабурка, Кушугум, Балабине поза зоною)",
+      message: city.outOfZoneMessage,
     });
   }
 
@@ -54,47 +64,65 @@ export async function GET(request: NextRequest) {
       .join(" ")
       .toLowerCase();
 
-    const isExcludedSuburbs = [
-      "кушугум",
-      "kushuhum",
-      "балабине",
-      "balabyne",
-      "малокатеринівка",
-      "malokaterynivka",
-      "вільнянськ",
-      "vilniansk",
-      "наталівка",
-      "natalivka",
-      "розумівка",
-      "rozumivka",
-      "михайлівка",
-      "степне",
-      "новоолександрівка",
-      "матвіївка",
-      "matviivka",
-      "долинське",
-      "dolynske",
-    ].some((name) => villageOrTown.includes(name));
+    const excludedSuburbs = isDnipro
+      ? [
+          "підгородне",
+          "pidhorodne",
+          "кам'янське",
+          "kamianske",
+          "новомосковськ",
+          "novomoskovsk",
+          "синельникове",
+          "synelnykove",
+          "слобожанське",
+          "новоолександрівка",
+        ]
+      : [
+          "кушугум",
+          "kushuhum",
+          "балабине",
+          "balabyne",
+          "малокатеринівка",
+          "malokaterynivka",
+          "вільнянськ",
+          "vilniansk",
+          "наталівка",
+          "natalivka",
+          "розумівка",
+          "rozumivka",
+          "михайлівка",
+          "степне",
+          "новоолександрівка",
+          "матвіївка",
+          "matviivka",
+          "долинське",
+          "dolynske",
+        ];
 
-    if (isExcludedSuburbs) {
+    if (excludedSuburbs.some((name) => villageOrTown.includes(name))) {
       return NextResponse.json({
         outOfZone: true,
         error: "OUT_OF_DELIVERY_ZONE",
-        message: "Доставка здійснюється тільки по м. Запоріжжя, с-ще Сонячне та с. Володимирівське",
+        message: city.outOfZoneMessage,
       });
     }
 
-    const isVolodymyrivske =
-      villageOrTown.includes("володимирівське") || sectorName.includes("Володимирівське");
-    const isSoniachne = villageOrTown.includes("сонячне") || sectorName.includes("Сонячне");
     const road = addr.road || addr.pedestrian || addr.street || "";
     const houseNumber = addr.house_number || "";
     const quarter = addr.quarter || addr.suburb || addr.city_district || sectorName;
-    const settlement = isVolodymyrivske
-      ? "с. Володимирівське"
-      : isSoniachne
-        ? "с-ще Сонячне"
-        : "Запоріжжя";
+
+    let settlement = city.name;
+    if (!isDnipro) {
+      const isVolodymyrivske =
+        villageOrTown.includes("володимирівське") || sectorName.includes("Володимирівське");
+      const isSoniachne =
+        villageOrTown.includes("сонячне") || sectorName.includes("Сонячне");
+      settlement = isVolodymyrivske
+        ? "с. Володимирівське"
+        : isSoniachne
+          ? "с-ще Сонячне"
+          : "Запоріжжя";
+    }
 
     const fullStreet = houseNumber && road ? `${road}, ${houseNumber}` : road || data.name || "";
 

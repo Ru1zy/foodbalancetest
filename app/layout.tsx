@@ -16,6 +16,9 @@ import { getSeasonalThemeConfig } from "@/app/actions/appearance";
 import { SeasonalThemeProvider } from "@/components/seasonal/SeasonalThemeContext";
 import SeasonalParticlesCanvas from "@/components/seasonal/SeasonalParticlesCanvas";
 import SeasonalBanner from "@/components/seasonal/SeasonalBanner";
+import { CityProvider } from "@/components/CityContext";
+import CityPreviewBanner from "@/components/CityPreviewBanner";
+import { getActiveCityContext } from "@/lib/city-server";
 import { LEGACY_BOOTSTRAP_SCRIPT } from "@/lib/legacyCompat";
 import "./globals.css";
 
@@ -121,9 +124,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [publicSettings, seasonalConfig] = await Promise.all([
+  const [publicSettings, seasonalConfig, cityCtx] = await Promise.all([
     getPublicSettings(),
     getSeasonalThemeConfig(),
+    getActiveCityContext(),
   ]);
 
   return (
@@ -149,35 +153,41 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <SeasonalThemeProvider config={seasonalConfig}>
-            <GradientOrbs />
-            <CursorSpotlight />
-            <AnimatedBackground />
+            <CityProvider
+              initialCityId={cityCtx.cityId}
+              canPreviewCities={cityCtx.canPreviewCities}
+            >
+              <GradientOrbs />
+              <CursorSpotlight />
+              <AnimatedBackground />
 
-            <ConditionalWrapper>
-              <SeasonalParticlesCanvas />
-              <Header />
-              <SeasonalBanner />
-            </ConditionalWrapper>
+              <ConditionalWrapper>
+                <SeasonalParticlesCanvas />
+                <Header />
+                <CityPreviewBanner />
+                <SeasonalBanner />
+              </ConditionalWrapper>
 
-            <main className="relative flex-grow flex flex-col">
-              <TelegramProvider>{children}</TelegramProvider>
-            </main>
+              <main className="relative flex-grow flex flex-col">
+                <TelegramProvider>{children}</TelegramProvider>
+              </main>
 
-            <ConditionalWrapper>
-              <Footer />
-              <SupportWidget
-                telegramUrl={publicSettings.telegramUrl}
-                contactPhone={publicSettings.contactPhone}
+              <ConditionalWrapper>
+                <Footer />
+                <SupportWidget
+                  telegramUrl={publicSettings.telegramUrl}
+                  contactPhone={publicSettings.contactPhone}
+                />
+              </ConditionalWrapper>
+              <Toaster 
+                position="bottom-center"
+                toastOptions={{
+                  className: 'dark:bg-slate-800 dark:text-slate-100',
+                  duration: 4000,
+                }}
               />
-            </ConditionalWrapper>
-            <Toaster 
-              position="bottom-center"
-              toastOptions={{
-                className: 'dark:bg-slate-800 dark:text-slate-100',
-                duration: 4000,
-              }}
-            />
-            <GlobalAuthModal />
+              <GlobalAuthModal />
+            </CityProvider>
           </SeasonalThemeProvider>
         </ThemeProvider>
       </body>

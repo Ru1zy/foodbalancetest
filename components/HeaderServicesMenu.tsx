@@ -13,9 +13,9 @@ type Props = {
 };
 
 /**
- * Mobile-only (`< md`) dropdown grouping storefront utility actions
+ * Mobile & tablet (`< lg`) dropdown grouping storefront utility actions
  * (calorie calculator, subscriptions, support, phone) so the header stays
- * compact on narrow 360px–375px screens.
+ * compact on 360px phones and 768px–1023px tablets without horizontal overflow.
  */
 export default function HeaderServicesMenu({
   isAuthenticated,
@@ -76,7 +76,7 @@ export default function HeaderServicesMenu({
   };
 
   return (
-    <div ref={containerRef} className="relative md:hidden shrink-0">
+    <div ref={containerRef} className="relative lg:hidden shrink-0">
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}

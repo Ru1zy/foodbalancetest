@@ -69,7 +69,8 @@ import {
 } from "@/lib/custom-tariffs";
 import { isTelegramPlaceholderPhone, sanitizeTelegramPhone } from "@/lib/telegram-phone";
 import { isValidUkrainianPhone, normalizePhone } from "@/lib/phone-utils";
-import { checkoutSchema, type CheckoutSchema } from "@/lib/validations";
+import { createCheckoutSchema, type CheckoutSchema } from "@/lib/validations";
+import { useCity } from "@/components/CityContext";
 
 type FeedbackState = {
   message: string;
@@ -311,13 +312,16 @@ export default function CheckoutPageImpl({
     };
   }, [hasHydrated, orderingMode, tariffs, closedDeliveryDates]);
 
+  const { cityId, city } = useCity();
+  const activeCheckoutSchema = useMemo(() => createCheckoutSchema(cityId), [cityId]);
+
   const savedAddresses = useMemo(
     () => parseUserAddresses(authenticatedUser?.address || customerProfile.address),
     [authenticatedUser?.address, customerProfile.address],
   );
 
   const methods = useForm<CheckoutSchema>({
-    resolver: zodResolver(checkoutSchema),
+    resolver: zodResolver(activeCheckoutSchema),
     defaultValues: {
       name: authenticatedUser?.name || customerProfile.name || "",
       phone: authenticatedUser?.phone || normalizedPhone || "",
@@ -1460,7 +1464,7 @@ export default function CheckoutPageImpl({
               Завершення замовлення
             </h1>
             <p className="mt-4 text-sm leading-6 text-slate-600 dark:text-slate-400">
-              Перевірте обрані дні, залиште контакти та підтвердьте замовлення. Наразі доставка працює виключно по <span className="font-semibold text-slate-900 dark:text-slate-200">м. Запоріжжя</span>.
+              Перевірте обрані дні, залиште контакти та підтвердьте замовлення. Наразі доставка працює виключно по <span className="font-semibold text-slate-900 dark:text-slate-200">{city.cityPrefixLabel}</span>.
             </p>
           </div>
 

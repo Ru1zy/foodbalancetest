@@ -24,7 +24,9 @@ import { kyivCalendarDateKey } from "@/lib/checkout";
 import { verifyAuthToken } from "@/lib/auth-token";
 import { isAlwaysCustomPackage, isIndivPackage, type IndivDishQuantity } from "@/lib/order-selection";
 import { sendOrderNotification } from "@/lib/telegram";
-import { checkoutSchema } from "@/lib/validations";
+import { checkoutSchema, createCheckoutSchema } from "@/lib/validations";
+import { getActiveCityContext } from "@/lib/city-server";
+import { DEFAULT_CITY_ID, prependCityOrderTag, type CityId } from "@/lib/cities";
 import { isGooglePlaceholderPhone } from "@/lib/google-auth";
 import { isValidUkrainianPhone, normalizePhone } from "@/lib/phone-utils";
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
@@ -70,6 +72,7 @@ export type OrderCartData = {
   packageType: PackageType;
   totalDays: number;
   extraKcal?: number;
+  city?: CityId;
 };
 
 export type SubmitOrderResult =
@@ -142,6 +145,7 @@ type PreparedOrder = {
   allowPromoCode?: boolean;
   promoCode?: string | null;
   promoDiscount?: number;
+  cityId: CityId;
 };
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
@@ -761,7 +765,8 @@ async function prepareOrderForSubmission(
     receiptEmail: formData.get("receiptEmail") || "",
   };
 
-  const validation = checkoutSchema.safeParse(rawData);
+  const { cityId } = await getActiveCityContext();
+  const validation = createCheckoutSchema(cityId).safeParse(rawData);
 
   if (!validation.success) {
     const errorMsg = validation.error.issues[0]?.message || "Помилка валідації даних";
@@ -795,7 +800,9 @@ async function prepareOrderForSubmission(
 
   let sanitizedCartData: OrderCartData;
   try {
-    sanitizedCartData = sanitizeCartData(cartData, customConfig);
+    const baseSanitized = sanitizeCartData(cartData, customConfig);
+    sanitizedCartData =
+      cityId !== DEFAULT_CITY_ID ? { ...baseSanitized, city: cityId } : baseSanitized;
   } catch (error) {
     console.error("sanitizeCartData failed", error);
     return {
@@ -978,6 +985,7 @@ async function prepareOrderForSubmission(
       usedTrialDiscount: useTrialDiscount,
       isCustomTariff: Boolean(customConfig),
       allowPromoCode: customConfig ? customConfig.allowPromoCode : true,
+      cityId,
     },
   };
 }
@@ -1161,8 +1169,10 @@ async function persistOrderInTransaction(
         sanitizedCartData.extraKcal && sanitizedCartData.extraKcal > 0
           ? `[Калораж: ${2400 + sanitizedCartData.extraKcal} ккал (+${sanitizedCartData.extraKcal} ккал/день)]`
           : "";
-      const finalNotes =
-        [validatedData.comment, extraKcalNote, promoNoteTag].filter(Boolean).join(" ").trim() || null;
+      const finalNotes = prependCityOrderTag(
+        [validatedData.comment, extraKcalNote, promoNoteTag].filter(Boolean).join(" ").trim() || null,
+        prepared.cityId,
+      );
       const rememberedDeliveryTime = await findRememberedDeliveryTimeForUser(userId, tx);
 
       const resolvedPayment = resolveSubmittedPaymentFields({
@@ -1257,8 +1267,10 @@ async function persistOrderInTransaction(
     sanitizedCartData.extraKcal && sanitizedCartData.extraKcal > 0
       ? `[Калораж: ${2400 + sanitizedCartData.extraKcal} ккал (+${sanitizedCartData.extraKcal} ккал/день)]`
       : "";
-  const guestFinalNotes =
-    [validatedData.comment, guestExtraKcalNote, promoNoteTag].filter(Boolean).join(" ").trim() || null;
+  const guestFinalNotes = prependCityOrderTag(
+    [validatedData.comment, guestExtraKcalNote, promoNoteTag].filter(Boolean).join(" ").trim() || null,
+    prepared.cityId,
+  );
   const rememberedDeliveryTime = existingUser
     ? await findRememberedDeliveryTimeForUser(user.id, tx)
     : null;

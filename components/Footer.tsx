@@ -2,10 +2,16 @@ import { Phone, Code2 } from "lucide-react";
 import { FaInstagram, FaTiktok, FaTelegram } from "react-icons/fa";
 import { getPublicSettings } from "@/app/actions/settings";
 import { extractSocialHandle } from "@/lib/telegram-auto-reply";
+import { getActiveCityContext } from "@/lib/city-server";
+import { getCityConfig } from "@/lib/cities";
 import FooterSupportButton from "./FooterSupportButton";
 
 export default async function Footer() {
-  const settings = await getPublicSettings();
+  const [settings, cityCtx] = await Promise.all([
+    getPublicSettings(),
+    getActiveCityContext(),
+  ]);
+  const activeCity = getCityConfig(cityCtx.cityId);
   const currentYear = new Date().getFullYear();
   const yearText = currentYear > 2025 ? `2025–${currentYear}` : "2025";
   const instagramLabel = extractSocialHandle(settings.instagramUrl) ?? settings.instagramUrl;
@@ -22,7 +28,7 @@ export default async function Footer() {
             Ми готуємо зі свіжих продуктів спеціально для вас. Тому замовлення приймаються мінімум за 2 дні до бажаної дати доставки.
           </p>
           <p className="text-xs font-semibold text-emerald-400 mt-3">
-            📍 Наразі доставка здійснюється лише в межах м. Запоріжжя.
+            📍 Наразі доставка здійснюється лише в межах {activeCity.cityPrefixLabel}.
           </p>
         </div>
 
@@ -34,7 +40,7 @@ export default async function Footer() {
             У п&apos;ятницю доставляємо раціони одразу на вихідні (суботу та неділю).
           </p>
           <p className="text-xs text-slate-400 mt-2">
-            Зона покриття: <span className="text-slate-200 font-semibold">м. Запоріжжя</span>. Вранці перед доставкою ми повідомимо вам точніший час.
+            Зона покриття: <span className="text-slate-200 font-semibold">{activeCity.cityPrefixLabel}</span>. Вранці перед доставкою ми повідомимо вам точніший час.
           </p>
         </div>
 

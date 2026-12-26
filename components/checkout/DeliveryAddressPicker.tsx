@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import DeliveryMapModal from "./DeliveryMapModal";
 import type { AddressSearchResult } from "@/app/api/address/search/route";
-import { isUnsupportedDeliveryCity, UNSUPPORTED_CITY_ERROR } from "@/lib/validations";
+import { getUnsupportedCityError, isUnsupportedDeliveryCity } from "@/lib/validations";
+import { useCity } from "@/components/CityContext";
 
 type Props = {
   value: string;
@@ -24,6 +25,7 @@ type ParsedAddress = {
 };
 
 export default function DeliveryAddressPicker({ value, onChange, error }: Props) {
+  const { cityId, city } = useCity();
   // Parse initial value if present
   const parseInitialValue = (addrStr: string): ParsedAddress => {
     if (!addrStr || !addrStr.trim()) {
@@ -265,7 +267,9 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
     setIsSearching(true);
     searchDebounceRef.current = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/address/search?q=${encodeURIComponent(text)}`);
+        const res = await fetch(
+          `/api/address/search?q=${encodeURIComponent(text)}&city=${encodeURIComponent(cityId)}`,
+        );
         if (res.ok) {
           const data = await res.json();
           setSuggestions(data.results || []);
@@ -317,7 +321,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
         <div className="flex items-center min-w-0">
           <span className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
-            Адреса доставки <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">(м. Запоріжжя)</span><span className="text-emerald-500 font-bold ml-1">*</span>
+            Адреса доставки <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">({city.cityPrefixLabel})</span><span className="text-emerald-500 font-bold ml-1">*</span>
           </span>
         </div>
 
@@ -370,7 +374,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
               setManualAddress(val);
               triggerChange({ isManualMode: true, manualAddress: val });
             }}
-            placeholder="Введіть адресу у вільному форматі (наприклад: с. Володимирівське / с-ще Сонячне / вул. Європейська 14, кв. 25, під'їзд 2, орієнтир)"
+            placeholder={`Введіть адресу у вільному форматі (наприклад: ${city.manualPlaceholder})`}
             rows={3}
             className={`w-full rounded-2xl border bg-white dark:bg-slate-900 px-4 py-3 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:ring-4 scroll-mt-32 ${
               error
@@ -379,7 +383,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
             }`}
           />
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            ✏️ Режим вільного вводу — кур&apos;єр опрацює будь-яку адресу в межах <strong>м. Запоріжжя, с-ща Сонячне та с. Володимирівське</strong> (орієнтири, корпус, шлагбаум тощо).
+            ✏️ Режим вільного вводу — кур&apos;єр опрацює будь-яку адресу в межах <strong>{city.manualModeHint}</strong> (орієнтири, корпус, шлагбаум тощо).
           </p>
         </div>
       ) : (
@@ -402,7 +406,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
                     onFocus={() => {
                       if (suggestions.length > 0) setShowDropdown(true);
                     }}
-                    placeholder="Введіть вулицю (Запоріжжя)..."
+                    placeholder={city.streetPlaceholder}
                     className={`w-full rounded-2xl border bg-white dark:bg-slate-900 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:ring-4 pr-10 ${
                       error && !street.trim()
                         ? "border-red-300 focus:border-red-500 focus:ring-red-100"
@@ -431,7 +435,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
                           <span className="font-bold text-slate-900 dark:text-slate-100">{s.name}</span>
                           {s.houseNumber && <span className="ml-1 text-emerald-600 font-bold">№ {s.houseNumber}</span>}
                         </div>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">Запоріжжя</span>
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">{city.name}</span>
                       </button>
                     </li>
                   ))}
@@ -625,9 +629,9 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
       )}
 
       {/* Immediate warning if unsupported city typed or Error Message */}
-      {!error && isUnsupportedDeliveryCity(value) && (
+      {!error && isUnsupportedDeliveryCity(value, cityId) && (
         <div className="rounded-xl border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs font-semibold text-red-700 dark:text-red-300 animate-in fade-in duration-150">
-          🚫 {UNSUPPORTED_CITY_ERROR}
+          🚫 {getUnsupportedCityError(cityId)}
         </div>
       )}
       {error && (
@@ -639,6 +643,7 @@ export default function DeliveryAddressPicker({ value, onChange, error }: Props)
       {/* Interactive Map Modal */}
       <DeliveryMapModal
         isOpen={isMapOpen}
+        cityId={cityId}
         onClose={() => setIsMapOpen(false)}
         onSelectAddress={handleMapSelect}
         onSwitchToManual={() => switchToManualMode()}

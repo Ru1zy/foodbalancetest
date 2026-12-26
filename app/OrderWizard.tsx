@@ -25,6 +25,7 @@ import {
 import DateSelector from "./DateSelector";
 import MenuGridClient from "./MenuGridClient";
 import PackageSelector from "./PackageSelector";
+import { useCity } from "@/components/CityContext";
 
 type Tariff = TariffWithConfig;
 
@@ -65,6 +66,7 @@ export default function OrderWizard({
   closedDeliveryDates = [],
 }: Props) {
   const step = useOrderStore((s) => s.step);
+  const { city } = useCity();
   const cartItems = useOrderStore((s) => s.cartItems);
   const selectedPackageRaw = useOrderStore((s) => s.selectedPackage);
   const selectedDates = useOrderStore((s) => s.selectedDates);
@@ -393,7 +395,7 @@ export default function OrderWizard({
                   <span aria-hidden="true" className="hidden sm:inline opacity-60">•</span>
                   <span className="inline-flex items-center gap-1 whitespace-nowrap leading-snug">
                     <span>📍</span>
-                    <span>{"Доставка лише по м.\u00A0Запоріжжя"}</span>
+                    <span>{`Доставка лише по ${city.cityPrefixLabel.replace(" ", "\u00A0")}`}</span>
                   </span>
                 </div>
 
@@ -407,11 +409,11 @@ export default function OrderWizard({
 
                 <h1 className="mb-4 text-4xl sm:text-5xl md:text-6xl font-black leading-tight tracking-tighter drop-shadow-md">
                   <span className="bg-gradient-to-b from-emerald-400 to-emerald-600 bg-clip-text text-transparent">Food</span> <span className="bg-gradient-to-b from-orange-400 to-orange-600 bg-clip-text text-transparent">Balance</span>
-                  <span className="sr-only"> — Доставка здорового харчування та готових раціонів у Запоріжжі</span>
+                  <span className="sr-only"> — Доставка здорового харчування та готових раціонів {city.locativeName}</span>
                 </h1>
 
                 <p className="text-lg sm:text-xl font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Здорове харчування з доставкою до дверей <span className="text-emerald-600 dark:text-emerald-400">у Запоріжжі</span>
+                  Здорове харчування з доставкою до дверей <span className="text-emerald-600 dark:text-emerald-400">{city.locativeName}</span>
                 </p>
 
                 <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 max-w-2xl mx-auto mb-8">
