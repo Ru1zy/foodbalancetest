@@ -17,6 +17,7 @@ import {
 import { enqueueOutboxJob, processAllOutboxJobs } from "@/lib/outbox";
 import { findRememberedDeliveryTimeForUser } from "@/lib/delivery-orders";
 import { buildTelegramPlaceholderPhone } from "@/lib/telegram-phone";
+import type { Dishes } from "@/lib/menu-types";
 
 export const runtime = "nodejs";
 
@@ -109,6 +110,32 @@ export async function POST(request: Request) {
     );
   }
 
+  // Load current Template & Sushka menus so short legacy dish names get enriched
+  // with full customer-facing names in OrderDay.menuSnapshot while preserving short
+  // kitchen names for monthly Google Sheets & kitchen exports.
+  const [rawMenus, tariffs] = await Promise.all([
+    prisma.menu.findMany({
+      where: { packageType: { in: ["Template", "Sushka"] } },
+      select: { dayOfWeek: true, packageType: true, dishes: true },
+    }),
+    prisma.tariff.findMany(),
+  ]);
+
+  const templateDishesByDow = new Map<number, Dishes>();
+  const sushkaDishesByDow = new Map<number, Dishes>();
+  for (const menu of rawMenus) {
+    const dow = menu.dayOfWeek === 0 ? 7 : menu.dayOfWeek;
+    if (dow < 1 || dow > 7 || !menu.dishes) continue;
+    const parsedDishes = menu.dishes as unknown as Dishes;
+    if (menu.packageType === "Template" && !templateDishesByDow.has(dow)) {
+      templateDishesByDow.set(dow, parsedDishes);
+    } else if (menu.packageType === "Sushka" && !sushkaDishesByDow.has(dow)) {
+      sushkaDishesByDow.set(dow, parsedDishes);
+    }
+  }
+
+  const isSushkaPackage = canonicalPackage.toLowerCase().includes("sushka");
+
   // Deduplicate & sort days chronologically
   const seenDates = new Set<string>();
   const preparedDays: Array<{
@@ -127,7 +154,11 @@ export async function POST(request: Request) {
     const weekday = getIsoWeekdayFromYmd(day.date);
     if (!deliveryDate || !weekday) continue;
 
-    const snapshot = buildLegacyOrderDaySnapshot(day.dishes);
+    const dayMenuDishes = isSushkaPackage
+      ? (sushkaDishesByDow.get(weekday) ?? templateDishesByDow.get(weekday) ?? null)
+      : (templateDishesByDow.get(weekday) ?? null);
+
+    const snapshot = buildLegacyOrderDaySnapshot(day.dishes, dayMenuDishes);
     if (snapshot.items.length === 0) continue;
 
     seenDates.add(day.date);
@@ -151,7 +182,6 @@ export async function POST(request: Request) {
 
   preparedDays.sort((a, b) => a.deliveryDate.getTime() - b.deliveryDate.getTime());
 
-  const tariffs = await prisma.tariff.findMany();
   const totalDishesCount = preparedDays.reduce((sum, d) => sum + d.selectedCount, 0);
   const calculatedPrice = isIndivPackage(canonicalPackage)
     ? 0

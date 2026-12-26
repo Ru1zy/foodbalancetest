@@ -219,6 +219,8 @@ export function buildLegacyOrderNotes(rawNotes?: string | null): string {
 }
 
 type CanonicalDishCategory = "breakfast" | "lunch" | "dinner" | "snack" | "extra";
+const STANDARD_DISH_CATEGORIES = ["breakfast", "lunch", "dinner", "snack"] as const;
+type StandardDishCategory = (typeof STANDARD_DISH_CATEGORIES)[number];
 
 function normalizeLegacyCategory(rawCat: string): CanonicalDishCategory {
   const lower = (rawCat || "").trim().toLowerCase();
@@ -233,13 +235,57 @@ function stripPortionSuffix(dishName: string): string {
   return dishName.replace(/\s*\(\s*1[.,]5\s*\)\s*$/i, "").trim();
 }
 
+function normalizeDishLookupKey(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function resolveDishFromDayMenu(
+  dishName: string,
+  preferredCategory: CanonicalDishCategory,
+  menuDishes?: Dishes | null,
+): { option: DishOption; category: StandardDishCategory } | null {
+  if (!menuDishes) return null;
+  const target = normalizeDishLookupKey(dishName);
+  if (!target) return null;
+
+  const categoriesToCheck: StandardDishCategory[] =
+    preferredCategory !== "extra"
+      ? [
+          preferredCategory,
+          ...STANDARD_DISH_CATEGORIES.filter((c) => c !== preferredCategory),
+        ]
+      : [...STANDARD_DISH_CATEGORIES];
+
+  for (const cat of categoriesToCheck) {
+    const list = Array.isArray(menuDishes[cat]) ? menuDishes[cat] : [];
+    for (const opt of list) {
+      if (!opt) continue;
+      const shortKey = normalizeDishLookupKey(opt.short || "");
+      const fullKey = normalizeDishLookupKey(opt.full || "");
+      if ((shortKey && shortKey === target) || (fullKey && fullKey === target)) {
+        const full = (opt.full || opt.short || dishName).trim();
+        const short = (opt.short || opt.full || dishName).trim();
+        return { option: { full, short }, category: cat };
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
  * Converts dishes from a legacy bot order day into a standard `Dishes` snapshot
  * + `items` array (`category:index`) compatible with `OrderDay.menuSnapshot`,
  * Google Sheets monthly export, Telegram notifications, Admin Orders, and Profile.
+ *
+ * When `menuDishes` (from Postgres `Menu` for that weekday) is supplied, short
+ * kitchen names sent by the legacy bot are enriched with their full customer-facing
+ * names (`{ full, short }`) so `/admin/orders` and profile show full names while
+ * Google Sheets / kitchen exports keep compact short names.
  */
 export function buildLegacyOrderDaySnapshot(
   rawDishes: readonly LegacyOrderDayDishInput[],
+  menuDishes?: Dishes | null,
 ): {
   dishes: Dishes;
   items: Array<{ dishId: string; quantity: number }>;
@@ -270,8 +316,12 @@ export function buildLegacyOrderDaySnapshot(
       const sushkaCats: CanonicalDishCategory[] = ["breakfast", "lunch", "dinner", "snack"];
       parts.forEach((part, idx) => {
         const cat = sushkaCats[idx] ?? "extra";
+        const matched = resolveDishFromDayMenu(part, cat, menuDishes);
+        const option: DishOption = matched
+          ? matched.option
+          : { full: part, short: part };
         const slotIndex = grouped[cat].length;
-        grouped[cat].push({ full: part, short: part });
+        grouped[cat].push(option);
         items.push({ dishId: `${cat}:${slotIndex}`, quantity: 1 });
         selectedCount += 1;
       });
@@ -281,9 +331,17 @@ export function buildLegacyOrderDaySnapshot(
     const cat = normalizeLegacyCategory(rawCat);
     const cleanName = stripPortionSuffix(rawName);
     if (!cleanName) continue;
-    const slotIndex = grouped[cat].length;
-    grouped[cat].push({ full: cleanName, short: cleanName });
-    items.push({ dishId: `${cat}:${slotIndex}`, quantity: qty });
+    const matched = resolveDishFromDayMenu(cleanName, cat, menuDishes);
+    // For legacy `extra` (e.g. Sport 5th dish), placing a matched dish into its real
+    // source category also preserves automatic 1.5x portion rules for lunch/dinner.
+    const targetCat: CanonicalDishCategory =
+      cat === "extra" && matched ? matched.category : cat;
+    const option: DishOption = matched
+      ? matched.option
+      : { full: cleanName, short: cleanName };
+    const slotIndex = grouped[targetCat].length;
+    grouped[targetCat].push(option);
+    items.push({ dishId: `${targetCat}:${slotIndex}`, quantity: qty });
     selectedCount += qty;
   }
 

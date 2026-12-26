@@ -12,8 +12,11 @@ import {
   parseLegacyCutlery,
   parseLegacyDayId,
 } from "./legacy-bot-bridge.ts";
-import { formatMonthlyOrderDayDishes } from "./monthly-sheets-format.ts";
-import type { MenuItem } from "./menu-types.ts";
+import {
+  formatMonthlyOrderDayDishes,
+  resolveMonthlyOrderDayDishes,
+} from "./monthly-sheets-format.ts";
+import type { Dishes, MenuItem } from "./menu-types.ts";
 
 describe("legacy-bot-bridge", () => {
   it("formats dishes with || separator matching legacy GAS parseDishName", () => {
@@ -163,6 +166,78 @@ describe("legacy-bot-bridge", () => {
     assert.equal(
       formatMonthlyOrderDayDishes({ items: sushkaSnap.items }, sushkaSnap.dishes, "Sushka S"),
       "омлет+грудка+хек+сир",
+    );
+  });
+
+  it("enriches short legacy dish names with full names from site Menu while preserving short names for sheets", () => {
+    const sushkaMenu: Dishes = {
+      breakfast: [{ full: "Сендвіч в омлеті з шинкою та сиром", short: "сендвіч(с)" }],
+      lunch: [{ full: "Індичка в паприці з гречкою", short: "індичка(с)" }],
+      dinner: [{ full: "Курячі котлетки з салатом", short: "котлетки(с)" }],
+      snack: [{ full: "Сир кисломолочний", short: "сир(с)" }],
+    };
+
+    const sushkaSnap = buildLegacyOrderDaySnapshot(
+      [{ category: "Сушка", dish: "сендвіч(с)+індичка(с)+котлетки(с)", count: 1 }],
+      sushkaMenu,
+    );
+
+    const adminFull = resolveMonthlyOrderDayDishes(
+      { items: sushkaSnap.items },
+      sushkaSnap.dishes,
+      "Sushka XS",
+      { preferFull: true },
+    );
+    assert.deepEqual(
+      adminFull.map((d) => d.name),
+      [
+        "Сендвіч в омлеті з шинкою та сиром",
+        "Індичка в паприці з гречкою",
+        "Курячі котлетки з салатом",
+      ],
+    );
+    assert.equal(
+      formatMonthlyOrderDayDishes({ items: sushkaSnap.items }, sushkaSnap.dishes, "Sushka XS"),
+      "сендвіч(с)+індичка(с)+котлетки(с)",
+    );
+
+    const templateMenu: Dishes = {
+      breakfast: [{ full: "Круасан зі с/с сьомгою", short: "круасан" }],
+      lunch: [{ full: "Рулетики з сиром/шпинатом і рис", short: "рулетики" }],
+      dinner: [{ full: "Індичі кульки у сирному соусі з пюре", short: "кульки" }],
+      snack: [{ full: "Сінабони", short: "сінабони" }],
+    };
+
+    const sportSnap = buildLegacyOrderDaySnapshot(
+      [
+        { category: "breakfast", dish: "круасан", count: 1 },
+        { category: "lunch", dish: "рулетики(1,5)", count: 1 },
+        { category: "dinner", dish: "кульки(1,5)", count: 1 },
+        { category: "snack1", dish: "сінабони", count: 1 },
+        { category: "extra", dish: "рулетики(1,5)", count: 1 },
+      ],
+      templateMenu,
+    );
+
+    const sportAdminFull = resolveMonthlyOrderDayDishes(
+      { items: sportSnap.items },
+      sportSnap.dishes,
+      "Sport",
+      { preferFull: true },
+    );
+    assert.deepEqual(
+      sportAdminFull.map((d) => d.name),
+      [
+        "Круасан зі с/с сьомгою",
+        "Рулетики з сиром/шпинатом і рис(1.5)",
+        "Індичі кульки у сирному соусі з пюре(1.5)",
+        "Сінабони",
+        "Рулетики з сиром/шпинатом і рис(1.5)",
+      ],
+    );
+    assert.equal(
+      formatMonthlyOrderDayDishes({ items: sportSnap.items }, sportSnap.dishes, "Sport"),
+      "круасан+рулетики(1.5)+кульки(1.5)+сінабони+рулетики(1.5)",
     );
   });
 });

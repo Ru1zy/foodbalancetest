@@ -225,20 +225,20 @@ export function resolveMenuDishEntry(
   let sourceCategory = category;
 
   if (category === "extra") {
-    const extraEntries = TEMPLATE_MEAL_CATEGORIES.flatMap((cat) =>
-      (Array.isArray(dishesJson[cat]) ? dishesJson[cat] : []).map((d) => ({
-        dish: d,
-        sourceCategory: cat,
-      })),
-    );
-    if (extraEntries.length > 0) {
+    if (Array.isArray(dishesJson.extra) && dishesJson.extra.length > 0) {
+      dish = dishesJson.extra[index];
+    } else {
+      const extraEntries = TEMPLATE_MEAL_CATEGORIES.flatMap((cat) =>
+        (Array.isArray(dishesJson[cat]) ? dishesJson[cat] : []).map((d) => ({
+          dish: d,
+          sourceCategory: cat,
+        })),
+      );
       const matched = extraEntries[index];
       if (matched) {
         dish = matched.dish;
         sourceCategory = matched.sourceCategory;
       }
-    } else if (Array.isArray(dishesJson.extra)) {
-      dish = dishesJson.extra[index];
     }
   } else {
     const catDishes = dishesJson[category];
