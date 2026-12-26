@@ -290,6 +290,7 @@ export async function POST(request: Request) {
       });
 
       await enqueueOutboxJob(tx, "SYNC_CRM_ORDER", { orderId: order.id });
+      await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION", { orderIds: [order.id] });
 
       return {
         duplicate: false as const,

@@ -22,6 +22,8 @@ import {
   formatCancelledDatesLabel,
   formatRefundedDaysNotice,
 } from "./cancellation-alert-format";
+import { isLegacyBotOrder } from "./legacy-bot-bridge";
+import { extractOrderCityId } from "./cities";
 import {
   formatAdminClientHtml,
   stripTelegramUserLinks,
@@ -513,8 +515,14 @@ export async function sendOrderNotification(
     ? `<b>${escapeHtml(options.warningPrefix)}</b>\n\n`
     : "";
   const effectiveAddress = order.deliveryAddress || user.address || "Не вказано";
+  const fromLegacyBot = isLegacyBotOrder(order.notes, order.items);
+  const orderCity = extractOrderCityId(order.notes, order.items);
+  const headerLine = fromLegacyBot
+    ? "🤖🚨 <b>УВАГА! НОВЕ ЗАМОВЛЕННЯ ЗІ СТАРОГО БОТА!</b>"
+    : "🚨 <b>Нове замовлення!</b>";
   const message = warningBanner + [
-    "🚨 <b>Нове замовлення!</b>",
+    headerLine,
+    orderCity === "dnipro" ? "🏙 <b>Місто:</b> Дніпро" : null,
     `👤 <b>Клієнт:</b> ${formatAdminClientHtml({ name: user.name, phone: user.phone, chatId: user.chatId })}`,
     (() => {
       const extraKcal = (order.items as { extraKcal?: number } | null)?.extraKcal;
