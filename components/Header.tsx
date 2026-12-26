@@ -9,6 +9,7 @@ import HeaderAppearanceMenu from "./HeaderAppearanceMenu";
 import HeaderServicesMenu from "./HeaderServicesMenu";
 import SeasonalHeaderGarland from "./seasonal/SeasonalHeaderGarland";
 import HeaderCartButton from "./HeaderCartButton";
+import HeaderCitySelector from "./HeaderCitySelector";
 import HeaderSubscriptionsButton from "./HeaderSubscriptionsButton";
 import HeaderSupportButton from "./HeaderSupportButton";
 import { Phone } from "lucide-react";
@@ -52,8 +53,9 @@ export default async function Header() {
     <header className="sticky top-0 z-50 w-full border-b border-gray-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-sm">
       <div className="mx-auto max-w-7xl px-2.5 sm:px-6 lg:px-8">
         <div className="flex h-16 sm:h-20 items-center justify-between gap-1.5 sm:gap-2">
-          <div className="shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Logo />
+            <HeaderCitySelector />
           </div>
 
           <nav className="flex items-center gap-1 sm:gap-2 xl:gap-2.5 min-w-0 shrink-0">

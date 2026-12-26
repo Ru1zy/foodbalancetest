@@ -30,6 +30,7 @@ import {
   getYmdFromCustomDayId,
   parseCustomSelectableDateDayId,
 } from "@/lib/custom-tariffs";
+import { isLegacyBotOrder } from "@/lib/legacy-bot-bridge";
 import { parseIndivDishId } from "@/lib/order-selection";
 
 export const dynamic = "force-dynamic";
@@ -813,6 +814,14 @@ export default async function AdminOrdersPage(props: {
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold border border-indigo-100 dark:border-indigo-900/40">
                             📦 {order.packageType}
                           </span>
+                          {isLegacyBotOrder(order.notes, order.items) && (
+                            <span
+                              title="Замовлення оформлено через старий Telegram-бот"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 text-xs font-black border border-fuchsia-200 dark:border-fuchsia-800/60"
+                            >
+                              🤖 Старий бот
+                            </span>
+                          )}
                           {cancelSummary && (
                             <span
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
@@ -977,6 +986,14 @@ export default async function AdminOrdersPage(props: {
                                   <div className="inline-flex items-center gap-2 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 px-3 py-1.5">
                                     <span className="text-sm font-bold text-indigo-700 dark:text-indigo-300">{order.packageType}</span>
                                   </div>
+                                  {isLegacyBotOrder(order.notes, order.items) && (
+                                    <span
+                                      title="Замовлення оформлено через старий Telegram-бот"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-fuchsia-200 dark:border-fuchsia-800/60 bg-fuchsia-50 dark:bg-fuchsia-950/60 px-2.5 py-1 text-xs font-black text-fuchsia-700 dark:text-fuchsia-300"
+                                    >
+                                      🤖 Старий бот
+                                    </span>
+                                  )}
                                   {cancelSummary && (
                                     <span
                                       className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold ${

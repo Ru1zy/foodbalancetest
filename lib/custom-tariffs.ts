@@ -269,6 +269,10 @@ export function getYmdFromCustomDayId(
   if (fixed?.ymd) return fixed.ymd;
   const sel = parseCustomSelectableDateDayId(dayId);
   if (sel?.ymd) return sel.ymd;
+  if (dayId && dayId.startsWith("legacy:")) {
+    const candidate = dayId.slice(7).trim();
+    if (isIsoYmd(candidate)) return candidate;
+  }
   return null;
 }
 

@@ -7,6 +7,7 @@ import { MenuItem } from "@/lib/menu-types";
 import MenuPhotoUpload from "./MenuPhotoUpload";
 import MenuDishesEditor from "./MenuDishesEditor";
 import ClosedWeekDaysBar from "./ClosedWeekDaysBar";
+import LegacyMenuSyncButton from "./LegacyMenuSyncButton";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 
 const dayNames: Record<number, string> = {
@@ -36,11 +37,14 @@ export default async function AdminMenuPage() {
   return (
     <main className="min-h-[100dvh] bg-gray-50 dark:bg-slate-950 p-6">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-slate-100">Управління меню</h1>
-          <p className="mt-2 text-sm text-gray-600 dark:text-slate-400">
-            Завантажте зображення та редагуйте страви для кожного дня меню
-          </p>
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900 dark:text-slate-100">Управління меню</h1>
+            <p className="mt-2 text-sm text-gray-600 dark:text-slate-400">
+              Завантажте зображення та редагуйте страви для кожного дня меню
+            </p>
+          </div>
+          <LegacyMenuSyncButton />
         </div>
 
         <AdminHelpBanner

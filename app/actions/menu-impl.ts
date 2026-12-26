@@ -16,6 +16,10 @@ import {
   toTariffWithConfig,
   type TariffWithConfig,
 } from "@/lib/custom-tariffs";
+import {
+  syncMenuToLegacyBotSheet,
+  type LegacyMenuSyncResult,
+} from "@/lib/legacy-bot-sync";
 
 export type JsonValue =
   | string
@@ -158,4 +162,20 @@ export async function getTariffs(options?: {
     console.error("Error fetching tariffs:", error);
     return [];
   }
+}
+
+export async function syncMenuToLegacySheetAction(): Promise<LegacyMenuSyncResult> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser) {
+    return {
+      ok: false,
+      error: "Доступ заборонено: потрібні права адміністратора.",
+      templateDaysSynced: 0,
+      sushkaDaysSynced: 0,
+      photosUploaded: 0,
+      photosReused: 0,
+      warnings: [],
+    };
+  }
+  return syncMenuToLegacyBotSheet();
 }
