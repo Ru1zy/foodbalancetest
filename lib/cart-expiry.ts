@@ -57,6 +57,7 @@ export type PruneOrderOptions = {
   now?: Date;
   activeWeekMondayYmd?: string | null;
   tariffs?: TariffPricingInput[];
+  closedDates?: readonly string[];
 };
 
 export type PruneOrderResult<T extends ExpirableCartItem = ExpirableCartItem> = {
@@ -91,6 +92,14 @@ export function pruneExpiredOrderData<T extends ExpirableCartItem>(
   const now = options.now ?? new Date();
   const activeWeekMondayYmd = options.activeWeekMondayYmd ?? null;
   const tariffs = options.tariffs;
+  const closedSet =
+    options.closedDates && options.closedDates.length > 0
+      ? new Set(options.closedDates)
+      : null;
+  const isYmdOpen = (ymd: string | null | undefined): boolean =>
+    Boolean(ymd) &&
+    !closedSet?.has(ymd!) &&
+    isYmdBeforeOrderDeadline(ymd!, now);
 
   let changed = false;
   let removedCount = 0;
@@ -138,16 +147,13 @@ export function pruneExpiredOrderData<T extends ExpirableCartItem>(
           (state.draftWeekMondayYmd
             ? getDeliveryYmdForDayOfWeek(Number(entry), state.draftWeekMondayYmd)
             : null);
-      if (!ymd || !isYmdBeforeOrderDeadline(ymd, now)) {
-        return false;
-      }
-      return true;
+      return isYmdOpen(ymd);
     });
 
     const filteredSelections: Record<string, Record<string, number>> = {};
     for (const dayId of selectionKeys) {
       const ymd = state.draftDayDates[dayId] ?? getYmdFromCustomDayId(dayId);
-      if (ymd && isYmdBeforeOrderDeadline(ymd, now)) {
+      if (isYmdOpen(ymd)) {
         filteredSelections[dayId] = state.selections[dayId];
       }
     }
@@ -230,7 +236,7 @@ export function pruneExpiredOrderData<T extends ExpirableCartItem>(
       for (let i = 0; i < item.cartData.days.length; i++) {
         const day = item.cartData.days[i];
         const ymd = item.dayDatesById[day.dayId];
-        if (ymd && isYmdBeforeOrderDeadline(ymd, now)) {
+        if (isYmdOpen(ymd)) {
           keptDays.push(day);
           if (i < item.dayLabels.length) {
             keptLabels.push(item.dayLabels[i]);

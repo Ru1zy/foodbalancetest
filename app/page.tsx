@@ -21,6 +21,7 @@ export default async function Home() {
     <OrderStoreWrapper
       orderingMode={publicSettings.orderingMode}
       orderingCustomMessage={publicSettings.orderingCustomMessage}
+      closedDeliveryDates={publicSettings.closedDeliveryDates}
       initialTariffs={tariffs}
       initialPromoMaterials={promoMaterials}
       initialShowcase={showcaseConfig}

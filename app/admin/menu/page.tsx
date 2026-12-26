@@ -1,9 +1,12 @@
 import { notFound } from "next/navigation";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import { getAllMenuItems } from "@/app/actions/menu-impl";
+import { getPublicSettings } from "@/app/actions/settings";
+import { hasAnyDishesInMenu } from "@/lib/closed-days";
 import { MenuItem } from "@/lib/menu-types";
 import MenuPhotoUpload from "./MenuPhotoUpload";
 import MenuDishesEditor from "./MenuDishesEditor";
+import ClosedWeekDaysBar from "./ClosedWeekDaysBar";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 
 const dayNames: Record<number, string> = {
@@ -21,7 +24,14 @@ export default async function AdminMenuPage() {
   if (!adminUser) {
     notFound();
   }
-  const menuItems = await getAllMenuItems();
+  const [menuItems, publicSettings] = await Promise.all([
+    getAllMenuItems(),
+    getPublicSettings(),
+  ]);
+
+  const emptyTemplateWeekdays = menuItems
+    .filter((m) => m.packageType === "Template" && !hasAnyDishesInMenu(m.dishes))
+    .map((m) => m.dayOfWeek);
 
   return (
     <main className="min-h-[100dvh] bg-gray-50 dark:bg-slate-950 p-6">
@@ -77,6 +87,12 @@ export default async function AdminMenuPage() {
           tips={[
             "У «Короткій назві» завжди пишіть однаково (без зайвих пробілів), тоді в таблиці кухні («ПІДСУМОК ДНЯ») правильно порахує кількість однакових страв.",
           ]}
+        />
+
+        <ClosedWeekDaysBar
+          initialClosedDates={publicSettings.closedDeliveryDates}
+          orderingMode={publicSettings.orderingMode}
+          emptyWeekdays={emptyTemplateWeekdays}
         />
 
         <div className="rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-gray-200 dark:ring-slate-800">

@@ -17,6 +17,12 @@ import {
   parseOpenWeekMonday,
   type OrderingMode,
 } from "@/lib/order-logic";
+import {
+  CLOSED_DATES_SETTING_KEY,
+  parseClosedDeliveryDates,
+  serializeClosedDeliveryDates,
+  toggleClosedDeliveryDate,
+} from "@/lib/closed-days";
 
 export type { OrderingMode };
 
@@ -28,6 +34,7 @@ export interface PublicSettings {
   tiktokUrl: string;
   orderingMode: OrderingMode;
   orderingCustomMessage: string;
+  closedDeliveryDates: string[];
 }
 
 export interface AdminSettingsFormData {
@@ -39,6 +46,7 @@ export interface AdminSettingsFormData {
   orderingMode: OrderingMode;
   orderingCustomMessage: string;
   deliveryMessageTemplate: string;
+  closedDeliveryDates: string[];
 }
 
 /**
@@ -123,6 +131,7 @@ export async function getPublicSettings(): Promise<PublicSettings> {
               "telegramUrl",
               "tiktokUrl",
               "orderingCustomMessage",
+              CLOSED_DATES_SETTING_KEY,
             ],
           },
         },
@@ -141,6 +150,7 @@ export async function getPublicSettings(): Promise<PublicSettings> {
       tiktokUrl: map.get("tiktokUrl")?.trim() || SITE_CONFIG.tiktok,
       orderingMode,
       orderingCustomMessage: map.get("orderingCustomMessage")?.trim() || "",
+      closedDeliveryDates: parseClosedDeliveryDates(map.get(CLOSED_DATES_SETTING_KEY)),
     };
   } catch (error) {
     console.error("Failed to load public settings from DB, using fallback:", error);
@@ -152,7 +162,60 @@ export async function getPublicSettings(): Promise<PublicSettings> {
       tiktokUrl: SITE_CONFIG.tiktok,
       orderingMode: "AUTO",
       orderingCustomMessage: "",
+      closedDeliveryDates: [],
     };
+  }
+}
+
+export async function getClosedDeliveryDates(): Promise<string[]> {
+  try {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: CLOSED_DATES_SETTING_KEY },
+      select: { value: true },
+    });
+    return parseClosedDeliveryDates(setting?.value);
+  } catch (error) {
+    console.error("Failed to load closed delivery dates:", error);
+    return [];
+  }
+}
+
+export async function toggleClosedDeliveryDateAction(
+  ymd: string,
+  closed: boolean,
+): Promise<{ ok: boolean; closedDeliveryDates?: string[]; error?: string }> {
+  const admin = await getAuthenticatedAdminUser();
+  if (!admin) {
+    return { ok: false, error: "Unauthorized" };
+  }
+
+  try {
+    const current = await getClosedDeliveryDates();
+    const next = toggleClosedDeliveryDate(current, ymd, closed);
+
+    await prisma.systemSetting.upsert({
+      where: { key: CLOSED_DATES_SETTING_KEY },
+      create: {
+        key: CLOSED_DATES_SETTING_KEY,
+        value: serializeClosedDeliveryDates(next),
+      },
+      update: {
+        value: serializeClosedDeliveryDates(next),
+      },
+    });
+
+    revalidatePath("/", "layout");
+    revalidatePath("/");
+    revalidatePath("/checkout");
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/menu");
+    revalidatePath("/admin/today");
+
+    return { ok: true, closedDeliveryDates: next };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Помилка оновлення вихідних днів";
+    console.error("toggleClosedDeliveryDateAction error:", error);
+    return { ok: false, error: message };
   }
 }
 
@@ -190,6 +253,7 @@ export async function getAdminSettingsAction(): Promise<{
         deliveryMessageTemplate: normalizeDeliveryMessageTemplate(
           map.get(DELIVERY_TEMPLATE_SETTING_KEY),
         ),
+        closedDeliveryDates: parseClosedDeliveryDates(map.get(CLOSED_DATES_SETTING_KEY)),
       },
     };
   } catch (error: unknown) {
@@ -239,6 +303,12 @@ export async function updateAdminSettingsAction(data: Partial<AdminSettingsFormD
           ? normalizeDeliveryMessageTemplate(data.deliveryMessageTemplate)
           : undefined,
       ],
+      [
+        CLOSED_DATES_SETTING_KEY,
+        data.closedDeliveryDates !== undefined
+          ? serializeClosedDeliveryDates(data.closedDeliveryDates)
+          : undefined,
+      ],
     ];
 
     const filteredEntries = entries.filter(
@@ -260,6 +330,7 @@ export async function updateAdminSettingsAction(data: Partial<AdminSettingsFormD
     revalidatePath("/checkout");
     revalidatePath("/profile");
     revalidatePath("/admin/settings");
+    revalidatePath("/admin/menu");
     revalidatePath("/admin/today");
 
     return { ok: true };

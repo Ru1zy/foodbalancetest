@@ -28,6 +28,7 @@ type Props = {
   promoMaterials?: PromoItem[];
   showcaseConfig?: DeliveryShowcaseConfig;
   orderingMode?: OrderingMode;
+  closedDeliveryDates?: string[];
 };
 
 // Information slides for the Sushka intermediate presentation
@@ -146,7 +147,7 @@ const getCalcHiddenSnapshot = () => {
   }
 };
 
-export default function PackageSelector({ tariffs, onSushkaViewChange, promoMaterials, showcaseConfig, orderingMode = "AUTO" }: Props) {
+export default function PackageSelector({ tariffs, onSushkaViewChange, promoMaterials, showcaseConfig, orderingMode = "AUTO", closedDeliveryDates = [] }: Props) {
   const showcase = showcaseConfig ?? DEFAULT_DELIVERY_SHOWCASE;
   const selectedPackage = useOrderStore((s) => s.selectedPackage);
   const selectWizardPackage = useOrderStore((s) => s.selectWizardPackage);
@@ -238,7 +239,9 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
     );
     const sushkas = tariffs.filter((t) => !t.customConfig && t.name.includes("Sushka"));
     const orderableCustom = tariffs.filter(
-      (t) => t.customConfig && isCustomTariffOrderableNow(t.customConfig, orderingMode),
+      (t) =>
+        t.customConfig &&
+        isCustomTariffOrderableNow(t.customConfig, orderingMode, undefined, closedDeliveryDates),
     );
     const topCustom = orderableCustom
       .filter((t) => t.customConfig?.placement !== "bottom")
@@ -268,7 +271,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
       sortedMainItems: result,
       sushkaOptions: sushkas,
     };
-  }, [tariffs, orderingMode]);
+  }, [tariffs, orderingMode, closedDeliveryDates]);
 
   const sushkaPriceRange = useMemo(() => {
     if (sushkaOptions.length === 0) return null;
@@ -1127,7 +1130,12 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
           if (pkg.customConfig) {
             const ct = pkg.customConfig;
-            const availableSlots = getAvailableDatesForCustomTariff(ct, orderingMode);
+            const availableSlots = getAvailableDatesForCustomTariff(
+              ct,
+              orderingMode,
+              undefined,
+              closedDeliveryDates,
+            );
             const scheduleSummary =
               ct.availabilityMode === "specific_dates"
                 ? `Доставка: ${availableSlots.slice(0, 3).map((s) => formatYmdShortUa(s.ymd)).join(", ")}${availableSlots.length > 3 ? ` +${availableSlots.length - 3}` : ""}`

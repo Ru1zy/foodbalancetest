@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { MenuItem } from "@/lib/menu-types";
 import { getMenuRowIdsForPackageDay } from "@/lib/menu-for-package";
 import {
+  getDeliveryYmdForDayOfWeek,
   getMenuWeekMonday,
   getMenuWeekMondayYmd,
   getSelectableMenuDayNumbers,
@@ -13,6 +14,7 @@ import {
   SPORT_BASE_KCAL,
   type OrderingMode,
 } from "@/lib/order-logic";
+import { hasAnyDishesInMenu } from "@/lib/closed-days";
 import { parsePackageType } from "@/lib/package-coerce";
 import { useOrderStore } from "@/lib/orderStore";
 import {
@@ -53,10 +55,16 @@ type Tariff = TariffWithConfig;
 type Props = {
   menuItems: MenuItem[];
   orderingMode?: OrderingMode;
+  closedDeliveryDates?: string[];
   tariffs?: Tariff[];
 };
 
-export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs }: Props) {
+export default function DateSelector({
+  menuItems,
+  orderingMode = "AUTO",
+  closedDeliveryDates = [],
+  tariffs,
+}: Props) {
   const selectedPackage = useOrderStore((s) => s.selectedPackage);
   const selectedDates = useOrderStore((s) => s.selectedDates);
   const setStep = useOrderStore((s) => s.setStep);
@@ -100,22 +108,66 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
     }).format(monday);
   }, [orderingMode]);
 
-  const selectableDays = getSelectableMenuDayNumbers(orderingMode);
+  const rawSelectableDays = getSelectableMenuDayNumbers(orderingMode);
+  const selectableDays = getSelectableMenuDayNumbers(orderingMode, undefined, closedDeliveryDates);
   const pkg = parsePackageType(selectedPackage, tariffs);
   const customConfig = currentTariff?.customConfig ?? null;
   const customConcreteDates = usesConcreteDates(customConfig);
 
+  const nonEmptyMenuWeekdays = useMemo(() => {
+    if (!pkg || (customConfig && isFixedMenuCustomTariff(customConfig))) {
+      return null;
+    }
+    const expectedType = !customConfig && pkg.includes("Sushka") ? "Sushka" : "Template";
+    const rows = menuItems.filter((m) => m.packageType === expectedType);
+    if (rows.length === 0) return null;
+    return new Set(
+      rows.filter((m) => hasAnyDishesInMenu(m.dishes)).map((m) => m.dayOfWeek),
+    );
+  }, [customConfig, menuItems, pkg]);
+
   const customAvailableDates = useMemo<CustomTariffAvailableDate[]>(() => {
     if (!customConfig) return [];
-    return getAvailableDatesForCustomTariff(customConfig, orderingMode);
-  }, [customConfig, orderingMode]);
+    const base = getAvailableDatesForCustomTariff(
+      customConfig,
+      orderingMode,
+      undefined,
+      closedDeliveryDates,
+    );
+    if (nonEmptyMenuWeekdays && !isFixedMenuCustomTariff(customConfig)) {
+      return base.filter((slot) => nonEmptyMenuWeekdays.has(slot.dayOfWeek));
+    }
+    return base;
+  }, [closedDeliveryDates, customConfig, nonEmptyMenuWeekdays, orderingMode]);
 
   const effectiveWeekDays = useMemo(() => {
-    if (customConfig && !customConcreteDates) {
-      return customAvailableDates.map((d) => d.dayOfWeek);
+    const base =
+      customConfig && !customConcreteDates
+        ? customAvailableDates.map((d) => d.dayOfWeek)
+        : selectableDays;
+    if (nonEmptyMenuWeekdays) {
+      return base.filter((dow) => nonEmptyMenuWeekdays.has(dow));
     }
-    return selectableDays;
-  }, [customConfig, customConcreteDates, customAvailableDates, selectableDays]);
+    return base;
+  }, [customConfig, customConcreteDates, customAvailableDates, nonEmptyMenuWeekdays, selectableDays]);
+
+  const excludedHolidayDayLabels = useMemo(() => {
+    if (customConcreteDates) return [];
+    const weekMondayYmd = getMenuWeekMondayYmd(new Date(), orderingMode);
+    const effectiveSet = new Set(effectiveWeekDays);
+    return rawSelectableDays
+      .filter((dow) => !effectiveSet.has(dow))
+      .filter((dow) => {
+        // Don't label days intentionally outside a custom tariff's weekday schedule as holidays
+        if (customConfig && !customConfig.allowedWeekdays.includes(dow)) return false;
+        return true;
+      })
+      .map((dow) => {
+        const ymd = getDeliveryYmdForDayOfWeek(dow, weekMondayYmd);
+        const dateSuffix = ymd ? ` (${formatYmdShortUa(ymd)})` : "";
+        return `${dayNames[dow] ?? `День ${dow}`}${dateSuffix}`;
+      });
+  }, [customConcreteDates, customConfig, effectiveWeekDays, orderingMode, rawSelectableDays]);
 
   const toggleDay = useCallback(
     (dow: number) => {
@@ -357,11 +409,22 @@ export default function DateSelector({ menuItems, orderingMode = "AUTO", tariffs
         </>
       ) : (
         <>
-          <p className="mb-8 text-center text-sm sm:text-base text-gray-600 dark:text-slate-400 max-w-2xl mx-auto">
+          <p className="mb-4 text-center text-sm sm:text-base text-gray-600 dark:text-slate-400 max-w-2xl mx-auto">
             Оберіть зручні дні доставки (меню на тиждень:{" "}
             <span className="font-bold text-gray-900 dark:text-slate-100">{menuWeekMondayLabel}</span>
             {isNextOpen ? ", доступне попереднє замовлення на наступний тиждень" : ""}):
           </p>
+
+          {excludedHolidayDayLabels.length > 0 && (
+            <div className="mb-6 max-w-xl mx-auto flex justify-center px-2">
+              <div className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/40 px-3.5 py-2 text-xs font-bold text-amber-900 dark:text-amber-200 text-center">
+                <span>📅</span>
+                <span>
+                  Вихідний (доставка не здійснюється): {excludedHolidayDayLabels.join(", ")}
+                </span>
+              </div>
+            </div>
+          )}
 
           {effectiveWeekDays.length === 0 ? (
             <div className="max-w-lg mx-auto rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-6 text-center text-sm font-semibold text-amber-900 dark:text-amber-200">

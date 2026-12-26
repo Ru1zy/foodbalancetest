@@ -89,6 +89,7 @@ export default async function CheckoutPage() {
       tariffs={tariffs}
       ibanDetails={settings.ibanDetails}
       orderingMode={settings.orderingMode}
+      closedDeliveryDates={settings.closedDeliveryDates}
     />
   );
 }

@@ -15,7 +15,11 @@ import {
   isOrderablePackageType,
   PackageType,
 } from "@/lib/order-logic";
-import { resolveEffectiveOrderingMode } from "@/app/actions/settings";
+import {
+  getClosedDeliveryDates,
+  resolveEffectiveOrderingMode,
+} from "@/app/actions/settings";
+import { hasAnyDishesInMenu } from "@/lib/closed-days";
 import { kyivCalendarDateKey } from "@/lib/checkout";
 import { verifyAuthToken } from "@/lib/auth-token";
 import { isAlwaysCustomPackage, isIndivPackage, type IndivDishQuantity } from "@/lib/order-selection";
@@ -427,12 +431,14 @@ async function resolveServerDeliveryDays(
   }
 
   const reference = new Date();
+  const closedDeliveryDates = await getClosedDeliveryDates();
 
   if (customConfig) {
     const availableSlots = getAvailableDatesForCustomTariff(
       customConfig,
       orderingMode,
       reference,
+      closedDeliveryDates,
     );
     const concrete = usesConcreteDates(customConfig);
 
@@ -634,10 +640,17 @@ async function resolveServerDeliveryDays(
       return { ok: false, message: "Некоректний набір меню для обраного тарифу." };
     }
 
-    if (!isDaySelectable(menu.dayOfWeek, orderingMode)) {
+    if (!isDaySelectable(menu.dayOfWeek, orderingMode, reference, closedDeliveryDates)) {
       return {
         ok: false,
-        message: "Один із обраних днів доставки вже закритий (дедлайн минув). Оберіть відкриті дні на головній сторінці.",
+        message: "Один із обраних днів доставки вже закритий (вихідний або минув дедлайн). Оберіть відкриті дні на головній сторінці.",
+      };
+    }
+
+    if (!hasAnyDishesInMenu(menu.dishes)) {
+      return {
+        ok: false,
+        message: "На один із обраних днів меню відсутнє (вихідний день). Приберіть цей день із замовлення.",
       };
     }
 

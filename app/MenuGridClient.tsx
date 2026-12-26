@@ -33,6 +33,7 @@ import {
   usesConcreteDates,
   type TariffWithConfig,
 } from "@/lib/custom-tariffs";
+import { hasAnyDishesInMenu, isDateClosed } from "@/lib/closed-days";
 import { useOrderStore } from "@/lib/orderStore";
 import DishCard from "@/components/DishCard";
 
@@ -51,6 +52,7 @@ const dayNames: Record<number, string> = {
 type Props = {
   menuItems: MenuItem[];
   orderingMode?: OrderingMode;
+  closedDeliveryDates?: string[];
   tariffs?: TariffWithConfig[];
 };
 
@@ -237,7 +239,12 @@ function MealSection({
   );
 }
 
-export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tariffs }: Props) {
+export default function MenuGridClient({
+  menuItems,
+  orderingMode = "AUTO",
+  closedDeliveryDates = [],
+  tariffs,
+}: Props) {
   const [zoomedImage, setZoomedImage] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -324,6 +331,8 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
   const selectedPackageRaw = useOrderStore((state) => state.selectedPackage);
   const selectedDatesFromStore = useOrderStore((state) => state.selectedDates);
   const setStep = useOrderStore((state) => state.setStep);
+  const setSelectedDates = useOrderStore((state) => state.setSelectedDates);
+  const clearDaySelections = useOrderStore((state) => state.clearDaySelections);
   const selections = useOrderStore((state) => state.selections);
   const incrementDish = useOrderStore((state) => state.incrementDish);
   const decrementDish = useOrderStore((state) => state.decrementDish);
@@ -351,7 +360,13 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
       return [];
     }
     if (customConfig) {
-      let rows = buildMenuItemsForCustomTariff(customConfig, menuItems, orderingMode);
+      let rows = buildMenuItemsForCustomTariff(
+        customConfig,
+        menuItems,
+        orderingMode,
+        undefined,
+        closedDeliveryDates,
+      );
       const wizardFilterActive = step === 3 && selectedDatesFromStore.length > 0;
       if (wizardFilterActive) {
         const allow = new Set(selectedDatesFromStore);
@@ -369,7 +384,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
       rows = rows.filter((item) => allow.has(item.dayOfWeek));
     }
     return rows;
-  }, [customConfig, menuItems, orderingMode, pkg, selectedDatesFromStore, step]);
+  }, [closedDeliveryDates, customConfig, menuItems, orderingMode, pkg, selectedDatesFromStore, step]);
 
   const packageLimit = getPackageLimit(pkg ?? undefined, customConfig);
   const sorted = filtered;
@@ -430,7 +445,9 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
 
   const allClosed =
     !usesConcreteDates(customConfig) &&
-    [1, 2, 3, 4, 5, 6, 7].every((day) => !isDaySelectable(day, orderingMode));
+    [1, 2, 3, 4, 5, 6, 7].every(
+      (day) => !isDaySelectable(day, orderingMode, undefined, closedDeliveryDates),
+    );
 
   const hidePackageSwitcher = step === 3;
   const wizardFilterActive = step === 3 && selectedDatesFromStore.length > 0;
@@ -477,9 +494,36 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
     );
   }
 
-  const currentDayItem = sorted[activeDayIndex];
-  const isLastDay = activeDayIndex === sorted.length - 1;
+  const safeActiveDayIndex = Math.min(activeDayIndex, Math.max(0, sorted.length - 1));
+  const currentDayItem = sorted[safeActiveDayIndex];
+  const isLastDay = safeActiveDayIndex === sorted.length - 1;
   const canProceedToCheckout = wizardFilterActive ? allWizardDaysComplete : completedDaysCount > 0;
+  const currentDayHasDishes = currentDayItem ? hasAnyDishesInMenu(currentDayItem.dishes) : false;
+  const currentDayIsClosedByAdmin = currentDayItem
+    ? currentDayItem.deliveryYmd && usesConcreteDates(customConfig)
+      ? isDateClosed(currentDayItem.deliveryYmd, closedDeliveryDates)
+      : !isDaySelectable(currentDayItem.dayOfWeek, orderingMode, undefined, closedDeliveryDates)
+    : false;
+  const currentDayUnavailable = !currentDayHasDishes || currentDayIsClosedByAdmin;
+
+  const handleRemoveUnavailableCurrentDay = () => {
+    if (!currentDayItem) return;
+    const keyToRemove =
+      currentDayItem.deliveryYmd && usesConcreteDates(customConfig)
+        ? currentDayItem.deliveryYmd
+        : String(currentDayItem.dayOfWeek);
+    clearDaySelections(currentDayItem.id);
+    const nextDates = selectedDatesFromStore.filter((d) => d !== keyToRemove);
+    const weekMondayYmd = usesConcreteDates(customConfig)
+      ? undefined
+      : getMenuWeekMondayYmd(new Date(), orderingMode);
+    setSelectedDates(nextDates, weekMondayYmd);
+    if (nextDates.length === 0) {
+      setStep(2);
+    } else if (safeActiveDayIndex >= nextDates.length) {
+      setActiveDayIndex(Math.max(0, nextDates.length - 1));
+    }
+  };
 
   // Individual Selection is decided PER DAY: always-custom tariffs ("2 страви"
   // / "Indiv") force it for every day, otherwise it follows this day's toggle.
@@ -520,7 +564,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
               <div className="flex flex-wrap items-center justify-center gap-1.5 p-1.5 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-xs backdrop-blur-md">
                 {sorted.map((item, idx) => {
                   const isDayDone = progressByDay[item.id]?.isComplete;
-                  const isCur = idx === activeDayIndex;
+                  const isCur = idx === safeActiveDayIndex;
                   return (
                     <button
                       key={item.id}
@@ -654,7 +698,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
                           : ""}
                       </h3>
                       <div className="text-xs text-slate-400 dark:text-slate-500 font-semibold mt-0.5">
-                        День {activeDayIndex + 1} з {sorted.length} обраних
+                        День {safeActiveDayIndex + 1} з {sorted.length} обраних
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -675,7 +719,28 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
                     </div>
                   )}
 
-                  {!isAlwaysCustom && !isFixedMenu && (
+                  {currentDayUnavailable ? (
+                    <div className="mb-5 rounded-2xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/80 dark:bg-rose-950/40 p-5 text-center space-y-3">
+                      <div className="text-sm sm:text-base font-black text-rose-900 dark:text-rose-200">
+                        🚫 {!currentDayHasDishes
+                          ? "На цей день меню відсутнє (вихідний день кухні)"
+                          : "Цей день закритий для замовлень (вихідний або минув дедлайн)"}
+                      </div>
+                      <p className="text-xs sm:text-sm text-rose-700 dark:text-rose-300">
+                        Приберіть цей день із замовлення, щоб продовжити оформлення решти днів.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleRemoveUnavailableCurrentDay}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 hover:bg-rose-700 px-5 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm transition active:scale-95 cursor-pointer"
+                      >
+                        <span>Прибрати цей день і продовжити</span>
+                        <span>→</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {!currentDayUnavailable && !isAlwaysCustom && !isFixedMenu && (
                     <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900/90 p-1.5 shadow-xs">
                       <button
                         type="button"
@@ -772,9 +837,16 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
                           ? getDeliveryYmdForDayOfWeek(currentDayItem.dayOfWeek, weekMondayYmd) ??
                             undefined
                           : undefined);
-                      const dayDisabled = currentDayItem.deliveryYmd && usesConcreteDates(customConfig)
-                        ? !isYmdBeforeOrderDeadline(currentDayItem.deliveryYmd)
-                        : !isDaySelectable(currentDayItem.dayOfWeek, orderingMode);
+                      const dayDisabled =
+                        currentDayUnavailable ||
+                        (currentDayItem.deliveryYmd && usesConcreteDates(customConfig)
+                          ? !isYmdBeforeOrderDeadline(currentDayItem.deliveryYmd)
+                          : !isDaySelectable(
+                              currentDayItem.dayOfWeek,
+                              orderingMode,
+                              undefined,
+                              closedDeliveryDates,
+                            ));
                       const hideSnackForStandard =
                         (isSushka && pkg === "Sushka XS") ||
                         (pkg === "Slim" && !indivSelected) ||
@@ -916,9 +988,9 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
                     <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
                       <button
                         type="button"
-                        disabled={activeDayIndex === 0}
+                        disabled={safeActiveDayIndex === 0}
                         onClick={() => {
-                          setActiveDayIndex(prev => prev - 1);
+                          setActiveDayIndex(Math.max(0, safeActiveDayIndex - 1));
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                         className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-3.5 px-2.5 sm:px-4 text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-30 active:scale-95 shadow-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
@@ -933,7 +1005,7 @@ export default function MenuGridClient({ menuItems, orderingMode = "AUTO", tarif
                           disabled={!currentDayComplete}
                           onClick={() => {
                             if (!currentDayComplete) return;
-                            setActiveDayIndex(prev => prev + 1);
+                            setActiveDayIndex(Math.min(sorted.length - 1, safeActiveDayIndex + 1));
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
                           className={`min-w-0 rounded-2xl py-3.5 px-2.5 sm:px-4 text-xs sm:text-sm font-black text-white transition active:scale-95 shadow-md flex items-center justify-center gap-1.5 whitespace-nowrap ${

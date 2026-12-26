@@ -678,6 +678,7 @@ export function isDaySelectable(
   dayOfWeek: number,
   orderingMode?: string,
   reference: Date = new Date(),
+  closedDates?: readonly string[] | null,
 ): boolean {
   if (!dayOfWeek || dayOfWeek < 1 || dayOfWeek > 7) return false;
   if (orderingMode === "FORCE_CLOSED") return false;
@@ -693,6 +694,13 @@ export function isDaySelectable(
   const targetMonday = getTargetMonday(nowKyivParts, orderingMode, reference);
   const targetDate = getTargetDate(dayOfWeek, targetMonday);
 
+  if (closedDates && closedDates.length > 0) {
+    const targetYmd = `${targetDate.getUTCFullYear()}-${padTwo(targetDate.getUTCMonth() + 1)}-${padTwo(targetDate.getUTCDate())}`;
+    if (closedDates.includes(targetYmd)) {
+      return false;
+    }
+  }
+
   const deadline = getDeadlineForDay(targetDate);
   return nowKyiv.getTime() < deadline.getTime();
 }
@@ -701,8 +709,9 @@ export function isDaySelectable(
 export function getSelectableMenuDayNumbers(
   orderingMode?: string,
   reference: Date = new Date(),
+  closedDates?: readonly string[] | null,
 ): number[] {
-  return [1, 2, 3, 4, 5, 6, 7].filter((d) => isDaySelectable(d, orderingMode, reference));
+  return [1, 2, 3, 4, 5, 6, 7].filter((d) => isDaySelectable(d, orderingMode, reference, closedDates));
 }
 
 /**

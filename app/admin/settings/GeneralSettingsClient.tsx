@@ -50,10 +50,13 @@ import { sanitizeTelegramPreviewHtml } from "@/lib/security-utils";
 import {
   formatOpenOrderingMode,
   formatWeekRangeLabel,
+  getDeliveryYmdForDayOfWeek,
+  getMenuWeekMondayYmd,
   getOrderableWeekMondayYmd,
   getSelectableMenuDayNumbers,
   parseOpenWeekMonday,
 } from "@/lib/order-logic";
+import { toggleClosedDeliveryDate } from "@/lib/closed-days";
 
 interface Props {
   initialSettings: AdminSettingsFormData;
@@ -73,15 +76,34 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
   const [cleanupResult, setCleanupResult] = useState<CleanupResult | null>(null);
   const [updatingWebhook, setUpdatingWebhook] = useState(false);
   const [webhookResult, setWebhookResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [newClosedDateInput, setNewClosedDateInput] = useState("");
 
   const upcomingMondayYmd = getOrderableWeekMondayYmd();
   const upcomingOpenMode = formatOpenOrderingMode(upcomingMondayYmd);
   const upcomingRangeLabel = formatWeekRangeLabel(upcomingMondayYmd);
   const savedOpenMonday = parseOpenWeekMonday(formData.orderingMode);
+  const activeClosedControlMondayYmd = savedOpenMonday
+    ? getMenuWeekMondayYmd(new Date(), formData.orderingMode)
+    : upcomingMondayYmd;
+  const activeClosedWeekSlots = [1, 2, 3, 4, 5, 6, 7]
+    .map((dow) => {
+      const ymd = getDeliveryYmdForDayOfWeek(dow, activeClosedControlMondayYmd);
+      if (!ymd) return null;
+      const labels = ["", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
+      const parts = ymd.split("-");
+      return {
+        dow,
+        label: labels[dow],
+        ymd,
+        ddmm: `${parts[2]}.${parts[1]}`,
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
   const isManualOpenSelected =
     formData.orderingMode === "FORCE_OPEN" || Boolean(savedOpenMonday);
   const isSavedOpenWeekActive =
-    isManualOpenSelected && getSelectableMenuDayNumbers(formData.orderingMode).length > 0;
+    isManualOpenSelected &&
+    getSelectableMenuDayNumbers(formData.orderingMode, undefined, formData.closedDeliveryDates).length > 0;
   const isSavedOpenWeekExpired = Boolean(savedOpenMonday) && !isSavedOpenWeekActive;
   const isClosedSelected = formData.orderingMode === "FORCE_CLOSED";
 
@@ -295,6 +317,106 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
               </p>
             </div>
           )}
+
+          {/* Excluded / Holiday delivery days */}
+          <div className="mt-5 pt-5 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Виключити окремі дні тижня (вихідні / свята)
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Позначені дати автоматично зникнуть із вибору днів і приберуться з кошиків (тиждень {formatWeekRangeLabel(activeClosedControlMondayYmd)}).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+              {activeClosedWeekSlots.map((slot) => {
+                const isClosed = (formData.closedDeliveryDates || []).includes(slot.ymd);
+                return (
+                  <button
+                    key={slot.ymd}
+                    type="button"
+                    onClick={() =>
+                      setFormData({
+                        ...formData,
+                        closedDeliveryDates: toggleClosedDeliveryDate(
+                          formData.closedDeliveryDates || [],
+                          slot.ymd,
+                          !isClosed,
+                        ),
+                      })
+                    }
+                    className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
+                      isClosed
+                        ? "border-rose-400 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200"
+                        : "border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 text-slate-800 dark:text-slate-200 hover:border-rose-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-black">
+                      <span>{slot.label}</span>
+                      <span className="opacity-70 font-semibold">{slot.ddmm}</span>
+                    </div>
+                    <div className="mt-1 text-[11px] font-bold">
+                      {isClosed ? "🚫 Вихідний" : "✅ Робочий"}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <input
+                type="date"
+                value={newClosedDateInput}
+                onChange={(e) => setNewClosedDateInput(e.target.value)}
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const clean = newClosedDateInput.trim();
+                  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return;
+                  setFormData({
+                    ...formData,
+                    closedDeliveryDates: toggleClosedDeliveryDate(
+                      formData.closedDeliveryDates || [],
+                      clean,
+                      true,
+                    ),
+                  });
+                  setNewClosedDateInput("");
+                }}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+              >
+                + Додати вихідну дату
+              </button>
+              {(formData.closedDeliveryDates || []).map((ymd) => (
+                <span
+                  key={ymd}
+                  className="inline-flex items-center gap-1 rounded-full bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 px-2.5 py-0.5 text-[11px] font-bold text-rose-800 dark:text-rose-200"
+                >
+                  <span>🚫 {ymd}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormData({
+                        ...formData,
+                        closedDeliveryDates: toggleClosedDeliveryDate(
+                          formData.closedDeliveryDates || [],
+                          ymd,
+                          false,
+                        ),
+                      })
+                    }
+                    className="ml-0.5 hover:text-rose-600 cursor-pointer"
+                    aria-label={`Прибрати ${ymd}`}
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Payment Requisites Section */}

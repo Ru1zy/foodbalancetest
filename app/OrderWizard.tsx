@@ -6,11 +6,13 @@ import Link from "next/link";
 import type { MenuItem } from "@/lib/menu-types";
 import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
 import {
+  getDeliveryYmdForDayOfWeek,
   getMenuWeekMondayYmd,
   getSelectableMenuDayNumbers,
   parseOpenWeekMonday,
   type OrderingMode,
 } from "@/lib/order-logic";
+import { hasAnyDishesInMenu } from "@/lib/closed-days";
 import { useOrderStore } from "@/lib/orderStore";
 import { parsePackageType } from "@/lib/package-coerce";
 import { getDaySelectedCount, isDaySelectionComplete, isIndivPackage } from "@/lib/order-selection";
@@ -38,6 +40,7 @@ type Props = {
   showcaseConfig?: DeliveryShowcaseConfig;
   orderingMode?: OrderingMode;
   orderingCustomMessage?: string;
+  closedDeliveryDates?: string[];
 };
 
 const subscribeHydration = (onStoreChange: () => void) => {
@@ -59,6 +62,7 @@ export default function OrderWizard({
   showcaseConfig,
   orderingMode = "AUTO",
   orderingCustomMessage = "",
+  closedDeliveryDates = [],
 }: Props) {
   const step = useOrderStore((s) => s.step);
   const cartItems = useOrderStore((s) => s.cartItems);
@@ -112,7 +116,26 @@ export default function OrderWizard({
       const activeWeekMondayYmd = parseOpenWeekMonday(orderingMode)
         ? getMenuWeekMondayYmd(new Date(), orderingMode)
         : null;
-      useOrderStore.getState().pruneExpiredCart({ activeWeekMondayYmd });
+      const effectiveClosed = [...closedDeliveryDates];
+      if (activeWeekMondayYmd && menuItems.length > 0) {
+        const selectedPkg = useOrderStore.getState().selectedPackage;
+        const expectedType = selectedPkg?.includes("Sushka") ? "Sushka" : "Template";
+        const relevantRows = menuItems.filter((m) => m.packageType === expectedType);
+        if (relevantRows.length > 0) {
+          for (const row of relevantRows) {
+            if (!hasAnyDishesInMenu(row.dishes)) {
+              const ymd = getDeliveryYmdForDayOfWeek(row.dayOfWeek, activeWeekMondayYmd);
+              if (ymd && !effectiveClosed.includes(ymd)) {
+                effectiveClosed.push(ymd);
+              }
+            }
+          }
+        }
+      }
+      useOrderStore.getState().pruneExpiredCart({
+        activeWeekMondayYmd,
+        closedDates: effectiveClosed,
+      });
     };
     prune();
     const onVisibilityChange = () => {
@@ -124,7 +147,7 @@ export default function OrderWizard({
       window.removeEventListener("focus", prune);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [hasHydrated, orderingMode]);
+  }, [hasHydrated, orderingMode, closedDeliveryDates, menuItems]);
 
   const { draftDays, draftComplete, canCheckout, totalDaysCount, totalPackagesCount, hasCartContent, cartLabel } = useMemo(() => {
     if (!hasHydrated) {
@@ -202,9 +225,11 @@ export default function OrderWizard({
     );
   }
 
-  const selectableDays = getSelectableMenuDayNumbers(orderingMode);
+  const selectableDays = getSelectableMenuDayNumbers(orderingMode, undefined, closedDeliveryDates);
   const hasOrderableCustomTariffs = tariffs.some(
-    (t) => t.customConfig && isCustomTariffOrderableNow(t.customConfig, orderingMode),
+    (t) =>
+      t.customConfig &&
+      isCustomTariffOrderableNow(t.customConfig, orderingMode, undefined, closedDeliveryDates),
   );
 
   if ((selectableDays.length === 0 && !hasOrderableCustomTariffs) || orderingMode === "FORCE_CLOSED") {
@@ -487,6 +512,7 @@ export default function OrderWizard({
               promoMaterials={promoMaterials}
               showcaseConfig={showcaseConfig}
               orderingMode={orderingMode}
+              closedDeliveryDates={closedDeliveryDates}
               onSushkaViewChange={setIsSushkaView}
             />
           </div>
@@ -498,7 +524,12 @@ export default function OrderWizard({
       return (
         <div id="menu" className="w-full max-w-6xl mx-auto flex flex-col items-center gap-6 px-0 sm:px-4 md:px-8 scroll-mt-28">
           {renderStepper()}
-          <DateSelector menuItems={menuItems} orderingMode={orderingMode} tariffs={tariffs} />
+          <DateSelector
+            menuItems={menuItems}
+            orderingMode={orderingMode}
+            closedDeliveryDates={closedDeliveryDates}
+            tariffs={tariffs}
+          />
           {renderFloatingCart()}
         </div>
       );
@@ -506,7 +537,12 @@ export default function OrderWizard({
       return (
         <div id="menu" className="w-full max-w-6xl mx-auto flex flex-col items-center text-center gap-6 px-0 sm:px-4 md:px-8 scroll-mt-28">
           {renderStepper()}
-          <MenuGridClient menuItems={menuItems} orderingMode={orderingMode} tariffs={tariffs} />
+          <MenuGridClient
+            menuItems={menuItems}
+            orderingMode={orderingMode}
+            closedDeliveryDates={closedDeliveryDates}
+            tariffs={tariffs}
+          />
           {renderFloatingCart()}
         </div>
       );
@@ -517,6 +553,7 @@ export default function OrderWizard({
           promoMaterials={promoMaterials}
           showcaseConfig={showcaseConfig}
           orderingMode={orderingMode}
+          closedDeliveryDates={closedDeliveryDates}
         />
       );
   }

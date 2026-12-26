@@ -33,6 +33,7 @@ type PublicReview = {
 type Props = {
   orderingMode?: OrderingMode;
   orderingCustomMessage?: string;
+  closedDeliveryDates?: string[];
   initialTariffs?: Tariff[];
   initialPromoMaterials?: PromoItem[];
   initialShowcase?: DeliveryShowcaseConfig;
@@ -44,6 +45,7 @@ type Props = {
 export default function OrderStoreWrapper({
   orderingMode = "AUTO",
   orderingCustomMessage = "",
+  closedDeliveryDates = [],
   initialTariffs = [],
   initialPromoMaterials = [],
   initialShowcase,
@@ -132,6 +134,7 @@ export default function OrderStoreWrapper({
             showcaseConfig={initialShowcase}
             orderingMode={orderingMode}
             orderingCustomMessage={orderingCustomMessage}
+            closedDeliveryDates={closedDeliveryDates}
           />
         )}
       </section>

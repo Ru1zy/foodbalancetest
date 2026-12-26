@@ -94,6 +94,7 @@ type Props = {
   tariffs?: TariffWithConfig[];
   ibanDetails?: string;
   orderingMode?: OrderingMode;
+  closedDeliveryDates?: string[];
 };
 
 const dayNames: Record<number, string> = {
@@ -221,6 +222,7 @@ export default function CheckoutPageImpl({
   tariffs,
   ibanDetails,
   orderingMode = "AUTO",
+  closedDeliveryDates = [],
 }: Props) {
   const router = useRouter();
   const customerProfile = useOrderStore((state) => state.customerProfile);
@@ -289,6 +291,7 @@ export default function CheckoutPageImpl({
       const removed = useOrderStore.getState().pruneExpiredCart({
         activeWeekMondayYmd,
         tariffs,
+        closedDates: closedDeliveryDates,
       });
       if (removed > 0) {
         toast("Застарілі дні з минулим терміном замовлення прибрано з кошика", {
@@ -306,7 +309,7 @@ export default function CheckoutPageImpl({
       window.removeEventListener("focus", prune);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [hasHydrated, orderingMode, tariffs]);
+  }, [hasHydrated, orderingMode, tariffs, closedDeliveryDates]);
 
   const savedAddresses = useMemo(
     () => parseUserAddresses(authenticatedUser?.address || customerProfile.address),

@@ -554,20 +554,23 @@ export function getAvailableDatesForCustomTariff(
   tariff: CustomTariff,
   orderingMode?: string,
   reference: Date = new Date(),
+  closedDates?: readonly string[] | null,
 ): CustomTariffAvailableDate[] {
   if (!tariff.isActive || orderingMode === "FORCE_CLOSED") {
     return [];
   }
 
+  const closedSet = closedDates && closedDates.length > 0 ? new Set(closedDates) : null;
+
   if (tariff.availabilityMode === "week_days") {
-    const openDays = getSelectableMenuDayNumbers(orderingMode, reference);
+    const openDays = getSelectableMenuDayNumbers(orderingMode, reference, closedDates);
     const allowedSet = new Set(tariff.allowedWeekdays);
     const weekMondayYmd = getMenuWeekMondayYmd(reference, orderingMode);
     const result: CustomTariffAvailableDate[] = [];
     for (const dow of openDays) {
       if (!allowedSet.has(dow)) continue;
       const ymd = getDeliveryYmdForDayOfWeek(dow, weekMondayYmd);
-      if (!ymd) continue;
+      if (!ymd || closedSet?.has(ymd)) continue;
       result.push({ key: String(dow), dayOfWeek: dow, ymd });
     }
     return result;
@@ -576,7 +579,7 @@ export function getAvailableDatesForCustomTariff(
   if (tariff.availabilityMode === "specific_dates") {
     const result: CustomTariffAvailableDate[] = [];
     for (const ymd of tariff.specificDates) {
-      if (!isIsoYmd(ymd)) continue;
+      if (!isIsoYmd(ymd) || closedSet?.has(ymd)) continue;
       if (!isYmdBeforeOrderDeadline(ymd, reference)) continue;
       const dow = getIsoWeekdayFromYmd(ymd);
       if (!dow) continue;
@@ -595,6 +598,7 @@ export function getAvailableDatesForCustomTariff(
   for (let offset = 0; offset < MAX_DATE_RANGE_DAYS; offset++) {
     const ymd = addUtcDaysToYmd(tariff.dateFrom, offset);
     if (ymd > tariff.dateTo) break;
+    if (closedSet?.has(ymd)) continue;
     const dow = getIsoWeekdayFromYmd(ymd);
     if (!dow || !allowedSet.has(dow)) continue;
     if (!isYmdBeforeOrderDeadline(ymd, reference)) continue;
@@ -612,11 +616,13 @@ export function buildMenuItemsForCustomTariff(
   templateMenuItems: readonly MenuItem[],
   orderingMode?: string,
   reference: Date = new Date(),
+  closedDates?: readonly string[] | null,
 ): Array<MenuItem & { deliveryYmd?: string }> {
   const availableDates = getAvailableDatesForCustomTariff(
     tariff,
     orderingMode,
     reference,
+    closedDates,
   );
 
   if (tariff.menuMode === "fixed") {
@@ -708,8 +714,9 @@ export function isCustomTariffOrderableNow(
   tariff: CustomTariff,
   orderingMode?: string,
   reference: Date = new Date(),
+  closedDates?: readonly string[] | null,
 ): boolean {
-  const dates = getAvailableDatesForCustomTariff(tariff, orderingMode, reference);
+  const dates = getAvailableDatesForCustomTariff(tariff, orderingMode, reference, closedDates);
   if (dates.length === 0) return false;
   if (tariff.menuMode === "fixed") {
     return dates.some(
