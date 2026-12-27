@@ -18,6 +18,8 @@ import {
 } from "@/lib/seasonal-theme";
 import { SeasonalBannerView } from "@/components/seasonal/SeasonalBanner";
 import { SeasonalGarlandGraphic } from "@/components/seasonal/SeasonalHeaderGarland";
+import type { PromoBannersConfig } from "@/lib/promo-banners";
+import PromoBannersManager from "./PromoBannersManager";
 
 const INTENSITY_OPTIONS: Array<{
   id: ParticleIntensity;
@@ -31,10 +33,15 @@ const INTENSITY_OPTIONS: Array<{
 
 export default function AppearanceClient({
   initialConfig,
+  initialPromoBanners,
+  availableTariffNames = [],
 }: {
   initialConfig: SeasonalThemeConfig;
+  initialPromoBanners: PromoBannersConfig;
+  availableTariffNames?: string[];
 }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<"banners" | "seasonal">("banners");
   const [config, setConfig] = useState<SeasonalThemeConfig>(initialConfig);
   const [savedSnapshot, setSavedSnapshot] = useState<SeasonalThemeConfig>(initialConfig);
   const [isSaving, setIsSaving] = useState(false);
@@ -99,12 +106,46 @@ export default function AppearanceClient({
     <div className="mx-auto max-w-4xl space-y-6 pb-24">
       <div>
         <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-slate-100">
-          🎨 Оформлення сайту
+          🎨 Оформлення та банери
         </h1>
         <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">
-          Святкові теми, легкі ефекти (сніжинки / пелюстки / листя), гірлянда та банер без навантаження на смартфони
+          Рекламна карусель на головній, святкові теми, легкі ефекти (сніжинки / пелюстки / листя) та гірлянда
         </p>
       </div>
+
+      {/* Top Section Switcher */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setActiveTab("banners")}
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black transition cursor-pointer ${
+            activeTab === "banners"
+              ? "bg-emerald-600 text-white shadow-sm"
+              : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+        >
+          <span>🖼️ Рекламні банери / Карусель</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("seasonal")}
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black transition cursor-pointer ${
+            activeTab === "seasonal"
+              ? "bg-emerald-600 text-white shadow-sm"
+              : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+        >
+          <span>🎄 Святкова тема та ефекти</span>
+        </button>
+      </div>
+
+      {activeTab === "banners" ? (
+        <PromoBannersManager
+          initialConfig={initialPromoBanners}
+          availableTariffNames={availableTariffNames}
+        />
+      ) : (
+        <>
 
       <AdminHelpBanner
         id="appearance"
@@ -441,6 +482,8 @@ export default function AppearanceClient({
         onSave={saveConfig}
         onReset={() => setConfig(savedSnapshot)}
       />
+        </>
+      )}
     </div>
   );
 }

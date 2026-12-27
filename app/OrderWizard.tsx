@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import type { MenuItem } from "@/lib/menu-types";
 import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
+import type { PromoBannersConfig } from "@/lib/promo-banners";
 import {
   getDeliveryYmdForDayOfWeek,
   getMenuWeekMondayYmd,
@@ -25,6 +26,7 @@ import {
 import DateSelector from "./DateSelector";
 import MenuGridClient from "./MenuGridClient";
 import PackageSelector from "./PackageSelector";
+import PromoBannerCarousel from "@/components/PromoBannerCarousel";
 import { useCity } from "@/components/CityContext";
 
 type Tariff = TariffWithConfig;
@@ -39,6 +41,7 @@ type Props = {
   tariffs: Tariff[];
   promoMaterials?: PromoItem[];
   showcaseConfig?: DeliveryShowcaseConfig;
+  promoBanners?: PromoBannersConfig;
   orderingMode?: OrderingMode;
   orderingCustomMessage?: string;
   closedDeliveryDates?: string[];
@@ -61,6 +64,7 @@ export default function OrderWizard({
   tariffs,
   promoMaterials,
   showcaseConfig,
+  promoBanners,
   orderingMode = "AUTO",
   orderingCustomMessage = "",
   closedDeliveryDates = [],
@@ -506,6 +510,10 @@ export default function OrderWizard({
                 )}
               </div>
             </div>
+          )}
+
+          {!isSushkaView && promoBanners && (
+            <PromoBannerCarousel config={promoBanners} tariffs={tariffs} />
           )}
 
           <div id="tariffs" className="w-full scroll-mt-24">

@@ -9,6 +9,7 @@ import LandingReviewsSection from "@/components/LandingReviewsSection";
 import { MenuItem } from "@/lib/menu-types";
 import type { TariffWithConfig } from "@/lib/custom-tariffs";
 import type { DeliveryShowcaseConfig } from "@/lib/showcase-config";
+import type { PromoBannersConfig } from "@/lib/promo-banners";
 import type { OrderingMode } from "@/lib/order-logic";
 
 type Tariff = TariffWithConfig;
@@ -38,6 +39,7 @@ type Props = {
   initialPromoMaterials?: PromoItem[];
   initialShowcase?: DeliveryShowcaseConfig;
   initialMenuItems?: MenuItem[];
+  initialPromoBanners?: PromoBannersConfig;
   initialReviews?: PublicReview[];
   initialReviewsSummary?: { totalCount: number; avgRating: number };
 };
@@ -50,6 +52,7 @@ export default function OrderStoreWrapper({
   initialPromoMaterials = [],
   initialShowcase,
   initialMenuItems = [],
+  initialPromoBanners,
   initialReviews = [],
   initialReviewsSummary = { totalCount: 0, avgRating: 5.0 },
 }: Props) {
@@ -132,6 +135,7 @@ export default function OrderStoreWrapper({
             tariffs={tariffs}
             promoMaterials={promoMaterials}
             showcaseConfig={initialShowcase}
+            promoBanners={initialPromoBanners}
             orderingMode={orderingMode}
             orderingCustomMessage={orderingCustomMessage}
             closedDeliveryDates={closedDeliveryDates}

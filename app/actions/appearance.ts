@@ -10,6 +10,13 @@ import {
   sanitizeSeasonalThemeConfig,
   type SeasonalThemeConfig,
 } from "@/lib/seasonal-theme";
+import {
+  DEFAULT_PROMO_BANNERS_CONFIG,
+  PROMO_BANNERS_SETTING_KEY,
+  parsePromoBannersConfig,
+  sanitizePromoBannersConfig,
+  type PromoBannersConfig,
+} from "@/lib/promo-banners";
 
 export async function getSeasonalThemeConfig(): Promise<SeasonalThemeConfig> {
   try {
@@ -56,5 +63,49 @@ export async function updateSeasonalThemeConfigAction(
   } catch (error) {
     console.error("updateSeasonalThemeConfigAction error:", error);
     return { ok: false, error: "Не вдалося зберегти налаштування оформлення." };
+  }
+}
+
+export async function getPromoBannersConfig(): Promise<PromoBannersConfig> {
+  try {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: PROMO_BANNERS_SETTING_KEY },
+      select: { value: true },
+    });
+    return parsePromoBannersConfig(setting?.value);
+  } catch (error) {
+    console.error("Failed to load promo banners config, using default:", error);
+    return { ...DEFAULT_PROMO_BANNERS_CONFIG, slides: [] };
+  }
+}
+
+export async function updatePromoBannersConfigAction(
+  input: PromoBannersConfig,
+): Promise<{ ok: boolean; config?: PromoBannersConfig; error?: string }> {
+  const admin = await getAuthenticatedAdminUser();
+  if (!admin) {
+    return { ok: false, error: "Доступ заборонено." };
+  }
+
+  try {
+    const sanitized = sanitizePromoBannersConfig(input);
+    await prisma.systemSetting.upsert({
+      where: { key: PROMO_BANNERS_SETTING_KEY },
+      create: {
+        key: PROMO_BANNERS_SETTING_KEY,
+        value: JSON.stringify(sanitized),
+      },
+      update: {
+        value: JSON.stringify(sanitized),
+      },
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/appearance");
+
+    return { ok: true, config: sanitized };
+  } catch (error) {
+    console.error("updatePromoBannersConfigAction error:", error);
+    return { ok: false, error: "Не вдалося зберегти рекламні банери." };
   }
 }
