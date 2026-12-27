@@ -51,14 +51,22 @@ export default async function AdminWeekPage(props: {
   const now = new Date();
   const todayYmd = getKyivYmdString(now);
   const currentWeekMondayYmd = normalizeToMondayYmd(todayYmd);
+  const nextWeekMondayYmd = shiftYmd(currentWeekMondayYmd, 7);
   const openWeekMondayYmd = parseOpenWeekMonday(publicSettings.orderingMode)
     ? getMenuWeekMondayYmd(now, publicSettings.orderingMode)
     : null;
+  const maxAllowedMondayYmd =
+    openWeekMondayYmd && openWeekMondayYmd > nextWeekMondayYmd
+      ? openWeekMondayYmd
+      : nextWeekMondayYmd;
 
   const rawWeekParam = (searchParams?.week || "").trim();
-  const selectedMondayYmd = /^\d{4}-\d{2}-\d{2}$/.test(rawWeekParam)
+  let selectedMondayYmd = /^\d{4}-\d{2}-\d{2}$/.test(rawWeekParam)
     ? normalizeToMondayYmd(rawWeekParam)
     : currentWeekMondayYmd;
+  if (selectedMondayYmd > maxAllowedMondayYmd) {
+    selectedMondayYmd = maxAllowedMondayYmd;
+  }
 
   const [y, m, d] = selectedMondayYmd.split("-").map(Number);
   const weekWindow = getKyivIsoWeekWindow(new Date(Date.UTC(y, m - 1, d, 12, 0, 0)));
@@ -220,10 +228,12 @@ export default async function AdminWeekPage(props: {
         />
 
         <WeekSummaryClient
+          key={summary.mondayYmd}
           summary={summary}
           todayYmd={todayYmd}
           currentWeekMondayYmd={currentWeekMondayYmd}
           openWeekMondayYmd={openWeekMondayYmd}
+          maxAllowedMondayYmd={maxAllowedMondayYmd}
         />
       </div>
     </main>
