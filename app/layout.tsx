@@ -20,6 +20,8 @@ import { CityProvider } from "@/components/CityContext";
 import CityPreviewBanner from "@/components/CityPreviewBanner";
 import { getActiveCityContext } from "@/lib/city-server";
 import { LEGACY_BOOTSTRAP_SCRIPT } from "@/lib/legacyCompat";
+import { ACCESSIBILITY_BOOTSTRAP_SCRIPT } from "@/lib/accessibility";
+import { AccessibilityProvider } from "@/components/AccessibilityContext";
 import "./globals.css";
 
 const comfortaa = Comfortaa({
@@ -141,55 +143,66 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: LEGACY_BOOTSTRAP_SCRIPT }}
         />
         <script
+          dangerouslySetInnerHTML={{ __html: ACCESSIBILITY_BOOTSTRAP_SCRIPT }}
+        />
+        <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
         />
       </head>
       <body className="flex min-h-[100dvh] flex-col text-slate-900 dark:text-slate-100 transition-colors duration-300">
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="light"
-          enableSystem={false}
-          disableTransitionOnChange
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[1000] focus:rounded-xl focus:bg-emerald-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-black focus:text-white focus:shadow-xl"
         >
-          <SeasonalThemeProvider config={seasonalConfig}>
-            <CityProvider
-              initialCityId={cityCtx.cityId}
-              canPreviewCities={cityCtx.canPreviewCities}
-            >
-              <GradientOrbs />
-              <CursorSpotlight />
-              <AnimatedBackground />
+          Перейти до основного вмісту
+        </a>
+        <AccessibilityProvider>
+          <ThemeProvider
+            attribute="class"
+            defaultTheme="light"
+            enableSystem={false}
+            disableTransitionOnChange
+          >
+            <SeasonalThemeProvider config={seasonalConfig}>
+              <CityProvider
+                initialCityId={cityCtx.cityId}
+                canPreviewCities={cityCtx.canPreviewCities}
+              >
+                <GradientOrbs />
+                <CursorSpotlight />
+                <AnimatedBackground />
 
-              <ConditionalWrapper>
-                <SeasonalParticlesCanvas />
-                <Header />
-                <CityPreviewBanner />
-                <SeasonalBanner />
-              </ConditionalWrapper>
+                <ConditionalWrapper>
+                  <SeasonalParticlesCanvas />
+                  <Header />
+                  <CityPreviewBanner />
+                  <SeasonalBanner />
+                </ConditionalWrapper>
 
-              <main className="relative flex-grow flex flex-col">
-                <TelegramProvider>{children}</TelegramProvider>
-              </main>
+                <main id="main-content" tabIndex={-1} className="relative flex-grow flex flex-col focus:outline-none">
+                  <TelegramProvider>{children}</TelegramProvider>
+                </main>
 
-              <ConditionalWrapper>
-                <Footer />
-                <SupportWidget
-                  telegramUrl={publicSettings.telegramUrl}
-                  contactPhone={publicSettings.contactPhone}
+                <ConditionalWrapper>
+                  <Footer />
+                  <SupportWidget
+                    telegramUrl={publicSettings.telegramUrl}
+                    contactPhone={publicSettings.contactPhone}
+                  />
+                </ConditionalWrapper>
+                <Toaster 
+                  position="bottom-center"
+                  toastOptions={{
+                    className: 'dark:bg-slate-800 dark:text-slate-100',
+                    duration: 4000,
+                  }}
                 />
-              </ConditionalWrapper>
-              <Toaster 
-                position="bottom-center"
-                toastOptions={{
-                  className: 'dark:bg-slate-800 dark:text-slate-100',
-                  duration: 4000,
-                }}
-              />
-              <GlobalAuthModal />
-            </CityProvider>
-          </SeasonalThemeProvider>
-        </ThemeProvider>
+                <GlobalAuthModal />
+              </CityProvider>
+            </SeasonalThemeProvider>
+          </ThemeProvider>
+        </AccessibilityProvider>
       </body>
     </html>
   );

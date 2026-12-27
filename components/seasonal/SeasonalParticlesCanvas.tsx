@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { ParticleIntensity, SeasonalThemeId } from "@/lib/seasonal-theme";
 import { useSeasonalTheme } from "./SeasonalThemeContext";
+import { useAccessibility } from "@/components/AccessibilityContext";
 
 interface Particle {
   x: number;
@@ -124,10 +125,14 @@ function drawSnowflake(ctx: CanvasRenderingContext2D, size: number) {
  */
 export default function SeasonalParticlesCanvas() {
   const { config, effectsEnabled } = useSeasonalTheme();
+  const { prefs } = useAccessibility();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const activeTheme =
-    config.theme !== "default" && config.particlesEnabled && effectsEnabled
+    config.theme !== "default" &&
+    config.particlesEnabled &&
+    effectsEnabled &&
+    !prefs.reduceMotion
       ? config.theme
       : null;
 

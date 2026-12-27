@@ -58,7 +58,7 @@ export default async function Header() {
             <HeaderCitySelector />
           </div>
 
-          <nav className="flex items-center gap-1 sm:gap-1.5 xl:gap-2.5 min-w-0 shrink-0">
+          <nav aria-label="Головна навігація" className="flex items-center gap-1 sm:gap-1.5 xl:gap-2.5 min-w-0 shrink-0">
             {/* Corporate phone quick call button */}
             <a
               href={`tel:${headerPhone.replace(/[^\d+]/g, "")}`}
@@ -66,7 +66,7 @@ export default async function Header() {
               title={`Зателефонувати до Food Balance: ${headerPhone}`}
               aria-label={`Зателефонувати ${headerPhone}`}
             >
-              <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" />
+              <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
               <span className="hidden xl:inline">{headerPhone}</span>
             </a>
             <HeaderCartButton />
@@ -77,7 +77,7 @@ export default async function Header() {
                 title="Калькулятор калорій"
                 aria-label="Калькулятор калорій"
               >
-                <span>⚖️</span>
+                <span aria-hidden="true">⚖️</span>
                 <span>Калораж</span>
               </Link>
               <HeaderSubscriptionsButton
@@ -115,7 +115,7 @@ export default async function Header() {
                       title="Особистий кабінет"
                       aria-label="Профіль"
                     >
-                      <span>👤</span>
+                      <span aria-hidden="true">👤</span>
                       <span className="hidden md:inline">Профіль</span>
                     </Link>
                     <LogoutButton />

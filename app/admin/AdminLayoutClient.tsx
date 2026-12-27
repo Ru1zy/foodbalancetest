@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import LogoutButton from "@/components/LogoutButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import AdminAccessibilityButton from "@/components/admin/AdminAccessibilityButton";
 
 const navLinks = [
   { href: "/admin/orders", label: "Замовлення", icon: "📦" },
@@ -55,7 +56,7 @@ export default function AdminLayoutClient({
                       : "text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 hover:scale-102"
                   }`}
                 >
-                  <span className="text-xl">{link.icon}</span>
+                  <span className="text-xl" aria-hidden="true">{link.icon}</span>
                   <span>{link.label}</span>
                   {isActive && (
                     <span className="ml-auto h-2 w-2 rounded-full bg-white dark:bg-slate-900"></span>
@@ -64,8 +65,11 @@ export default function AdminLayoutClient({
               );
             })}
           </nav>
-          <div className="border-t border-gray-200 dark:border-slate-700 p-4 bg-gray-50 dark:bg-slate-950 flex items-center justify-between">
-            <ThemeToggle />
+          <div className="border-t border-gray-200 dark:border-slate-700 p-4 bg-gray-50 dark:bg-slate-950 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              <AdminAccessibilityButton placement="up" />
+            </div>
             <LogoutButton />
           </div>
         </div>
@@ -77,6 +81,7 @@ export default function AdminLayoutClient({
           <h1 className="text-lg font-bold text-white">🎯 Адмін-панель</h1>
           <div className="flex items-center gap-2">
             <ThemeToggle />
+            <AdminAccessibilityButton placement="down" />
             <LogoutButton />
           </div>
         </div>
@@ -93,7 +98,7 @@ export default function AdminLayoutClient({
                     : "bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800"
                 }`}
               >
-                <span>{link.icon}</span>
+                <span aria-hidden="true">{link.icon}</span>
                 <span>{link.label}</span>
               </Link>
             );

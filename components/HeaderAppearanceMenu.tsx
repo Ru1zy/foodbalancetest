@@ -5,6 +5,8 @@ import { ChevronDown, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { SEASONAL_THEME_PRESETS } from "@/lib/seasonal-theme";
 import { useSeasonalTheme } from "@/components/seasonal/SeasonalThemeContext";
+import { useAccessibility } from "@/components/AccessibilityContext";
+import AccessibilityControls from "@/components/AccessibilityControls";
 
 const emptySubscribe = () => () => {};
 
@@ -15,6 +17,7 @@ const emptySubscribe = () => () => {};
 export default function HeaderAppearanceMenu() {
   const { resolvedTheme, setTheme } = useTheme();
   const { config, effectsEnabled, toggleEffects } = useSeasonalTheme();
+  const { isDefault: isA11yDefault } = useAccessibility();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -58,14 +61,20 @@ export default function HeaderAppearanceMenu() {
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-haspopup="menu"
-        aria-label="Вигляд сайту: тема та ефекти"
-        title="Вигляд сайту (тема та святкові ефекти)"
+        aria-label="Вигляд сайту: тема, шрифт та доступність"
+        title="Вигляд сайту (тема, розмір шрифту, контраст та ефекти)"
         className="relative inline-flex h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 items-center justify-center sm:gap-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-slate-800/85 text-slate-700 dark:text-slate-200 hover:border-emerald-400 dark:hover:border-emerald-600 transition shadow-2xs cursor-pointer"
       >
         {isDark ? (
-          <Moon className="h-4 w-4 text-sky-300 shrink-0" />
+          <Moon className="h-4 w-4 text-sky-300 shrink-0" aria-hidden="true" />
         ) : (
-          <Sun className="h-4 w-4 text-amber-500 shrink-0" />
+          <Sun className="h-4 w-4 text-amber-500 shrink-0" aria-hidden="true" />
+        )}
+        {!isA11yDefault && (
+          <span
+            aria-hidden="true"
+            className="absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"
+          />
         )}
         {hasSeasonalEffects && (
           <>
@@ -93,7 +102,7 @@ export default function HeaderAppearanceMenu() {
       {isOpen && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 shadow-xl z-50 space-y-3"
+          className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-xl z-50 space-y-3"
         >
           <div>
             <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -125,6 +134,10 @@ export default function HeaderAppearanceMenu() {
                 <span>Темна</span>
               </button>
             </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800">
+            <AccessibilityControls />
           </div>
 
           {hasSeasonalEffects && (

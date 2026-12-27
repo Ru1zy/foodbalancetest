@@ -321,4 +321,96 @@ html.legacy-browser .animate-garland-twinkle {
   height: 100lvh;
 }
 
+/* ============================================================================
+ * Accessibility & Inclusivity Controls (Font Scale, High Contrast, Motion)
+ * ============================================================================ */
+
+html[data-font-scale="large"] {
+  font-size: 112.5%; /* 18px base rem */
+}
+
+html[data-font-scale="xlarge"] {
+  font-size: 125%; /* 20px base rem */
+}
+
+html[data-font-scale="large"] body,
+html[data-font-scale="xlarge"] body {
+  overflow-x: clip;
+}
+
+/* Clear keyboard focus ring across interactive controls */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #059669;
+  outline-offset: 2px;
+}
+
+.dark a:focus-visible,
+.dark button:focus-visible,
+.dark input:focus-visible,
+.dark select:focus-visible,
+.dark textarea:focus-visible,
+.dark summary:focus-visible,
+.dark [tabindex]:focus-visible {
+  outline-color: #34d399;
+}
+
+/* High Contrast Mode: strengthen muted text, borders, and focus outlines */
+html[data-high-contrast="true"] .text-slate-400,
+html[data-high-contrast="true"] .text-gray-400,
+html[data-high-contrast="true"] .text-slate-500,
+html[data-high-contrast="true"] .text-gray-500 {
+  color: #1e293b !important;
+}
+
+html.dark[data-high-contrast="true"] .text-slate-400,
+html.dark[data-high-contrast="true"] .text-gray-400,
+html.dark[data-high-contrast="true"] .text-slate-500,
+html.dark[data-high-contrast="true"] .text-gray-500 {
+  color: #e2e8f0 !important;
+}
+
+html[data-high-contrast="true"] input,
+html[data-high-contrast="true"] select,
+html[data-high-contrast="true"] textarea {
+  border-color: #334155 !important;
+}
+
+html.dark[data-high-contrast="true"] input,
+html.dark[data-high-contrast="true"] select,
+html.dark[data-high-contrast="true"] textarea {
+  border-color: #94a3b8 !important;
+}
+
+html[data-high-contrast="true"] a:focus-visible,
+html[data-high-contrast="true"] button:focus-visible,
+html[data-high-contrast="true"] input:focus-visible,
+html[data-high-contrast="true"] select:focus-visible,
+html[data-high-contrast="true"] textarea:focus-visible,
+html[data-high-contrast="true"] summary:focus-visible,
+html[data-high-contrast="true"] [tabindex]:focus-visible {
+  outline: 3px solid #f59e0b !important;
+  outline-offset: 2px;
+}
+
+/* User-toggled Reduced Motion Mode */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-reduce-motion="true"] .cursor-spotlight {
+  display: none !important;
+}
+
+
 

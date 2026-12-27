@@ -113,8 +113,12 @@ export default function HeaderCartButton() {
           : "bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/30 dark:border-emerald-400/30 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 hover:border-emerald-500/50 backdrop-blur-md"
       }`}
       title="Перейти до кошика та оплати"
+      aria-label={`Кошик: ${totalDays} дн.`}
     >
-      <span className="text-sm sm:text-base leading-none transition-transform duration-300 group-hover:scale-115 shrink-0">
+      <span
+        aria-hidden="true"
+        className="text-sm sm:text-base leading-none transition-transform duration-300 group-hover:scale-115 shrink-0"
+      >
         🛒
       </span>
       <span className="hidden xl:inline font-black">Кошик</span>
