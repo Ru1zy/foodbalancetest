@@ -9,7 +9,6 @@ const navLinks = [
   { href: "/admin/orders", label: "Замовлення", icon: "📦" },
   { href: "/admin/today", label: "Сьогодні", icon: "📅" },
   { href: "/admin/week", label: "Тиждень", icon: "🗓️" },
-  { href: "/admin/expenses", label: "Витрати", icon: "💸", financeOnly: true },
   { href: "/admin/clients", label: "Клієнти (CRM)", icon: "👥" },
   { href: "/admin/broadcast", label: "Сповіщення", icon: "📢" },
   { href: "/admin/menu", label: "Меню", icon: "🍽️" },
@@ -20,6 +19,7 @@ const navLinks = [
   { href: "/admin/settings/sheets", label: "Таблиці", icon: "📊" },
   { href: "/admin/appearance", label: "Оформлення", icon: "🎨" },
   { href: "/admin/settings", label: "Налаштування", icon: "⚙️" },
+  { href: "/admin/expenses", label: "Витрати", icon: "💸", financeOnly: true },
 ];
 
 export default function AdminLayoutClient({
