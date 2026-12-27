@@ -21,6 +21,7 @@ import type {
   WeekClientRow,
 } from "@/lib/admin-week-summary";
 import { formatUkrainianDaysPhrase } from "@/lib/order-day-counts-format";
+import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 
 type FilterTab = "all" | "renewal" | "unpaid" | "legacy";
 
@@ -462,9 +463,9 @@ export default function WeekSummaryClient({
             ))}
           </div>
 
-          {/* Compact 4-Column Desktop Table (xl: 1280px+, fits cleanly alongside 288px sidebar with ZERO clipping) */}
+          {/* Compact 4-Column Desktop Table (xl: 1280px+, fits cleanly alongside 288px sidebar with ZERO clipping + floating scroll fallback) */}
           <div className="hidden xl:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
+            <SyncedHorizontalScroll>
               <table className="w-full table-auto text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -631,7 +632,7 @@ export default function WeekSummaryClient({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </SyncedHorizontalScroll>
           </div>
         </>
       )}
