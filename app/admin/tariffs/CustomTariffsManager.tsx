@@ -1181,23 +1181,6 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
 
               <button
                 type="button"
-                onClick={() => setMenuMode("selectable")}
-                className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${
-                  menuMode === "selectable"
-                    ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30 ring-1 ring-emerald-500"
-                    : "border-gray-200 dark:border-slate-700 hover:border-gray-300"
-                }`}
-              >
-                <div className="text-sm font-black text-gray-900 dark:text-slate-100">
-                  🍽️ Вибір із загального меню
-                </div>
-                <div className="text-xs text-gray-600 dark:text-slate-400 mt-1">
-                  Бере страви та фото з актуального меню тижня (Template у розділі «Меню»).
-                </div>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setMenuMode("custom_selectable")}
                 className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${
                   menuMode === "custom_selectable"
@@ -1210,6 +1193,23 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                 </div>
                 <div className="text-xs text-gray-600 dark:text-slate-400 mt-1">
                   Ваші власні страви та фото по днях — клієнт обирає N страв із ваших варіантів.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMenuMode("selectable")}
+                className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${
+                  menuMode === "selectable"
+                    ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30 ring-1 ring-emerald-500"
+                    : "border-gray-200 dark:border-slate-700 hover:border-gray-300 opacity-85 hover:opacity-100"
+                }`}
+              >
+                <div className="text-sm font-black text-gray-900 dark:text-slate-100">
+                  🍽️ Вибір із загального меню
+                </div>
+                <div className="text-xs text-gray-600 dark:text-slate-400 mt-1">
+                  Бере страви та фото з актуального меню тижня (Template у розділі «Меню»).
                 </div>
               </button>
             </div>
