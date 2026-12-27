@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Menu, MessageSquare, Phone, Ticket, X } from "lucide-react";
+import { Check, Copy, Menu, MessageSquare, Phone, Ticket, X } from "lucide-react";
 import { useAuthModal } from "@/lib/authModalStore";
 import { useOrderStore } from "@/lib/orderStore";
 
@@ -23,7 +23,9 @@ export default function HeaderServicesMenu({
   headerPhone,
 }: Props) {
   const [isOpen, setIsOpen] = useState(false);
+  const [phoneCopied, setPhoneCopied] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const openAuthModal = useAuthModal((s) => s.openAuthModal);
   const storeAuthenticated = useOrderStore((s) => s.customerProfile.isAuthenticated);
   const authed = isAuthenticated || storeAuthenticated;
@@ -70,13 +72,57 @@ export default function HeaderServicesMenu({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyPhone = async () => {
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(headerPhone);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = headerPhone;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setPhoneCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setPhoneCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    }
+  };
+
   const handleSupportClick = () => {
     setIsOpen(false);
     window.dispatchEvent(new CustomEvent("open-support-widget"));
   };
 
   return (
-    <div ref={containerRef} className="fb-header-services-burger relative lg:hidden shrink-0">
+    <div ref={containerRef} className="fb-header-services-burger relative xl:hidden shrink-0">
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
@@ -92,7 +138,7 @@ export default function HeaderServicesMenu({
       {isOpen && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-60 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl z-50 space-y-0.5"
+          className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl z-50 space-y-0.5"
         >
           <Link
             href="/calculator"
@@ -126,15 +172,30 @@ export default function HeaderServicesMenu({
 
           <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
 
-          <a
-            href={`tel:${headerPhone.replace(/[^\d+]/g, "")}`}
-            role="menuitem"
-            onClick={() => setIsOpen(false)}
-            className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition"
-          >
-            <Phone className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>{headerPhone}</span>
-          </a>
+          <div className="flex items-center gap-1">
+            <a
+              href={`tel:${headerPhone.replace(/[^\d+]/g, "")}`}
+              role="menuitem"
+              onClick={() => setIsOpen(false)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition"
+            >
+              <Phone className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="truncate">{headerPhone}</span>
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyPhone}
+              aria-label="Скопіювати номер"
+              title={phoneCopied ? "Скопійовано" : "Скопіювати номер"}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer"
+            >
+              {phoneCopied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
       )}
     </div>

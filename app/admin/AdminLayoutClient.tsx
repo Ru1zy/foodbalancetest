@@ -37,7 +37,7 @@ export default function AdminLayoutClient({
   return (
     <div className="flex min-h-[100dvh] bg-gray-50 dark:bg-slate-950">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-72 border-r border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 lg:block shadow-sm">
+      <aside className="hidden w-72 shrink-0 border-r border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 lg:block shadow-sm">
         <div className="flex h-full flex-col">
           <div className="border-b border-gray-200 dark:border-slate-700 p-6 bg-gray-900 dark:bg-slate-800">
             <h1 className="text-2xl font-bold text-white tracking-tight">🎯 Адмін-панель</h1>
@@ -107,7 +107,7 @@ export default function AdminLayoutClient({
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 pt-[112px] lg:pt-0">
+      <main className="flex-1 min-w-0 pt-28 lg:pt-0">
         {children}
       </main>
     </div>

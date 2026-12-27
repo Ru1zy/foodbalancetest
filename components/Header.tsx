@@ -12,7 +12,7 @@ import HeaderCartButton from "./HeaderCartButton";
 import HeaderCitySelector from "./HeaderCitySelector";
 import HeaderSubscriptionsButton from "./HeaderSubscriptionsButton";
 import HeaderSupportButton from "./HeaderSupportButton";
-import { Phone } from "lucide-react";
+import HeaderPhoneButton from "./HeaderPhoneButton";
 import { SITE_CONFIG } from "@/lib/site-config";
 import { getPublicSettings } from "@/app/actions/settings";
 
@@ -51,26 +51,21 @@ export default async function Header() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-gray-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-sm">
-      <div className="mx-auto max-w-7xl px-2.5 sm:px-4 lg:px-6 xl:px-8">
+      <div className="mx-auto max-w-7xl 2xl:max-w-[1440px] px-2.5 sm:px-4 lg:px-6">
         <div className="flex h-16 sm:h-20 items-center justify-between gap-1.5 sm:gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 sm:gap-2.5 xl:gap-3 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <Logo />
             <HeaderCitySelector />
           </div>
 
-          <nav aria-label="Головна навігація" className="flex items-center gap-1 sm:gap-1.5 xl:gap-2.5 min-w-0 shrink-0">
-            {/* Corporate phone quick call button */}
-            <a
-              href={`tel:${headerPhone.replace(/[^\d+]/g, "")}`}
-              className="fb-header-phone-link hidden lg:inline-flex h-9 w-9 xl:w-auto items-center justify-center xl:gap-2 xl:px-3 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all duration-200 text-xs xl:text-sm font-bold shadow-2xs group cursor-pointer whitespace-nowrap shrink-0"
-              title={`Зателефонувати до Food Balance: ${headerPhone}`}
-              aria-label={`Зателефонувати ${headerPhone}`}
-            >
-              <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
-              <span className="fb-header-phone-text hidden xl:inline">{headerPhone}</span>
-            </a>
+          <nav aria-label="Головна навігація" className="flex items-center gap-1 sm:gap-1.5 xl:gap-2 shrink-0">
+            {/* Corporate phone popover (icon-only to keep header compact) */}
+            <HeaderPhoneButton
+              phone={headerPhone}
+              className="fb-header-phone-btn hidden xl:inline-flex"
+            />
             <HeaderCartButton />
-            <div className="fb-header-inline-links hidden lg:flex items-center gap-1.5 xl:gap-2">
+            <div className="fb-header-inline-links hidden xl:flex items-center gap-1.5 xl:gap-2">
               <Link
                 href="/calculator"
                 className="flex h-9 w-auto items-center justify-center gap-1.5 rounded-xl px-2.5 xl:px-3 text-xs xl:text-sm font-bold text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-800/80 hover:border-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-400 shrink-0 transition whitespace-nowrap"

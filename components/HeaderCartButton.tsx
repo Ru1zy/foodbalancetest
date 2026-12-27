@@ -121,7 +121,7 @@ export default function HeaderCartButton() {
       >
         🛒
       </span>
-      <span className="hidden xl:inline font-black">Кошик</span>
+      <span className="hidden 2xl:inline font-black">Кошик</span>
       <span
         className={`rounded-full px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-black tracking-tight whitespace-nowrap shrink-0 ${
           isCheckoutPage

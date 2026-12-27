@@ -347,20 +347,9 @@ html[data-font-scale="xlarge"] .fb-logo-subtitle {
   display: none !important;
 }
 
-html[data-font-scale="large"] .fb-header-phone-text,
-html[data-font-scale="xlarge"] .fb-header-phone-text {
-  display: none !important;
-}
-
-html[data-font-scale="large"] .fb-header-phone-link,
-html[data-font-scale="xlarge"] .fb-header-phone-link {
-  width: 2.25rem !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-}
-
 @media (max-width: 1439px) {
-  html[data-font-scale="large"] .fb-header-inline-links {
+  html[data-font-scale="large"] .fb-header-inline-links,
+  html[data-font-scale="large"] .fb-header-phone-btn {
     display: none !important;
   }
   html[data-font-scale="large"] .fb-header-services-burger {
@@ -369,7 +358,8 @@ html[data-font-scale="xlarge"] .fb-header-phone-link {
 }
 
 @media (max-width: 1679px) {
-  html[data-font-scale="xlarge"] .fb-header-inline-links {
+  html[data-font-scale="xlarge"] .fb-header-inline-links,
+  html[data-font-scale="xlarge"] .fb-header-phone-btn {
     display: none !important;
   }
   html[data-font-scale="xlarge"] .fb-header-services-burger {

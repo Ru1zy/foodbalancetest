@@ -273,7 +273,7 @@ export default function OrderWizard({
     ];
 
     return (
-      <nav aria-label="Кроки замовлення" className="w-full max-w-xl mx-auto my-2 px-1 sm:px-0">
+      <nav aria-label="Кроки замовлення" className="w-full max-w-2xl mx-auto my-2 px-1 sm:px-0">
         <div className="flex items-center justify-between p-1 sm:p-1.5 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-md gap-1 sm:gap-1.5">
           {stepsList.map((s) => {
             const isActive = step === s.num;
@@ -301,7 +301,7 @@ export default function OrderWizard({
                     setStep(s.num as 1 | 2 | 3);
                   }
                 }}
-                className={`min-w-0 flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-1.5 sm:px-4 rounded-xl text-xs sm:text-sm font-bold transition-all duration-300 ${
+                className={`min-w-0 flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl text-xs sm:text-sm font-bold transition-all duration-300 ${
                   isActive
                     ? "bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-md shadow-emerald-600/20 cursor-default"
                     : canNavigate
@@ -388,8 +388,8 @@ export default function OrderWizard({
             <>
               <div className="mb-4 text-center relative w-full flex flex-col items-center">
                 {/* Brand Badge */}
-                <div className="inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-4 py-2 sm:py-1.5 rounded-2xl sm:rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 dark:border-emerald-400/20 text-emerald-700 dark:text-emerald-300 text-[11px] sm:text-sm font-bold mb-4 shadow-xs max-w-full">
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap leading-snug">
+                <div className="inline-flex flex-col sm:flex-row flex-wrap items-center justify-center text-center gap-0.5 sm:gap-2 px-4 py-2 sm:py-1.5 rounded-2xl sm:rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 dark:border-emerald-400/20 text-emerald-700 dark:text-emerald-300 text-[11px] sm:text-sm font-bold mb-4 shadow-xs max-w-full">
+                  <span className="inline-flex flex-wrap items-center justify-center gap-1.5 leading-snug">
                     <span className="relative flex h-2 w-2 shrink-0">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />

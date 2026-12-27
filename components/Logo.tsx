@@ -31,7 +31,7 @@ export default function Logo() {
           <span className="bg-gradient-to-b from-emerald-400 to-emerald-600 bg-clip-text text-transparent drop-shadow-sm">Food</span>
           <span className="bg-gradient-to-b from-orange-400 to-orange-600 bg-clip-text text-transparent drop-shadow-sm">Balance</span>
         </div>
-        <div className="fb-logo-subtitle hidden xl:block text-xs text-gray-500 dark:text-slate-400 font-medium whitespace-nowrap">Здорове харчування • {city.cityPrefixLabel}</div>
+        <div className="fb-logo-subtitle hidden 2xl:block text-xs text-gray-500 dark:text-slate-400 font-medium whitespace-nowrap">Здорове харчування • {city.cityPrefixLabel}</div>
       </div>
     </Link>
   );

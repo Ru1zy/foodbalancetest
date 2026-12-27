@@ -75,7 +75,7 @@ export default function HeaderCitySelector() {
         <div
           role="listbox"
           aria-label="Вибір міста доставки"
-          className="absolute left-0 mt-2 w-68 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900 p-2 shadow-xl z-50"
+          className="absolute left-0 mt-2 w-68 max-w-[calc(100vw-4rem)] rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900 p-2 shadow-xl z-50"
         >
           <div className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
             Місто доставки
