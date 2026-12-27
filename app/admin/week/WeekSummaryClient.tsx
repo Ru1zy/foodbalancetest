@@ -32,6 +32,27 @@ type Props = {
   openWeekMondayYmd: string | null;
 };
 
+function formatPaymentMethodShort(method: string): string {
+  const m = (method || "").trim().toLowerCase();
+  if (m === "bank_transfer") return "IBAN";
+  if (m === "cash") return "Готівка";
+  if (m === "plata" || m === "monobank") return "Mono";
+  if (m === "balance") return "Абонемент";
+  if (m === "promo") return "Промо";
+  return method || "Готівка";
+}
+
+function getUnpaidMethodsSummary(row: WeekClientRow): string {
+  const methods = Array.from(
+    new Set(
+      row.orders
+        .filter((o) => !o.isPaid && o.price > 0)
+        .map((o) => formatPaymentMethodShort(o.paymentMethod)),
+    ),
+  );
+  return methods.join(", ");
+}
+
 function RenewalBadge({ row }: { row: WeekClientRow }) {
   if (row.hasFutureOrders) {
     return (
@@ -425,7 +446,20 @@ export default function WeekSummaryClient({
                       >
                         <span>{ord.packageType}</span>
                         <span className="opacity-70">({ord.daysInWeek}д)</span>
-                        <span>{ord.isPaid || ord.price <= 0 ? "✅" : "⏳"}</span>
+                        {ord.price > 0 ? (
+                          <span
+                            className={
+                              ord.isPaid
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-amber-600 dark:text-amber-400"
+                            }
+                          >
+                            {ord.price}₴ · {formatPaymentMethodShort(ord.paymentMethod)}{" "}
+                            {ord.isPaid ? "✅" : "⏳"}
+                          </span>
+                        ) : (
+                          <span className="text-blue-600 dark:text-blue-400">🎟️ Абон.</span>
+                        )}
                       </Link>
                     ))}
                   </div>
@@ -436,7 +470,7 @@ export default function WeekSummaryClient({
                     {row.totalPrice > 0 ? `${row.totalPrice.toLocaleString("uk-UA")} ₴` : "Абонемент"}
                     {row.hasUnpaid && (
                       <span className="ml-1.5 text-amber-600 dark:text-amber-400 font-semibold">
-                        (очікує {row.unpaidPrice} ₴)
+                        (очікує {row.unpaidPrice} ₴ · {getUnpaidMethodsSummary(row)})
                       </span>
                     )}
                   </div>
@@ -585,11 +619,12 @@ export default function WeekSummaryClient({
                                       : "text-amber-600 dark:text-amber-400"
                                   }
                                 >
-                                  {ord.price}₴ {ord.isPaid ? "✅" : "⏳"}
+                                  {ord.price}₴ · {formatPaymentMethodShort(ord.paymentMethod)}{" "}
+                                  {ord.isPaid ? "✅" : "⏳"}
                                 </span>
                               ) : (
                                 <span className="text-blue-600 dark:text-blue-400">
-                                  🎟️
+                                  🎟️ Абон.
                                 </span>
                               )}
                             </Link>
@@ -599,7 +634,8 @@ export default function WeekSummaryClient({
                           <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
                             <Clock className="w-3 h-3 shrink-0" />
                             <span>
-                              Очікує: {row.unpaidPrice.toLocaleString("uk-UA")} ₴
+                              Очікує: {row.unpaidPrice.toLocaleString("uk-UA")} ₴ (
+                              {getUnpaidMethodsSummary(row)})
                             </span>
                           </div>
                         )}
