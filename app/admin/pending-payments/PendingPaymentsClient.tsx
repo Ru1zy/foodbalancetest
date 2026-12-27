@@ -156,9 +156,9 @@ export default function PendingPaymentsClient({
   const [linkModalOrder, setLinkModalOrder] = useState<PendingOrder | null>(null);
 
   // Handlers for Subscription purchases
-  const handleConfirmPurchase = async (id: string) => {
+  const handleConfirmPurchase = async (id: string, silent: boolean = false) => {
     setProcessingId(id);
-    const res = await confirmPaymentAction(id);
+    const res = await confirmPaymentAction(id, { silent });
     if (!res.ok) {
       alert(res.error || "Помилка при підтвердженні");
     }
@@ -182,9 +182,9 @@ export default function PendingPaymentsClient({
   };
 
   // Handlers for Regular orders
-  const handleConfirmOrder = async (id: string) => {
+  const handleConfirmOrder = async (id: string, silent: boolean = false) => {
     setProcessingId(id);
-    const res = await confirmOrderPaymentAction(id);
+    const res = await confirmOrderPaymentAction(id, { silent });
     if (!res.ok) {
       alert(res.error || "Помилка при підтвердженні замовлення");
     }
@@ -677,53 +677,65 @@ export default function PendingPaymentsClient({
                     )}
 
                     {!isHistory && (
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        <button
-                          onClick={() =>
-                            kind === "plata"
-                              ? handleRejectPurchaseWithOption(purchase.id, false, false)
-                              : setRejectingTarget({
-                                  id: purchase.id,
-                                  type: "subscription",
-                                  title: `Абонемент ${purchase.packageId}`,
-                                  clientName: purchase.user?.name || "Клієнт",
-                                  amount: purchase.finalPrice,
-                                })
-                          }
-                          disabled={processingId === purchase.id}
-                          className="flex-1 rounded-xl border border-red-200 dark:border-red-800 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 cursor-pointer"
-                        >
-                          {kind === "plata" ? "Скасувати" : "Відхилити"}
-                        </button>
-                        {kind === "plata" && (
+                      <div className="space-y-2 pt-2">
+                        <div className="flex flex-wrap gap-2">
                           <button
-                            type="button"
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  `🔕 Тихо скасувати заявку на абонемент клієнта ${purchase.user?.name || "Клієнт"} (${purchase.finalPrice} ₴)?\n\nКлієнту в Telegram нічого не прийде.`,
-                                )
-                              ) {
-                                handleRejectPurchaseWithOption(purchase.id, false, true);
-                              }
-                            }}
+                            onClick={() =>
+                              kind === "plata"
+                                ? handleRejectPurchaseWithOption(purchase.id, false, false)
+                                : setRejectingTarget({
+                                    id: purchase.id,
+                                    type: "subscription",
+                                    title: `Абонемент ${purchase.packageId}`,
+                                    clientName: purchase.user?.name || "Клієнт",
+                                    amount: purchase.finalPrice,
+                                  })
+                            }
                             disabled={processingId === purchase.id}
-                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 transition hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
-                            title="Тихо скасувати без повідомлення клієнту в Telegram"
+                            className="flex-1 rounded-xl border border-red-200 dark:border-red-800 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 cursor-pointer"
                           >
-                            🔕 Тихо
+                            {kind === "plata" ? "Скасувати" : "Відхилити"}
                           </button>
-                        )}
+                          {kind === "plata" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    `🔕 Тихо скасувати заявку на абонемент клієнта ${purchase.user?.name || "Клієнт"} (${purchase.finalPrice} ₴)?\n\nКлієнту в Telegram нічого не прийде.`,
+                                  )
+                                ) {
+                                  handleRejectPurchaseWithOption(purchase.id, false, true);
+                                }
+                              }}
+                              disabled={processingId === purchase.id}
+                              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 transition hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+                              title="Тихо скасувати без повідомлення клієнту в Telegram"
+                            >
+                              🔕 Тихо
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleConfirmPurchase(purchase.id, false)}
+                            disabled={processingId === purchase.id}
+                            className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white py-2.5 text-xs font-bold transition shadow-xs disabled:opacity-50 cursor-pointer"
+                          >
+                            {processingId === purchase.id
+                              ? "..."
+                              : kind === "cash"
+                              ? "✓ Готівку отримано"
+                              : "Підтвердити"}
+                          </button>
+                        </div>
+
                         <button
-                          onClick={() => handleConfirmPurchase(purchase.id)}
+                          type="button"
+                          onClick={() => handleConfirmPurchase(purchase.id, true)}
                           disabled={processingId === purchase.id}
-                          className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white py-2.5 text-xs font-bold transition shadow-xs disabled:opacity-50 cursor-pointer"
+                          className="w-full rounded-xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 transition cursor-pointer disabled:opacity-50"
+                          title="Позначити абонемент оплаченим без сповіщення клієнту в Telegram/Email"
                         >
-                          {processingId === purchase.id
-                            ? "..."
-                            : kind === "cash"
-                            ? "✓ Готівку отримано"
-                            : "Підтвердити"}
+                          🔕 Тихо підтвердити (без TG)
                         </button>
                       </div>
                     )}
@@ -916,7 +928,7 @@ export default function PendingPaymentsClient({
                             Скасувати
                           </button>
                           <button
-                            onClick={() => handleConfirmOrder(order.id)}
+                            onClick={() => handleConfirmOrder(order.id, false)}
                             disabled={processingId === order.id}
                             className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white py-2.5 text-xs font-bold transition shadow-xs disabled:opacity-50 cursor-pointer"
                           >
@@ -927,6 +939,16 @@ export default function PendingPaymentsClient({
                               : "Підтвердити"}
                           </button>
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmOrder(order.id, true)}
+                          disabled={processingId === order.id}
+                          className="w-full rounded-xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 transition cursor-pointer disabled:opacity-50"
+                          title="Позначити оплаченим у БД та таблицях без сповіщення клієнту в Telegram"
+                        >
+                          🔕 Тихо підтвердити (без TG)
+                        </button>
 
                         {kind !== "bank_transfer" && (
                           <button

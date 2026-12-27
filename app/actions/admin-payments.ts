@@ -14,12 +14,16 @@ import {
 } from "@/lib/telegram-history-server";
 import { refundPromoRedemptionForOrder } from "@/lib/promo-server";
 
-export async function confirmPaymentAction(purchaseId: string) {
+export async function confirmPaymentAction(
+  purchaseId: string,
+  options?: { silent?: boolean },
+) {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     return { ok: false, error: "Unauthorized" };
   }
   const adminName = admin.name || "Admin";
+  const isSilent = Boolean(options?.silent);
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -42,7 +46,7 @@ export async function confirmPaymentAction(purchaseId: string) {
         },
         data: {
           status: "PAID",
-          confirmedBy: adminName,
+          confirmedBy: isSilent ? `${adminName} (silent)` : adminName,
           confirmedAt: new Date(),
         },
       });
@@ -71,16 +75,21 @@ export async function confirmPaymentAction(purchaseId: string) {
         });
       }
 
-      await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", {
-        purchaseId,
-        approved: true,
-      });
+      if (!isSilent) {
+        await enqueueOutboxJob(tx, "TELEGRAM_NOTIFICATION_SUBSCRIPTION_RESULT", {
+          purchaseId,
+          approved: true,
+        });
+      }
     });
 
     revalidatePath("/admin/pending-payments");
+    revalidatePath("/admin/week");
     revalidatePath("/profile");
     
-    processAllOutboxJobs().catch(err => console.error("Async outbox error:", err));
+    if (!isSilent) {
+      processAllOutboxJobs().catch(err => console.error("Async outbox error:", err));
+    }
 
     return { ok: true };
   } catch (error: unknown) {
@@ -202,11 +211,15 @@ export async function rejectPaymentAction(
   }
 }
 
-export async function confirmOrderPaymentAction(orderId: string) {
+export async function confirmOrderPaymentAction(
+  orderId: string,
+  options?: { silent?: boolean },
+) {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     return { ok: false, error: "Unauthorized" };
   }
+  const isSilent = Boolean(options?.silent);
 
   try {
     const order = await prisma.order.update({
@@ -220,7 +233,7 @@ export async function confirmOrderPaymentAction(orderId: string) {
       },
     });
 
-    if (order.user && (order.user.chatId || order.user.email)) {
+    if (!isSilent && order.user && (order.user.chatId || order.user.email)) {
       try {
         const { sendPaymentConfirmation } = await import("@/lib/telegram");
         await sendPaymentConfirmation(order.user, {
@@ -237,6 +250,7 @@ export async function confirmOrderPaymentAction(orderId: string) {
     revalidatePath("/admin/pending-payments");
     revalidatePath("/admin/orders");
     revalidatePath("/admin/today");
+    revalidatePath("/admin/week");
 
     syncOrderStatusInSheet(orderId, "Оплачено", true).catch((err) =>
       console.error("syncOrderStatusInSheet failed in confirmOrderPaymentAction:", err),
