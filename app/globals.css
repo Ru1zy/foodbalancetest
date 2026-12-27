@@ -399,31 +399,122 @@ summary:focus-visible,
   outline-color: #34d399;
 }
 
-/* High Contrast Mode: strengthen muted text, borders, and focus outlines */
+/* High Contrast Mode (WCAG AAA): true high-contrast palette, solid surfaces, bold 2px borders, underlined links */
+html[data-high-contrast="true"] {
+  --background: #ffffff;
+  --foreground: #000000;
+}
+
+html.dark[data-high-contrast="true"] {
+  --background: #000000;
+  --foreground: #ffffff;
+}
+
+html[data-high-contrast="true"] body {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+
+html.dark[data-high-contrast="true"] body {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+/* Remove decorative background haze/orbs so text sits on clean solid surfaces */
+html[data-high-contrast="true"] .cursor-spotlight,
+html[data-high-contrast="true"] .animate-blob {
+  display: none !important;
+}
+
+html[data-high-contrast="true"] header,
+html[data-high-contrast="true"] footer,
+html[data-high-contrast="true"] aside,
+html[data-high-contrast="true"] .glass-panel,
+html[data-high-contrast="true"] .bento-card {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 2px solid #000000 !important;
+  box-shadow: none !important;
+}
+
+html.dark[data-high-contrast="true"] header,
+html.dark[data-high-contrast="true"] footer,
+html.dark[data-high-contrast="true"] aside,
+html.dark[data-high-contrast="true"] .glass-panel,
+html.dark[data-high-contrast="true"] .bento-card {
+  background: #000000 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 2px solid #ffffff !important;
+  box-shadow: none !important;
+}
+
+/* Strengthen card & panel borders so blocks separate crisply */
+html[data-high-contrast="true"] .border,
+html[data-high-contrast="true"] .border-2 {
+  border-width: 2px !important;
+  border-color: #0f172a !important;
+}
+
+html.dark[data-high-contrast="true"] .border,
+html.dark[data-high-contrast="true"] .border-2 {
+  border-width: 2px !important;
+  border-color: #f8fafc !important;
+}
+
+/* Eliminate faded/muted text in both light & dark themes */
 html[data-high-contrast="true"] .text-slate-400,
 html[data-high-contrast="true"] .text-gray-400,
 html[data-high-contrast="true"] .text-slate-500,
-html[data-high-contrast="true"] .text-gray-500 {
-  color: #1e293b !important;
+html[data-high-contrast="true"] .text-gray-500,
+html[data-high-contrast="true"] .text-slate-600,
+html[data-high-contrast="true"] .text-gray-600 {
+  color: #000000 !important;
+  opacity: 1 !important;
 }
 
+html.dark[data-high-contrast="true"] .text-slate-300,
+html.dark[data-high-contrast="true"] .text-gray-300,
 html.dark[data-high-contrast="true"] .text-slate-400,
 html.dark[data-high-contrast="true"] .text-gray-400,
 html.dark[data-high-contrast="true"] .text-slate-500,
 html.dark[data-high-contrast="true"] .text-gray-500 {
-  color: #e2e8f0 !important;
+  color: #ffffff !important;
+  opacity: 1 !important;
 }
 
+/* High-visibility inputs, buttons and underlined text links */
 html[data-high-contrast="true"] input,
 html[data-high-contrast="true"] select,
 html[data-high-contrast="true"] textarea {
-  border-color: #334155 !important;
+  background-color: #ffffff !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
 }
 
 html.dark[data-high-contrast="true"] input,
 html.dark[data-high-contrast="true"] select,
 html.dark[data-high-contrast="true"] textarea {
-  border-color: #94a3b8 !important;
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  border: 2px solid #facc15 !important;
+}
+
+html[data-high-contrast="true"] button {
+  border-width: 2px !important;
+}
+
+html.dark[data-high-contrast="true"] a:not([class*="bg-"]) {
+  color: #fde047 !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
+}
+
+html[data-high-contrast="true"]:not(.dark) a:not([class*="bg-"]) {
+  color: #0000ee !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
 }
 
 html[data-high-contrast="true"] a:focus-visible,
@@ -434,7 +525,7 @@ html[data-high-contrast="true"] textarea:focus-visible,
 html[data-high-contrast="true"] summary:focus-visible,
 html[data-high-contrast="true"] [tabindex]:focus-visible {
   outline: 3px solid #f59e0b !important;
-  outline-offset: 2px;
+  outline-offset: 3px !important;
 }
 
 /* User-toggled Reduced Motion Mode */
