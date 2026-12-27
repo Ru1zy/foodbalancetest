@@ -76,7 +76,7 @@ export default function HeaderServicesMenu({
   };
 
   return (
-    <div ref={containerRef} className="relative lg:hidden shrink-0">
+    <div ref={containerRef} className="fb-header-services-burger relative lg:hidden shrink-0">
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}

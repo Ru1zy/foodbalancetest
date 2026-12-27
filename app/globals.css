@@ -327,15 +327,54 @@ html.legacy-browser .animate-garland-twinkle {
 
 html[data-font-scale="large"] {
   font-size: 112.5%; /* 18px base rem */
+  overflow-x: clip;
 }
 
 html[data-font-scale="xlarge"] {
   font-size: 125%; /* 20px base rem */
+  overflow-x: clip;
 }
 
 html[data-font-scale="large"] body,
 html[data-font-scale="xlarge"] body {
   overflow-x: clip;
+  max-width: 100%;
+}
+
+/* Keep top header comfortably within viewport when font scale is enlarged */
+html[data-font-scale="large"] .fb-logo-subtitle,
+html[data-font-scale="xlarge"] .fb-logo-subtitle {
+  display: none !important;
+}
+
+html[data-font-scale="large"] .fb-header-phone-text,
+html[data-font-scale="xlarge"] .fb-header-phone-text {
+  display: none !important;
+}
+
+html[data-font-scale="large"] .fb-header-phone-link,
+html[data-font-scale="xlarge"] .fb-header-phone-link {
+  width: 2.25rem !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+@media (max-width: 1439px) {
+  html[data-font-scale="large"] .fb-header-inline-links {
+    display: none !important;
+  }
+  html[data-font-scale="large"] .fb-header-services-burger {
+    display: block !important;
+  }
+}
+
+@media (max-width: 1679px) {
+  html[data-font-scale="xlarge"] .fb-header-inline-links {
+    display: none !important;
+  }
+  html[data-font-scale="xlarge"] .fb-header-services-burger {
+    display: block !important;
+  }
 }
 
 /* Clear keyboard focus ring across interactive controls */
