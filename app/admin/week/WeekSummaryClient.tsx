@@ -31,6 +31,7 @@ type Props = {
   currentWeekMondayYmd: string;
   openWeekMondayYmd: string | null;
   maxAllowedMondayYmd: string;
+  closedDeliveryDates?: string[];
 };
 
 function formatPaymentMethodShort(method: string): string {
@@ -117,10 +118,16 @@ export default function WeekSummaryClient({
   currentWeekMondayYmd,
   openWeekMondayYmd,
   maxAllowedMondayYmd,
+  closedDeliveryDates = [],
 }: Props) {
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const canGoNext = summary.nextMondayYmd <= maxAllowedMondayYmd;
+  const closedDateSet = useMemo(() => new Set(closedDeliveryDates), [closedDeliveryDates]);
+  const closedDaysInWeek = useMemo(
+    () => summary.weekDays.filter((d) => closedDateSet.has(d.ymd)),
+    [summary.weekDays, closedDateSet],
+  );
 
   const legacyClientsCount = useMemo(
     () => summary.clients.filter((c) => c.hasLegacyBot).length,
@@ -200,6 +207,17 @@ export default function WeekSummaryClient({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {closedDaysInWeek.length > 0 && (
+            <span
+              title="Вихідні дні, закриті для замовлень в адмінці Меню"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300/80 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300"
+            >
+              <span>🚫 Вихідні:</span>
+              <span>
+                {closedDaysInWeek.map((d) => `${d.shortWeekday} ${d.ddmm}`).join(", ")}
+              </span>
+            </span>
+          )}
           {!isCurrentWeek && (
             <Link
               href={`/admin/week?week=${currentWeekMondayYmd}`}
@@ -415,6 +433,7 @@ export default function WeekSummaryClient({
                   <div className="grid grid-cols-7 gap-1">
                     {row.days.map((day) => {
                       const isToday = day.ymd === todayYmd;
+                      const isClosedDay = day.status === "empty" && closedDateSet.has(day.ymd);
                       return (
                         <div
                           key={day.ymd}
@@ -422,15 +441,19 @@ export default function WeekSummaryClient({
                             day.status === "active"
                               ? `${day.shortWeekday} ${day.ddmm}: ${day.packages.join(", ")}`
                               : day.status === "cancelled"
-                                ? `${day.shortWeekday} ${day.ddmm}: скасовано`
-                                : `${day.shortWeekday} ${day.ddmm}: немає доставки`
+                                ? `${day.shortWeekday} ${day.ddmm}: замовлення скасовано`
+                                : isClosedDay
+                                  ? `${day.shortWeekday} ${day.ddmm}: вихідний (день недоступний для замовлення)`
+                                  : `${day.shortWeekday} ${day.ddmm}: немає доставки`
                           }
                           className={`rounded-lg py-1.5 text-center border text-[10px] font-bold ${
                             day.status === "active"
                               ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-400/60 text-emerald-800 dark:text-emerald-200"
                               : day.status === "cancelled"
-                                ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/50 text-rose-500 line-through"
-                                : "bg-slate-50 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800 text-slate-400"
+                                ? "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700/70 text-rose-600 dark:text-rose-400 line-through"
+                                : isClosedDay
+                                  ? "bg-rose-500/10 dark:bg-rose-950/50 border-dashed border-rose-400/70 dark:border-rose-700/80 text-rose-600 dark:text-rose-400"
+                                  : "bg-slate-50 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800 text-slate-400"
                           } ${isToday ? "ring-2 ring-blue-500/60" : ""}`}
                         >
                           <div>{day.shortWeekday}</div>
@@ -442,7 +465,9 @@ export default function WeekSummaryClient({
                                 : "✓"
                               : day.status === "cancelled"
                                 ? "✕"
-                                : "·"}
+                                : isClosedDay
+                                  ? "⊘"
+                                  : "·"}
                           </div>
                         </div>
                       );
@@ -573,6 +598,8 @@ export default function WeekSummaryClient({
                         <div className="grid grid-cols-7 gap-1 max-w-[260px]">
                           {row.days.map((day) => {
                             const isToday = day.ymd === todayYmd;
+                            const isClosedDay =
+                              day.status === "empty" && closedDateSet.has(day.ymd);
                             return (
                               <div
                                 key={day.ymd}
@@ -580,15 +607,19 @@ export default function WeekSummaryClient({
                                   day.status === "active"
                                     ? `${day.shortWeekday} ${day.ddmm}: ${day.packages.join(", ")}`
                                     : day.status === "cancelled"
-                                      ? `${day.shortWeekday} ${day.ddmm}: скасовано`
-                                      : `${day.shortWeekday} ${day.ddmm}: немає доставки`
+                                      ? `${day.shortWeekday} ${day.ddmm}: замовлення скасовано`
+                                      : isClosedDay
+                                        ? `${day.shortWeekday} ${day.ddmm}: вихідний (день недоступний для замовлення)`
+                                        : `${day.shortWeekday} ${day.ddmm}: немає доставки`
                                 }
                                 className={`flex flex-col items-center justify-center rounded-md border py-1 text-[10px] font-extrabold leading-none ${
                                   day.status === "active"
                                     ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-400/70 text-emerald-700 dark:text-emerald-300"
                                     : day.status === "cancelled"
-                                      ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-500"
-                                      : "bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 text-slate-400 dark:text-slate-600"
+                                      ? "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700/70 text-rose-600 dark:text-rose-400"
+                                      : isClosedDay
+                                        ? "bg-rose-500/10 dark:bg-rose-950/50 border-dashed border-rose-400/70 dark:border-rose-700/80 text-rose-600 dark:text-rose-400"
+                                        : "bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 text-slate-400 dark:text-slate-600"
                                 } ${isToday ? "ring-1 ring-blue-500" : ""}`}
                               >
                                 <span className="text-[9px] font-bold opacity-80">
@@ -601,7 +632,9 @@ export default function WeekSummaryClient({
                                       : "✓"
                                     : day.status === "cancelled"
                                       ? "✕"
-                                      : "·"}
+                                      : isClosedDay
+                                        ? "⊘"
+                                        : "·"}
                                 </span>
                               </div>
                             );

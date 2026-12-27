@@ -234,6 +234,7 @@ export default async function AdminWeekPage(props: {
           currentWeekMondayYmd={currentWeekMondayYmd}
           openWeekMondayYmd={openWeekMondayYmd}
           maxAllowedMondayYmd={maxAllowedMondayYmd}
+          closedDeliveryDates={publicSettings.closedDeliveryDates}
         />
       </div>
     </main>
