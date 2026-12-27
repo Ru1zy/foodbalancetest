@@ -293,8 +293,8 @@ async function parseOrderMenuDetails(
 
 export default async function AdminOrdersPage(props: {
   searchParams?:
-    | Promise<{ filter?: string; pay?: string; method?: string }>
-    | { filter?: string; pay?: string; method?: string };
+    | Promise<{ filter?: string; pay?: string; method?: string; q?: string }>
+    | { filter?: string; pay?: string; method?: string; q?: string };
 }) {
   const adminUser = await getAuthenticatedAdminUser();
 
@@ -325,6 +325,7 @@ export default async function AdminOrdersPage(props: {
   const currentMethod = ["plata", "bank_transfer", "cash", "balance"].includes(searchParams?.method || "")
     ? (searchParams?.method as string)
     : "all";
+  const searchQuery = (searchParams?.q || "").trim();
 
   const unpaidPlataWhere: Prisma.OrderWhereInput = {
     paymentMethod: { in: ["plata", "monobank"] },
@@ -378,6 +379,19 @@ export default async function AdminOrdersPage(props: {
       OR: [
         { paymentMethod: "balance" },
         { balanceDaysUsed: { gt: 0 } },
+      ],
+    });
+  }
+
+  if (searchQuery) {
+    andFilters.push({
+      OR: [
+        { id: { contains: searchQuery, mode: "insensitive" } },
+        { packageType: { contains: searchQuery, mode: "insensitive" } },
+        { notes: { contains: searchQuery, mode: "insensitive" } },
+        { user: { name: { contains: searchQuery, mode: "insensitive" } } },
+        { user: { phone: { contains: searchQuery, mode: "insensitive" } } },
+        { user: { chatId: { contains: searchQuery, mode: "insensitive" } } },
       ],
     });
   }
@@ -529,13 +543,50 @@ export default async function AdminOrdersPage(props: {
               Панель адміністратора для перегляду нових замовлень і оновлення статусів.
             </p>
           </div>
-          <div className="rounded-xl bg-gray-900 dark:bg-slate-800 px-5 py-3 text-sm text-white shadow-sm">
-            <div className="flex items-center gap-2">
-              <span className="text-gray-300">👤</span>
-              <span className="font-semibold">{adminUser.name}</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/admin/week"
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-3 text-sm font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition shadow-2xs"
+            >
+              <span>🗓️</span>
+              <span>Тижнева зводка</span>
+            </Link>
+            <div className="rounded-xl bg-gray-900 dark:bg-slate-800 px-5 py-3 text-sm text-white shadow-sm">
+              <div className="flex items-center gap-2">
+                <span className="text-gray-300">👤</span>
+                <span className="font-semibold">{adminUser.name}</span>
+              </div>
             </div>
           </div>
         </div>
+
+        {searchQuery && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/90 dark:bg-blue-950/40 px-4 py-3 text-sm text-blue-900 dark:text-blue-200 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold">🔎 Активний фільтр пошуку:</span>
+              <code className="rounded-lg bg-white/80 dark:bg-slate-900 px-2.5 py-0.5 font-mono text-xs font-bold text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                {searchQuery}
+              </code>
+              <span className="text-xs opacity-80">
+                (знайдено: {ordersWithMenuDetails.length})
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/admin/week"
+                className="rounded-lg border border-blue-300 dark:border-blue-700 bg-white/80 dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-blue-800 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition"
+              >
+                ← До «Тижня»
+              </Link>
+              <Link
+                href={`/admin/orders?filter=${currentFilter}`}
+                className="rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-bold text-white transition"
+              >
+                ✕ Скинути пошук
+              </Link>
+            </div>
+          </div>
+        )}
 
         <AdminHelpBanner
           id="orders"

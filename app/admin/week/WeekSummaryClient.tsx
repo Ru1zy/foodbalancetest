@@ -1,0 +1,643 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  Users,
+  CalendarDays,
+  BellRing,
+  Wallet,
+  MessageSquare,
+  ExternalLink,
+  CheckCircle2,
+  Clock,
+} from "lucide-react";
+import type {
+  AdminWeekSummary,
+  RenewalStatus,
+  WeekClientRow,
+} from "@/lib/admin-week-summary";
+import { formatUkrainianDaysPhrase } from "@/lib/order-day-counts-format";
+
+type FilterTab = "all" | "renewal" | "unpaid" | "legacy";
+
+type Props = {
+  summary: AdminWeekSummary;
+  todayYmd: string;
+  currentWeekMondayYmd: string;
+  openWeekMondayYmd: string | null;
+};
+
+function RenewalBadge({ row }: { row: WeekClientRow }) {
+  if (row.hasFutureOrders) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+        <CheckCircle2 className="w-3 h-3" />
+        Вже продовжив
+      </span>
+    );
+  }
+
+  const map: Record<
+    Exclude<RenewalStatus, "ok" | "none">,
+    { label: string; className: string }
+  > = {
+    ending_today: {
+      label: "🔥 Останній день сьогодні",
+      className:
+        "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300",
+    },
+    ending_tomorrow: {
+      label: "🔔 Закінчується завтра",
+      className:
+        "bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300",
+    },
+    ended_this_week: {
+      label: `⏰ Останній був ${row.lastActiveWeekday} ${row.lastActiveDdMm}`,
+      className:
+        "bg-orange-50 dark:bg-orange-950/60 border-orange-200 dark:border-orange-800/60 text-orange-800 dark:text-orange-300",
+    },
+  };
+
+  if (
+    row.renewalStatus === "ending_today" ||
+    row.renewalStatus === "ending_tomorrow" ||
+    row.renewalStatus === "ended_this_week"
+  ) {
+    const cfg = map[row.renewalStatus];
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${cfg.className}`}
+      >
+        {cfg.label}
+      </span>
+    );
+  }
+
+  if (row.lastActiveDdMm && row.lastActiveWeekday) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+        До {row.lastActiveWeekday} {row.lastActiveDdMm}
+      </span>
+    );
+  }
+
+  return null;
+}
+
+export default function WeekSummaryClient({
+  summary,
+  todayYmd,
+  currentWeekMondayYmd,
+  openWeekMondayYmd,
+}: Props) {
+  const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const legacyClientsCount = useMemo(
+    () => summary.clients.filter((c) => c.hasLegacyBot).length,
+    [summary.clients],
+  );
+
+  const filteredClients = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return summary.clients.filter((row) => {
+      if (
+        activeTab === "renewal" &&
+        row.renewalStatus !== "ending_today" &&
+        row.renewalStatus !== "ending_tomorrow" &&
+        row.renewalStatus !== "ended_this_week"
+      ) {
+        return false;
+      }
+      if (activeTab === "unpaid" && !row.hasUnpaid) return false;
+      if (activeTab === "legacy" && !row.hasLegacyBot) return false;
+
+      if (!q) return true;
+      const haystack = [
+        row.name,
+        row.phone,
+        row.chatId || "",
+        ...row.orders.map((o) => `${o.id} ${o.shortId} ${o.packageType}`),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [activeTab, searchQuery, summary.clients]);
+
+  const isCurrentWeek = summary.mondayYmd === currentWeekMondayYmd;
+  const isOpenWeek = Boolean(openWeekMondayYmd && summary.mondayYmd === openWeekMondayYmd);
+
+  return (
+    <div className="space-y-6">
+      {/* Week Switcher Bar */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link
+            href={`/admin/week?week=${summary.prevMondayYmd}`}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Попередній</span>
+          </Link>
+
+          <div className="inline-flex items-center gap-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2 text-sm font-black">
+            <CalendarDays className="w-4 h-4" />
+            <span>{summary.weekRangeLabel}</span>
+            {isCurrentWeek && (
+              <span className="rounded-md bg-emerald-500/25 text-emerald-200 dark:bg-emerald-600/20 dark:text-emerald-800 px-1.5 py-0.5 text-[10px] font-bold">
+                Поточний
+              </span>
+            )}
+          </div>
+
+          <Link
+            href={`/admin/week?week=${summary.nextMondayYmd}`}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+          >
+            <span>Наступний</span>
+            <ChevronRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {!isCurrentWeek && (
+            <Link
+              href={`/admin/week?week=${currentWeekMondayYmd}`}
+              className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition"
+            >
+              До поточного тижня
+            </Link>
+          )}
+          {openWeekMondayYmd && !isOpenWeek && (
+            <Link
+              href={`/admin/week?week=${openWeekMondayYmd}`}
+              className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition"
+            >
+              До відкритого тижня ({openWeekMondayYmd.slice(8, 10)}.{openWeekMondayYmd.slice(5, 7)})
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span>Клієнтів на тижні</span>
+            <Users className="w-4 h-4 text-emerald-500" />
+          </div>
+          <div className="mt-2 text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100">
+            {summary.totals.clientsCount}
+          </div>
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Замовлень: <b>{summary.totals.ordersCount}</b>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span>Раціоно-днів</span>
+            <CalendarDays className="w-4 h-4 text-indigo-500" />
+          </div>
+          <div className="mt-2 text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100">
+            {summary.totals.activeDaysTotal}
+          </div>
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Активних доставок за {summary.weekRangeLabel}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span>Сума за тиждень</span>
+            <Wallet className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="mt-2 text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100">
+            {summary.totals.totalRevenue.toLocaleString("uk-UA")} ₴
+          </div>
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Оплачено: <b className="text-emerald-600 dark:text-emerald-400">{summary.totals.paidRevenue.toLocaleString("uk-UA")} ₴</b>
+            {summary.totals.unpaidRevenue > 0 && (
+              <>
+                {" · "}Очікує: <b className="text-amber-600 dark:text-amber-400">{summary.totals.unpaidRevenue.toLocaleString("uk-UA")} ₴</b>
+              </>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab((prev) => (prev === "renewal" ? "all" : "renewal"))}
+          className={`text-left rounded-2xl border p-4 shadow-2xs transition cursor-pointer ${
+            activeTab === "renewal"
+              ? "border-amber-400 bg-amber-50/70 dark:bg-amber-950/40 dark:border-amber-600"
+              : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-300 dark:hover:border-amber-700"
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span>На продовження</span>
+            <BellRing className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="mt-2 text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400">
+            {summary.totals.renewalCandidatesCount}
+          </div>
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Закінчуються й ще не продовжили
+          </div>
+        </button>
+      </div>
+
+      {/* Filters & Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("all")}
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+              activeTab === "all"
+                ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-xs"
+                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+            }`}
+          >
+            Всі ({summary.totals.clientsCount})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("renewal")}
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+              activeTab === "renewal"
+                ? "bg-amber-600 text-white shadow-xs"
+                : "bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+            }`}
+          >
+            🔔 На продовження ({summary.totals.renewalCandidatesCount})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("unpaid")}
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+              activeTab === "unpaid"
+                ? "bg-rose-600 text-white shadow-xs"
+                : "bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+            }`}
+          >
+            ⏳ Неоплачені ({summary.totals.unpaidClientsCount})
+          </button>
+
+          {legacyClientsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("legacy")}
+              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                activeTab === "legacy"
+                  ? "bg-fuchsia-600 text-white shadow-xs"
+                  : "bg-white dark:bg-slate-900 text-fuchsia-700 dark:text-fuchsia-300 border border-fuchsia-200 dark:border-fuchsia-800/60 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950/40"
+              }`}
+            >
+              🤖 Старий бот ({legacyClientsCount})
+            </button>
+          )}
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Пошук: ім'я, телефон, пакет, ID..."
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition"
+          />
+        </div>
+      </div>
+
+      {/* Empty State */}
+      {filteredClients.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center shadow-sm">
+          <div className="text-4xl mb-2">🗓️</div>
+          <p className="text-base font-bold text-slate-800 dark:text-slate-100">
+            За цим фільтром клієнтів на тиждень {summary.weekRangeLabel} не знайдено
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Спробуйте переключити тиждень або скинути фільтр.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Mobile Cards */}
+          <div className="space-y-3 lg:hidden">
+            {filteredClients.map((row) => (
+              <div
+                key={row.userId}
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-1.5">
+                      <span>{row.name}</span>
+                      {row.hasLegacyBot && (
+                        <span className="rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/60 border border-fuchsia-200 dark:border-fuchsia-800/60 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-700 dark:text-fuchsia-300">
+                          🤖 Старий бот
+                        </span>
+                      )}
+                      {row.hasDnipro && (
+                        <span className="rounded-md bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/60 px-1.5 py-0.5 text-[10px] font-black text-sky-700 dark:text-sky-300">
+                          📍 Дніпро
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                      {row.phone}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="inline-flex items-center rounded-lg bg-emerald-100 dark:bg-emerald-950/70 px-2.5 py-1 text-xs font-black text-emerald-800 dark:text-emerald-300">
+                      {formatUkrainianDaysPhrase(row.activeDaysCount)}
+                    </div>
+                    {row.orders.length > 1 && (
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {row.orders.length} замовлення
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 7-day strip */}
+                <div className="grid grid-cols-7 gap-1">
+                  {row.days.map((day) => {
+                    const isToday = day.ymd === todayYmd;
+                    return (
+                      <div
+                        key={day.ymd}
+                        title={
+                          day.status === "active"
+                            ? `${day.shortWeekday} ${day.ddmm}: ${day.packages.join(", ")}`
+                            : day.status === "cancelled"
+                              ? `${day.shortWeekday} ${day.ddmm}: скасовано`
+                              : `${day.shortWeekday} ${day.ddmm}: немає доставки`
+                        }
+                        className={`rounded-lg py-1.5 text-center border text-[10px] font-bold ${
+                          day.status === "active"
+                            ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-400/60 text-emerald-800 dark:text-emerald-200"
+                            : day.status === "cancelled"
+                              ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/50 text-rose-500 line-through"
+                              : "bg-slate-50 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800 text-slate-400"
+                        } ${isToday ? "ring-2 ring-blue-500/60" : ""}`}
+                      >
+                        <div>{day.shortWeekday}</div>
+                        <div className="text-[9px] opacity-80">{day.ddmm}</div>
+                        <div className="mt-0.5">
+                          {day.status === "active"
+                            ? day.activeCount > 1
+                              ? `${day.activeCount}×`
+                              : "✓"
+                            : day.status === "cancelled"
+                              ? "✕"
+                              : "·"}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <RenewalBadge row={row} />
+                  {row.orders.map((ord) => (
+                    <Link
+                      key={ord.id}
+                      href={`/admin/orders?filter=all&q=${encodeURIComponent(ord.id)}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/50 px-2 py-1 text-[11px] font-bold text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition"
+                    >
+                      <span>{ord.packageType}</span>
+                      <span className="opacity-70">({ord.daysInWeek} дн.)</span>
+                      <span>{ord.isPaid || ord.price <= 0 ? "✅" : "⏳"}</span>
+                    </Link>
+                  ))}
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                  <div className="font-bold text-slate-800 dark:text-slate-200">
+                    {row.totalPrice > 0 ? `${row.totalPrice.toLocaleString("uk-UA")} ₴` : "Абонемент"}
+                    {row.hasUnpaid && (
+                      <span className="ml-1.5 text-amber-600 dark:text-amber-400 font-semibold">
+                        (очікує {row.unpaidPrice} ₴)
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {row.chatId && (
+                      <Link
+                        href={`/admin/broadcast?chatId=${encodeURIComponent(row.chatId)}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1.5 font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 transition"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Написати</span>
+                      </Link>
+                    )}
+                    <Link
+                      href={`/admin/orders?filter=all&q=${encodeURIComponent(row.phone || row.name)}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 transition"
+                    >
+                      <span>Замовлення</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden lg:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-3.5 pl-5 pr-3">Клієнт</th>
+                    <th className="py-3.5 px-3 text-center">Днів</th>
+                    {summary.weekDays.map((day) => {
+                      const isToday = day.ymd === todayYmd;
+                      return (
+                        <th
+                          key={day.ymd}
+                          className={`py-3.5 px-1.5 text-center w-14 ${
+                            isToday
+                              ? "bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300"
+                              : ""
+                          }`}
+                        >
+                          <div>{day.shortWeekday}</div>
+                          <div className="text-[10px] font-semibold opacity-75">
+                            {day.ddmm}
+                          </div>
+                        </th>
+                      );
+                    })}
+                    <th className="py-3.5 px-3">Продовження</th>
+                    <th className="py-3.5 px-3">Замовлення (посилання)</th>
+                    <th className="py-3.5 pl-3 pr-5 text-right">Дії</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
+                  {filteredClients.map((row) => (
+                    <tr
+                      key={row.userId}
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      {/* Client */}
+                      <td className="py-3.5 pl-5 pr-3 align-middle">
+                        <div className="font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-1.5">
+                          <span>{row.name}</span>
+                          {row.hasLegacyBot && (
+                            <span className="rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/60 border border-fuchsia-200 dark:border-fuchsia-800/60 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-700 dark:text-fuchsia-300">
+                              🤖
+                            </span>
+                          )}
+                          {row.hasDnipro && (
+                            <span className="rounded-md bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/60 px-1.5 py-0.5 text-[10px] font-black text-sky-700 dark:text-sky-300">
+                              📍 Дніпро
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                          {row.phone}
+                        </div>
+                      </td>
+
+                      {/* Days Count */}
+                      <td className="py-3.5 px-3 text-center align-middle whitespace-nowrap">
+                        <div className="inline-flex items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-950/70 px-3 py-1 text-xs font-black text-emerald-800 dark:text-emerald-300">
+                          {formatUkrainianDaysPhrase(row.activeDaysCount)}
+                        </div>
+                        {row.orders.length > 1 && (
+                          <div className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                            {row.orders.length} замовл.
+                          </div>
+                        )}
+                      </td>
+
+                      {/* 7-Day Matrix */}
+                      {row.days.map((day) => {
+                        const isToday = day.ymd === todayYmd;
+                        return (
+                          <td
+                            key={day.ymd}
+                            className={`py-3.5 px-1.5 text-center align-middle ${
+                              isToday ? "bg-blue-50/40 dark:bg-blue-950/20" : ""
+                            }`}
+                          >
+                            <div
+                              title={
+                                day.status === "active"
+                                  ? `${day.shortWeekday} ${day.ddmm}: ${day.packages.join(", ")}`
+                                  : day.status === "cancelled"
+                                    ? `${day.shortWeekday} ${day.ddmm}: скасовано`
+                                    : `${day.shortWeekday} ${day.ddmm}: немає доставки`
+                              }
+                              className={`mx-auto flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-black ${
+                                day.status === "active"
+                                  ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-400/70 text-emerald-700 dark:text-emerald-300"
+                                  : day.status === "cancelled"
+                                    ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-500"
+                                    : "bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 text-slate-300 dark:text-slate-600"
+                              }`}
+                            >
+                              {day.status === "active"
+                                ? day.activeCount > 1
+                                  ? `${day.activeCount}×`
+                                  : "✓"
+                                : day.status === "cancelled"
+                                  ? "✕"
+                                  : "·"}
+                            </div>
+                          </td>
+                        );
+                      })}
+
+                      {/* Renewal Status */}
+                      <td className="py-3.5 px-3 align-middle whitespace-nowrap">
+                        <RenewalBadge row={row} />
+                      </td>
+
+                      {/* Clickable Orders */}
+                      <td className="py-3.5 px-3 align-middle">
+                        <div className="flex flex-wrap gap-1.5">
+                          {row.orders.map((ord) => (
+                            <Link
+                              key={ord.id}
+                              href={`/admin/orders?filter=all&q=${encodeURIComponent(ord.id)}`}
+                              title={`Відкрити замовлення #${ord.shortId} (${ord.packageType}, ${ord.price} ₴)`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/50 px-2 py-1 text-[11px] font-bold text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap"
+                            >
+                              <span className="font-mono text-[10px] opacity-70">
+                                #{ord.shortId}
+                              </span>
+                              <span>{ord.packageType}</span>
+                              <span className="opacity-75">({ord.daysInWeek} дн.)</span>
+                              {ord.price > 0 ? (
+                                <span
+                                  className={
+                                    ord.isPaid
+                                      ? "text-emerald-600 dark:text-emerald-400"
+                                      : "text-amber-600 dark:text-amber-400"
+                                  }
+                                >
+                                  {ord.price}₴ {ord.isPaid ? "✅" : "⏳"}
+                                </span>
+                              ) : (
+                                <span className="text-blue-600 dark:text-blue-400">
+                                  🎟️
+                                </span>
+                              )}
+                            </Link>
+                          ))}
+                        </div>
+                        {row.hasUnpaid && (
+                          <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                            <Clock className="w-3 h-3" />
+                            <span>Очікує оплати: {row.unpaidPrice.toLocaleString("uk-UA")} ₴</span>
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3.5 pl-3 pr-5 text-right align-middle whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {row.chatId && (
+                            <Link
+                              href={`/admin/broadcast?chatId=${encodeURIComponent(row.chatId)}`}
+                              title="Написати клієнту особисте повідомлення в Telegram"
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1.5 text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              <span>Написати</span>
+                            </Link>
+                          )}
+                          <Link
+                            href={`/admin/orders?filter=all&q=${encodeURIComponent(row.phone || row.name)}`}
+                            title="Показати всі замовлення клієнта"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                          >
+                            <span>Замовлення</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

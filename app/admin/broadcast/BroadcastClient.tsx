@@ -72,6 +72,7 @@ interface Props {
   clients: BroadcastUser[];
   initialBroadcasts?: BroadcastHistoryItem[];
   initialTemplateId?: string;
+  initialChatId?: string;
   weekRangeLabel?: string;
   hasLegacyBot?: boolean;
 }
@@ -252,6 +253,7 @@ export default function BroadcastClient({
   clients,
   initialBroadcasts,
   initialTemplateId,
+  initialChatId,
   weekRangeLabel,
   hasLegacyBot = false,
 }: Props) {
@@ -271,11 +273,20 @@ export default function BroadcastClient({
     return match ? match.snippet : "";
   }, [initialTemplateId, templates]);
 
-  const [mode, setMode] = useState<"all" | "single">("all");
+  const initialMatchedClient = useMemo(() => {
+    if (!initialChatId) return null;
+    return clients.find((c) => c.chatId === initialChatId) ?? null;
+  }, [clients, initialChatId]);
+
+  const [mode, setMode] = useState<"all" | "single">(
+    initialMatchedClient ? "single" : "all",
+  );
   const [botChannel, setBotChannel] = useState<BroadcastBotChannel>(
     hasLegacyBot ? "smart" : "new_only",
   );
-  const [selectedClient, setSelectedClient] = useState<BroadcastUser | null>(null);
+  const [selectedClient, setSelectedClient] = useState<BroadcastUser | null>(
+    initialMatchedClient,
+  );
   
   const [content, setContent] = useState(initialPresetContent);
   const [showPresetBanner, setShowPresetBanner] = useState(Boolean(initialPresetContent));

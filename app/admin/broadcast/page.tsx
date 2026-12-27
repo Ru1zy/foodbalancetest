@@ -21,7 +21,7 @@ function formatShortWeekRange(mondayYmd: string): string {
 export default async function AdminBroadcastPage({
   searchParams,
 }: {
-  searchParams: Promise<{ template?: string }>;
+  searchParams: Promise<{ template?: string; chatId?: string }>;
 }) {
   const adminUser = await getAuthenticatedAdminUser();
 
@@ -65,6 +65,8 @@ export default async function AdminBroadcastPage({
   const hasLegacyBot = Boolean(process.env.LEGACY_BOT_TOKEN?.trim());
   const initialTemplateId =
     typeof resolvedParams?.template === "string" ? resolvedParams.template.trim() : undefined;
+  const initialChatId =
+    typeof resolvedParams?.chatId === "string" ? resolvedParams.chatId.trim() : undefined;
 
   return (
     <main className="min-h-[100dvh] bg-gray-50 dark:bg-slate-950 p-6 sm:p-8">
@@ -116,6 +118,7 @@ export default async function AdminBroadcastPage({
           clients={clientsWithTelegram}
           initialBroadcasts={recentBroadcasts}
           initialTemplateId={initialTemplateId}
+          initialChatId={initialChatId}
           weekRangeLabel={weekRangeLabel}
           hasLegacyBot={hasLegacyBot}
         />
