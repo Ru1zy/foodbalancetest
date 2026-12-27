@@ -400,7 +400,7 @@ summary:focus-visible,
 }
 
 /* High Contrast Mode (WCAG AAA): true high-contrast palette, solid surfaces, bold 2px borders, underlined links */
-html[data-high-contrast="true"] {
+html[data-high-contrast="true"]:not(.dark) {
   --background: #ffffff;
   --foreground: #000000;
 }
@@ -410,7 +410,7 @@ html.dark[data-high-contrast="true"] {
   --foreground: #ffffff;
 }
 
-html[data-high-contrast="true"] body {
+html[data-high-contrast="true"]:not(.dark) body {
   background-color: #ffffff !important;
   color: #000000 !important;
 }
@@ -426,11 +426,11 @@ html[data-high-contrast="true"] .animate-blob {
   display: none !important;
 }
 
-html[data-high-contrast="true"] header,
-html[data-high-contrast="true"] footer,
-html[data-high-contrast="true"] aside,
-html[data-high-contrast="true"] .glass-panel,
-html[data-high-contrast="true"] .bento-card {
+html[data-high-contrast="true"]:not(.dark) header,
+html[data-high-contrast="true"]:not(.dark) footer,
+html[data-high-contrast="true"]:not(.dark) aside,
+html[data-high-contrast="true"]:not(.dark) .glass-panel,
+html[data-high-contrast="true"]:not(.dark) .bento-card {
   background: #ffffff !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -451,46 +451,76 @@ html.dark[data-high-contrast="true"] .bento-card {
 }
 
 /* Strengthen card & panel borders so blocks separate crisply */
-html[data-high-contrast="true"] .border,
-html[data-high-contrast="true"] .border-2 {
+html[data-high-contrast="true"]:not(.dark) .border,
+html[data-high-contrast="true"]:not(.dark) .border-2 {
   border-width: 2px !important;
-  border-color: #0f172a !important;
+  border-color: #000000 !important;
 }
 
 html.dark[data-high-contrast="true"] .border,
 html.dark[data-high-contrast="true"] .border-2 {
   border-width: 2px !important;
-  border-color: #f8fafc !important;
+  border-color: #ffffff !important;
 }
 
 /* Eliminate faded/muted text in both light & dark themes */
-html[data-high-contrast="true"] .text-slate-400,
-html[data-high-contrast="true"] .text-gray-400,
-html[data-high-contrast="true"] .text-slate-500,
-html[data-high-contrast="true"] .text-gray-500,
-html[data-high-contrast="true"] .text-slate-600,
-html[data-high-contrast="true"] .text-gray-600 {
+html[data-high-contrast="true"]:not(.dark) .text-slate-400,
+html[data-high-contrast="true"]:not(.dark) .text-gray-400,
+html[data-high-contrast="true"]:not(.dark) .text-zinc-400,
+html[data-high-contrast="true"]:not(.dark) .text-slate-500,
+html[data-high-contrast="true"]:not(.dark) .text-gray-500,
+html[data-high-contrast="true"]:not(.dark) .text-zinc-500,
+html[data-high-contrast="true"]:not(.dark) .text-slate-600,
+html[data-high-contrast="true"]:not(.dark) .text-gray-600,
+html[data-high-contrast="true"]:not(.dark) .text-zinc-600,
+html[data-high-contrast="true"]:not(.dark) .text-slate-700,
+html[data-high-contrast="true"]:not(.dark) .text-gray-700,
+html[data-high-contrast="true"]:not(.dark) .text-zinc-700 {
   color: #000000 !important;
   opacity: 1 !important;
 }
 
+html.dark[data-high-contrast="true"] .text-slate-200,
 html.dark[data-high-contrast="true"] .text-slate-300,
-html.dark[data-high-contrast="true"] .text-gray-300,
 html.dark[data-high-contrast="true"] .text-slate-400,
-html.dark[data-high-contrast="true"] .text-gray-400,
 html.dark[data-high-contrast="true"] .text-slate-500,
-html.dark[data-high-contrast="true"] .text-gray-500 {
+html.dark[data-high-contrast="true"] .text-gray-200,
+html.dark[data-high-contrast="true"] .text-gray-300,
+html.dark[data-high-contrast="true"] .text-gray-400,
+html.dark[data-high-contrast="true"] .text-gray-500,
+html.dark[data-high-contrast="true"] .text-zinc-200,
+html.dark[data-high-contrast="true"] .text-zinc-300,
+html.dark[data-high-contrast="true"] .text-zinc-400,
+html.dark[data-high-contrast="true"] .text-zinc-500,
+html.dark[data-high-contrast="true"] .dark\:text-slate-200,
+html.dark[data-high-contrast="true"] .dark\:text-slate-300,
+html.dark[data-high-contrast="true"] .dark\:text-slate-400,
+html.dark[data-high-contrast="true"] .dark\:text-slate-500,
+html.dark[data-high-contrast="true"] .dark\:text-gray-200,
+html.dark[data-high-contrast="true"] .dark\:text-gray-300,
+html.dark[data-high-contrast="true"] .dark\:text-gray-400,
+html.dark[data-high-contrast="true"] .dark\:text-gray-500,
+html.dark[data-high-contrast="true"] .dark\:text-zinc-200,
+html.dark[data-high-contrast="true"] .dark\:text-zinc-300,
+html.dark[data-high-contrast="true"] .dark\:text-zinc-400,
+html.dark[data-high-contrast="true"] .dark\:text-zinc-500 {
   color: #ffffff !important;
   opacity: 1 !important;
 }
 
 /* High-visibility inputs, buttons and underlined text links */
-html[data-high-contrast="true"] input,
-html[data-high-contrast="true"] select,
-html[data-high-contrast="true"] textarea {
+html[data-high-contrast="true"]:not(.dark) input,
+html[data-high-contrast="true"]:not(.dark) select,
+html[data-high-contrast="true"]:not(.dark) textarea {
   background-color: #ffffff !important;
   color: #000000 !important;
   border: 2px solid #000000 !important;
+}
+
+html[data-high-contrast="true"]:not(.dark) input::placeholder,
+html[data-high-contrast="true"]:not(.dark) textarea::placeholder {
+  color: #334155 !important;
+  opacity: 1 !important;
 }
 
 html.dark[data-high-contrast="true"] input,
@@ -499,6 +529,12 @@ html.dark[data-high-contrast="true"] textarea {
   background-color: #000000 !important;
   color: #ffffff !important;
   border: 2px solid #facc15 !important;
+}
+
+html.dark[data-high-contrast="true"] input::placeholder,
+html.dark[data-high-contrast="true"] textarea::placeholder {
+  color: #cbd5e1 !important;
+  opacity: 1 !important;
 }
 
 html[data-high-contrast="true"] button {
