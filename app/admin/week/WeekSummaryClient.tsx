@@ -34,8 +34,8 @@ type Props = {
 function RenewalBadge({ row }: { row: WeekClientRow }) {
   if (row.hasFutureOrders) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-        <CheckCircle2 className="w-3 h-3" />
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
         Вже продовжив
       </span>
     );
@@ -46,7 +46,7 @@ function RenewalBadge({ row }: { row: WeekClientRow }) {
     { label: string; className: string }
   > = {
     ending_today: {
-      label: "🔥 Останній день сьогодні",
+      label: "🔥 Останній сьогодні",
       className:
         "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300",
     },
@@ -70,7 +70,7 @@ function RenewalBadge({ row }: { row: WeekClientRow }) {
     const cfg = map[row.renewalStatus];
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${cfg.className}`}
+        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${cfg.className}`}
       >
         {cfg.label}
       </span>
@@ -79,7 +79,7 @@ function RenewalBadge({ row }: { row: WeekClientRow }) {
 
   if (row.lastActiveDdMm && row.lastActiveWeekday) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
         До {row.lastActiveWeekday} {row.lastActiveDdMm}
       </span>
     );
@@ -133,7 +133,7 @@ export default function WeekSummaryClient({
   const isOpenWeek = Boolean(openWeekMondayYmd && summary.mondayYmd === openWeekMondayYmd);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Week Switcher Bar */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
@@ -145,8 +145,8 @@ export default function WeekSummaryClient({
             <span>Попередній</span>
           </Link>
 
-          <div className="inline-flex items-center gap-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2 text-sm font-black">
-            <CalendarDays className="w-4 h-4" />
+          <div className="inline-flex items-center gap-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3.5 py-2 text-xs sm:text-sm font-black">
+            <CalendarDays className="w-4 h-4 shrink-0" />
             <span>{summary.weekRangeLabel}</span>
             {isCurrentWeek && (
               <span className="rounded-md bg-emerald-500/25 text-emerald-200 dark:bg-emerald-600/20 dark:text-emerald-800 px-1.5 py-0.5 text-[10px] font-bold">
@@ -186,10 +186,10 @@ export default function WeekSummaryClient({
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-            <span>Клієнтів на тижні</span>
-            <Users className="w-4 h-4 text-emerald-500" />
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span className="truncate">Клієнтів на тижні</span>
+            <Users className="w-4 h-4 text-emerald-500 shrink-0" />
           </div>
           <div className="mt-2 text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100">
             {summary.totals.clientsCount}
@@ -199,32 +199,38 @@ export default function WeekSummaryClient({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-            <span>Раціоно-днів</span>
-            <CalendarDays className="w-4 h-4 text-indigo-500" />
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span className="truncate">Раціоно-днів</span>
+            <CalendarDays className="w-4 h-4 text-indigo-500 shrink-0" />
           </div>
           <div className="mt-2 text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100">
             {summary.totals.activeDaysTotal}
           </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Активних доставок за {summary.weekRangeLabel}
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
+            Доставок за {summary.weekRangeLabel}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-            <span>Сума за тиждень</span>
-            <Wallet className="w-4 h-4 text-emerald-600" />
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span className="truncate">Сума за тиждень</span>
+            <Wallet className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100">
+          <div className="mt-2 text-xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 truncate">
             {summary.totals.totalRevenue.toLocaleString("uk-UA")} ₴
           </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Оплачено: <b className="text-emerald-600 dark:text-emerald-400">{summary.totals.paidRevenue.toLocaleString("uk-UA")} ₴</b>
+          <div className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-snug">
+            Оплачено:{" "}
+            <b className="text-emerald-600 dark:text-emerald-400">
+              {summary.totals.paidRevenue.toLocaleString("uk-UA")} ₴
+            </b>
             {summary.totals.unpaidRevenue > 0 && (
               <>
-                {" · "}Очікує: <b className="text-amber-600 dark:text-amber-400">{summary.totals.unpaidRevenue.toLocaleString("uk-UA")} ₴</b>
+                {" · "}Очікує:{" "}
+                <b className="text-amber-600 dark:text-amber-400">
+                  {summary.totals.unpaidRevenue.toLocaleString("uk-UA")} ₴
+                </b>
               </>
             )}
           </div>
@@ -233,15 +239,15 @@ export default function WeekSummaryClient({
         <button
           type="button"
           onClick={() => setActiveTab((prev) => (prev === "renewal" ? "all" : "renewal"))}
-          className={`text-left rounded-2xl border p-4 shadow-2xs transition cursor-pointer ${
+          className={`text-left rounded-2xl border p-4 shadow-2xs transition cursor-pointer min-w-0 ${
             activeTab === "renewal"
               ? "border-amber-400 bg-amber-50/70 dark:bg-amber-950/40 dark:border-amber-600"
               : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-300 dark:hover:border-amber-700"
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-            <span>На продовження</span>
-            <BellRing className="w-4 h-4 text-amber-500" />
+          <div className="flex items-center justify-between gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span className="truncate">На продовження</span>
+            <BellRing className="w-4 h-4 text-amber-500 shrink-0" />
           </div>
           <div className="mt-2 text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400">
             {summary.totals.renewalCandidatesCount}
@@ -331,98 +337,100 @@ export default function WeekSummaryClient({
         </div>
       ) : (
         <>
-          {/* Mobile Cards */}
-          <div className="space-y-3 lg:hidden">
+          {/* Responsive Cards for Mobile, Tablet & Compact Laptops (< xl / 1280px) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 xl:hidden">
             {filteredClients.map((row) => (
               <div
                 key={row.userId}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs space-y-3"
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs space-y-3 min-w-0 flex flex-col justify-between"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-1.5">
-                      <span>{row.name}</span>
-                      {row.hasLegacyBot && (
-                        <span className="rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/60 border border-fuchsia-200 dark:border-fuchsia-800/60 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-700 dark:text-fuchsia-300">
-                          🤖 Старий бот
-                        </span>
-                      )}
-                      {row.hasDnipro && (
-                        <span className="rounded-md bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/60 px-1.5 py-0.5 text-[10px] font-black text-sky-700 dark:text-sky-300">
-                          📍 Дніпро
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                      {row.phone}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="inline-flex items-center rounded-lg bg-emerald-100 dark:bg-emerald-950/70 px-2.5 py-1 text-xs font-black text-emerald-800 dark:text-emerald-300">
-                      {formatUkrainianDaysPhrase(row.activeDaysCount)}
-                    </div>
-                    {row.orders.length > 1 && (
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        {row.orders.length} замовлення
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-1.5 break-words">
+                        <span>{row.name}</span>
+                        {row.hasLegacyBot && (
+                          <span className="rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/60 border border-fuchsia-200 dark:border-fuchsia-800/60 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-700 dark:text-fuchsia-300">
+                            🤖 Старий бот
+                          </span>
+                        )}
+                        {row.hasDnipro && (
+                          <span className="rounded-md bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/60 px-1.5 py-0.5 text-[10px] font-black text-sky-700 dark:text-sky-300">
+                            📍 Дніпро
+                          </span>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 7-day strip */}
-                <div className="grid grid-cols-7 gap-1">
-                  {row.days.map((day) => {
-                    const isToday = day.ymd === todayYmd;
-                    return (
-                      <div
-                        key={day.ymd}
-                        title={
-                          day.status === "active"
-                            ? `${day.shortWeekday} ${day.ddmm}: ${day.packages.join(", ")}`
-                            : day.status === "cancelled"
-                              ? `${day.shortWeekday} ${day.ddmm}: скасовано`
-                              : `${day.shortWeekday} ${day.ddmm}: немає доставки`
-                        }
-                        className={`rounded-lg py-1.5 text-center border text-[10px] font-bold ${
-                          day.status === "active"
-                            ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-400/60 text-emerald-800 dark:text-emerald-200"
-                            : day.status === "cancelled"
-                              ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/50 text-rose-500 line-through"
-                              : "bg-slate-50 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800 text-slate-400"
-                        } ${isToday ? "ring-2 ring-blue-500/60" : ""}`}
-                      >
-                        <div>{day.shortWeekday}</div>
-                        <div className="text-[9px] opacity-80">{day.ddmm}</div>
-                        <div className="mt-0.5">
-                          {day.status === "active"
-                            ? day.activeCount > 1
-                              ? `${day.activeCount}×`
-                              : "✓"
-                            : day.status === "cancelled"
-                              ? "✕"
-                              : "·"}
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                        {row.phone}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="inline-flex items-center rounded-lg bg-emerald-100 dark:bg-emerald-950/70 px-2.5 py-1 text-xs font-black text-emerald-800 dark:text-emerald-300">
+                        {formatUkrainianDaysPhrase(row.activeDaysCount)}
+                      </div>
+                      {row.orders.length > 1 && (
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          {row.orders.length} замовл.
                         </div>
-                      </div>
-                    );
-                  })}
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 7-day strip */}
+                  <div className="grid grid-cols-7 gap-1">
+                    {row.days.map((day) => {
+                      const isToday = day.ymd === todayYmd;
+                      return (
+                        <div
+                          key={day.ymd}
+                          title={
+                            day.status === "active"
+                              ? `${day.shortWeekday} ${day.ddmm}: ${day.packages.join(", ")}`
+                              : day.status === "cancelled"
+                                ? `${day.shortWeekday} ${day.ddmm}: скасовано`
+                                : `${day.shortWeekday} ${day.ddmm}: немає доставки`
+                          }
+                          className={`rounded-lg py-1.5 text-center border text-[10px] font-bold ${
+                            day.status === "active"
+                              ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-400/60 text-emerald-800 dark:text-emerald-200"
+                              : day.status === "cancelled"
+                                ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/50 text-rose-500 line-through"
+                                : "bg-slate-50 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800 text-slate-400"
+                          } ${isToday ? "ring-2 ring-blue-500/60" : ""}`}
+                        >
+                          <div>{day.shortWeekday}</div>
+                          <div className="text-[9px] opacity-80">{day.ddmm}</div>
+                          <div className="mt-0.5">
+                            {day.status === "active"
+                              ? day.activeCount > 1
+                                ? `${day.activeCount}×`
+                                : "✓"
+                              : day.status === "cancelled"
+                                ? "✕"
+                                : "·"}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <RenewalBadge row={row} />
+                    {row.orders.map((ord) => (
+                      <Link
+                        key={ord.id}
+                        href={`/admin/orders?filter=all&q=${encodeURIComponent(ord.id)}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/50 px-2 py-1 text-[11px] font-bold text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition"
+                      >
+                        <span>{ord.packageType}</span>
+                        <span className="opacity-70">({ord.daysInWeek}д)</span>
+                        <span>{ord.isPaid || ord.price <= 0 ? "✅" : "⏳"}</span>
+                      </Link>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <RenewalBadge row={row} />
-                  {row.orders.map((ord) => (
-                    <Link
-                      key={ord.id}
-                      href={`/admin/orders?filter=all&q=${encodeURIComponent(ord.id)}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/50 px-2 py-1 text-[11px] font-bold text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition"
-                    >
-                      <span>{ord.packageType}</span>
-                      <span className="opacity-70">({ord.daysInWeek} дн.)</span>
-                      <span>{ord.isPaid || ord.price <= 0 ? "✅" : "⏳"}</span>
-                    </Link>
-                  ))}
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="font-bold text-slate-800 dark:text-slate-200">
                     {row.totalPrice > 0 ? `${row.totalPrice.toLocaleString("uk-UA")} ₴` : "Абонемент"}
                     {row.hasUnpaid && (
@@ -454,35 +462,20 @@ export default function WeekSummaryClient({
             ))}
           </div>
 
-          {/* Desktop Table */}
-          <div className="hidden lg:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          {/* Compact 4-Column Desktop Table (xl: 1280px+, fits cleanly alongside 288px sidebar with ZERO clipping) */}
+          <div className="hidden xl:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full table-auto text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <th className="py-3.5 pl-5 pr-3">Клієнт</th>
-                    <th className="py-3.5 px-3 text-center">Днів</th>
-                    {summary.weekDays.map((day) => {
-                      const isToday = day.ymd === todayYmd;
-                      return (
-                        <th
-                          key={day.ymd}
-                          className={`py-3.5 px-1.5 text-center w-14 ${
-                            isToday
-                              ? "bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300"
-                              : ""
-                          }`}
-                        >
-                          <div>{day.shortWeekday}</div>
-                          <div className="text-[10px] font-semibold opacity-75">
-                            {day.ddmm}
-                          </div>
-                        </th>
-                      );
-                    })}
-                    <th className="py-3.5 px-3">Продовження</th>
-                    <th className="py-3.5 px-3">Замовлення (посилання)</th>
-                    <th className="py-3.5 pl-3 pr-5 text-right">Дії</th>
+                    <th className="py-3 pl-4 pr-3 w-[22%]">Клієнт та статус</th>
+                    <th className="py-3 px-3 w-[28%]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Дні ({summary.weekRangeLabel})</span>
+                      </div>
+                    </th>
+                    <th className="py-3 px-3">Замовлення</th>
+                    <th className="py-3 pl-2 pr-4 text-right w-[130px]">Дії</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
@@ -491,12 +484,15 @@ export default function WeekSummaryClient({
                       key={row.userId}
                       className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      {/* Client */}
-                      <td className="py-3.5 pl-5 pr-3 align-middle">
-                        <div className="font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-1.5">
+                      {/* Col 1: Client + Renewal Status */}
+                      <td className="py-3 pl-4 pr-3 align-middle">
+                        <div className="font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-1 leading-snug">
                           <span>{row.name}</span>
                           {row.hasLegacyBot && (
-                            <span className="rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/60 border border-fuchsia-200 dark:border-fuchsia-800/60 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-700 dark:text-fuchsia-300">
+                            <span
+                              title="Замовлення зі старого бота"
+                              className="rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/60 border border-fuchsia-200 dark:border-fuchsia-800/60 px-1 py-0.5 text-[10px] font-black text-fuchsia-700 dark:text-fuchsia-300"
+                            >
                               🤖
                             </span>
                           )}
@@ -506,68 +502,67 @@ export default function WeekSummaryClient({
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                           {row.phone}
                         </div>
-                      </td>
-
-                      {/* Days Count */}
-                      <td className="py-3.5 px-3 text-center align-middle whitespace-nowrap">
-                        <div className="inline-flex items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-950/70 px-3 py-1 text-xs font-black text-emerald-800 dark:text-emerald-300">
-                          {formatUkrainianDaysPhrase(row.activeDaysCount)}
+                        <div className="mt-1.5">
+                          <RenewalBadge row={row} />
                         </div>
-                        {row.orders.length > 1 && (
-                          <div className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                            {row.orders.length} замовл.
-                          </div>
-                        )}
                       </td>
 
-                      {/* 7-Day Matrix */}
-                      {row.days.map((day) => {
-                        const isToday = day.ymd === todayYmd;
-                        return (
-                          <td
-                            key={day.ymd}
-                            className={`py-3.5 px-1.5 text-center align-middle ${
-                              isToday ? "bg-blue-50/40 dark:bg-blue-950/20" : ""
-                            }`}
-                          >
-                            <div
-                              title={
-                                day.status === "active"
-                                  ? `${day.shortWeekday} ${day.ddmm}: ${day.packages.join(", ")}`
-                                  : day.status === "cancelled"
-                                    ? `${day.shortWeekday} ${day.ddmm}: скасовано`
-                                    : `${day.shortWeekday} ${day.ddmm}: немає доставки`
-                              }
-                              className={`mx-auto flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-black ${
-                                day.status === "active"
-                                  ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-400/70 text-emerald-700 dark:text-emerald-300"
-                                  : day.status === "cancelled"
-                                    ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-500"
-                                    : "bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 text-slate-300 dark:text-slate-600"
-                              }`}
-                            >
-                              {day.status === "active"
-                                ? day.activeCount > 1
-                                  ? `${day.activeCount}×`
-                                  : "✓"
-                                : day.status === "cancelled"
-                                  ? "✕"
-                                  : "·"}
-                            </div>
-                          </td>
-                        );
-                      })}
-
-                      {/* Renewal Status */}
-                      <td className="py-3.5 px-3 align-middle whitespace-nowrap">
-                        <RenewalBadge row={row} />
+                      {/* Col 2: Compact 7-Day Matrix + Count */}
+                      <td className="py-3 px-3 align-middle">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="inline-flex items-center rounded-lg bg-emerald-100 dark:bg-emerald-950/70 px-2 py-0.5 text-xs font-black text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+                            {formatUkrainianDaysPhrase(row.activeDaysCount)}
+                          </span>
+                          {row.orders.length > 1 && (
+                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              · {row.orders.length} замовл.
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-7 gap-1 max-w-[260px]">
+                          {row.days.map((day) => {
+                            const isToday = day.ymd === todayYmd;
+                            return (
+                              <div
+                                key={day.ymd}
+                                title={
+                                  day.status === "active"
+                                    ? `${day.shortWeekday} ${day.ddmm}: ${day.packages.join(", ")}`
+                                    : day.status === "cancelled"
+                                      ? `${day.shortWeekday} ${day.ddmm}: скасовано`
+                                      : `${day.shortWeekday} ${day.ddmm}: немає доставки`
+                                }
+                                className={`flex flex-col items-center justify-center rounded-md border py-1 text-[10px] font-extrabold leading-none ${
+                                  day.status === "active"
+                                    ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-400/70 text-emerald-700 dark:text-emerald-300"
+                                    : day.status === "cancelled"
+                                      ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-500"
+                                      : "bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 text-slate-400 dark:text-slate-600"
+                                } ${isToday ? "ring-1 ring-blue-500" : ""}`}
+                              >
+                                <span className="text-[9px] font-bold opacity-80">
+                                  {day.shortWeekday}
+                                </span>
+                                <span className="mt-0.5 text-[11px]">
+                                  {day.status === "active"
+                                    ? day.activeCount > 1
+                                      ? `${day.activeCount}×`
+                                      : "✓"
+                                    : day.status === "cancelled"
+                                      ? "✕"
+                                      : "·"}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </td>
 
-                      {/* Clickable Orders */}
-                      <td className="py-3.5 px-3 align-middle">
+                      {/* Col 3: Clickable Orders */}
+                      <td className="py-3 px-3 align-middle">
                         <div className="flex flex-wrap gap-1.5">
                           {row.orders.map((ord) => (
                             <Link
@@ -576,11 +571,11 @@ export default function WeekSummaryClient({
                               title={`Відкрити замовлення #${ord.shortId} (${ord.packageType}, ${ord.price} ₴)`}
                               className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/50 px-2 py-1 text-[11px] font-bold text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap"
                             >
-                              <span className="font-mono text-[10px] opacity-70">
+                              <span className="font-mono text-[10px] opacity-65">
                                 #{ord.shortId}
                               </span>
                               <span>{ord.packageType}</span>
-                              <span className="opacity-75">({ord.daysInWeek} дн.)</span>
+                              <span className="opacity-75">({ord.daysInWeek}д)</span>
                               {ord.price > 0 ? (
                                 <span
                                   className={
@@ -601,32 +596,34 @@ export default function WeekSummaryClient({
                         </div>
                         {row.hasUnpaid && (
                           <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                            <Clock className="w-3 h-3" />
-                            <span>Очікує оплати: {row.unpaidPrice.toLocaleString("uk-UA")} ₴</span>
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>
+                              Очікує: {row.unpaidPrice.toLocaleString("uk-UA")} ₴
+                            </span>
                           </div>
                         )}
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3.5 pl-3 pr-5 text-right align-middle whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                      {/* Col 4: Stacked Compact Actions (zero horizontal overflow) */}
+                      <td className="py-3 pl-2 pr-4 text-right align-middle">
+                        <div className="inline-flex flex-col items-stretch gap-1.5 w-[112px]">
                           {row.chatId && (
                             <Link
                               href={`/admin/broadcast?chatId=${encodeURIComponent(row.chatId)}`}
                               title="Написати клієнту особисте повідомлення в Telegram"
-                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1.5 text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition"
+                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition whitespace-nowrap"
                             >
-                              <MessageSquare className="w-3.5 h-3.5" />
+                              <MessageSquare className="w-3 h-3 shrink-0" />
                               <span>Написати</span>
                             </Link>
                           )}
                           <Link
                             href={`/admin/orders?filter=all&q=${encodeURIComponent(row.phone || row.name)}`}
                             title="Показати всі замовлення клієнта"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap"
                           >
                             <span>Замовлення</span>
-                            <ExternalLink className="w-3 h-3" />
+                            <ExternalLink className="w-3 h-3 shrink-0" />
                           </Link>
                         </div>
                       </td>
