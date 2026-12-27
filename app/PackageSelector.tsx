@@ -609,17 +609,17 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
           <div
             title={ct.badge || "Спецпропозиція"}
-            className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-amber-500/95 border border-amber-300/40 text-[10px] sm:text-xs font-black text-white shadow-sm max-w-[60%] truncate"
+            className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-amber-500/95 border border-amber-300/40 text-[11px] sm:text-xs font-black text-white shadow-sm max-w-[60%] truncate"
           >
             {ct.badge || "🔥 Лімітований"}
           </div>
           <div className="absolute top-3 right-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-right shadow-sm shrink-0 whitespace-nowrap">
             <span className="text-xs font-black text-white">{pkg.price}</span>{" "}
-            <span className="text-[10px] text-gray-300 font-medium">{priceUnitLabel}</span>
+            <span className="text-[11px] text-gray-300 font-medium">{priceUnitLabel}</span>
           </div>
 
           <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
-            <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-bold text-amber-200 flex items-center gap-1 shadow-sm truncate">
+            <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-bold text-amber-200 flex items-center gap-1 shadow-sm truncate">
               <span>{ct.menuMode === "fixed" ? "🔒" : ct.menuMode === "custom_selectable" ? "✨" : "🍽️"}</span>
               <span className="truncate">
                 {ct.menuMode === "fixed"
@@ -634,7 +634,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                   e.stopPropagation();
                   openLightbox(pkg.imageUrl!, pkg.title);
                 }}
-                className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-amber-600 border border-white/20 text-[10px] sm:text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm shrink-0 active:scale-95"
+                className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-amber-600 border border-white/20 text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm shrink-0 active:scale-95"
               >
                 <span>📋</span>
                 <span>Деталі</span>
@@ -712,7 +712,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                   alt={activeCustomFolder.title}
                   className="h-full w-auto max-w-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
                 />
-                <span className="absolute bottom-2 right-2 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                <span className="absolute bottom-2 right-2 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] font-bold text-white">
                   🔍 Збільшити
                 </span>
               </button>
@@ -899,17 +899,21 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                   <span className="hidden sm:inline">← Попередній слайд</span>
                 </button>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-0.5">
                   {sushkaSlides.map((_, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setActiveSlideIndex(idx)}
-                      className={`h-2.5 rounded-full transition-all ${
-                        idx === activeSlideIndex ? "w-6 bg-emerald-500" : "w-2.5 bg-gray-300 dark:bg-slate-700"
-                      }`}
-                      aria-label={`Slide ${idx + 1}`}
-                    />
+                      className="inline-flex h-8 min-w-8 items-center justify-center rounded-full cursor-pointer"
+                      aria-label={`Слайд ${idx + 1}`}
+                    >
+                      <span
+                        className={`h-2.5 rounded-full transition-all ${
+                          idx === activeSlideIndex ? "w-6 bg-emerald-500" : "w-2.5 bg-gray-300 dark:bg-slate-700"
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
 
@@ -962,17 +966,17 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
                     <div
                       title="3 прийоми їжі"
-                      className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[10px] sm:text-xs font-bold text-emerald-300 shadow-sm max-w-[65%] truncate"
+                      className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[11px] sm:text-xs font-bold text-emerald-300 shadow-sm max-w-[65%] truncate"
                     >
                       3 прийоми їжі
                     </div>
                     <div className="absolute top-3 right-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-right shadow-sm shrink-0 whitespace-nowrap">
                       <span className="text-xs font-black text-white">{xsOption.price}</span>{" "}
-                      <span className="text-[10px] text-gray-400 font-medium">/ день</span>
+                      <span className="text-[11px] text-gray-300 font-medium">/ день</span>
                     </div>
 
                     <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none">
-                      <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
+                      <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
                         <span>🔍</span>
                         <span>Фото страв</span>
                       </div>
@@ -982,7 +986,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                           e.stopPropagation();
                           openLightbox(xsFlyer, "Ціни та знижки: Сушка XS");
                         }}
-                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-emerald-600 border border-white/20 text-[10px] sm:text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
+                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-emerald-600 border border-white/20 text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
                       >
                         <span>📋</span>
                         <span>Таблиця цін</span>
@@ -1051,17 +1055,17 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
                     <div
                       title="4 прийоми їжі"
-                      className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[10px] sm:text-xs font-bold text-blue-300 shadow-sm max-w-[65%] truncate"
+                      className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[11px] sm:text-xs font-bold text-blue-300 shadow-sm max-w-[65%] truncate"
                     >
                       4 прийоми їжі
                     </div>
                     <div className="absolute top-3 right-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-right shadow-sm shrink-0 whitespace-nowrap">
                       <span className="text-xs font-black text-white">{sOption.price}</span>{" "}
-                      <span className="text-[10px] text-gray-400 font-medium">/ день</span>
+                      <span className="text-[11px] text-gray-300 font-medium">/ день</span>
                     </div>
 
                     <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none">
-                      <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
+                      <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
                         <span>🔍</span>
                         <span>Фото страв</span>
                       </div>
@@ -1071,7 +1075,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                           e.stopPropagation();
                           openLightbox(sFlyer, "Ціни та знижки: Сушка S");
                         }}
-                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-blue-600 border border-white/20 text-[10px] sm:text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
+                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-blue-600 border border-white/20 text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
                       >
                         <span>📋</span>
                         <span>Таблиця цін</span>
@@ -1140,17 +1144,17 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
                     <div
                       title="4 прийоми • 1.5x"
-                      className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[10px] sm:text-xs font-bold text-amber-300 shadow-sm max-w-[65%] truncate"
+                      className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[11px] sm:text-xs font-bold text-amber-300 shadow-sm max-w-[65%] truncate"
                     >
                       4 прийоми • 1.5x
                     </div>
                     <div className="absolute top-3 right-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-right shadow-sm shrink-0 whitespace-nowrap">
                       <span className="text-xs font-black text-white">{mOption.price}</span>{" "}
-                      <span className="text-[10px] text-gray-400 font-medium">/ день</span>
+                      <span className="text-[11px] text-gray-300 font-medium">/ день</span>
                     </div>
 
                     <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none">
-                      <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
+                      <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
                         <span>🔍</span>
                         <span>Фото страв</span>
                       </div>
@@ -1160,7 +1164,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                           e.stopPropagation();
                           openLightbox(mFlyer, "Ціни та знижки: Сушка M");
                         }}
-                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-amber-600 border border-white/20 text-[10px] sm:text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
+                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-amber-600 border border-white/20 text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
                       >
                         <span>📋</span>
                         <span>Таблиця цін</span>
@@ -1328,7 +1332,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
                   <div
                     title="Експрес-програма"
-                    className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[10px] sm:text-xs font-black text-amber-300 shadow-sm flex items-center gap-1 max-w-[65%] truncate"
+                    className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-[11px] sm:text-xs font-black text-amber-300 shadow-sm flex items-center gap-1 max-w-[65%] truncate"
                   >
                     <span>🔥</span>
                     <span className="truncate">Експрес-програма</span>
@@ -1337,15 +1341,15 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                     <span className="text-xs font-black text-white">
                       {sushkaPriceRange ? `від ${sushkaPriceRange.replace(/\s*₴$/, "").split("–")[0]} ₴` : "від 710 ₴"}
                     </span>{" "}
-                    <span className="text-[10px] text-gray-400 font-medium">/ день</span>
+                    <span className="text-[11px] text-gray-300 font-medium">/ день</span>
                   </div>
 
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none">
-                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
+                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
                       <span>🥗</span>
                       <span>3–4 прийоми</span>
                     </div>
-                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-emerald-950/95 border border-emerald-500/30 text-[10px] sm:text-[11px] font-bold text-emerald-200 opacity-95 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-sm">
+                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-emerald-950/95 border border-emerald-500/30 text-[11px] font-bold text-emerald-200 opacity-95 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-sm">
                       <span>Деталі та тарифи</span>
                       <span>→</span>
                     </div>
@@ -1422,7 +1426,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
                   <div
                     title={folder.badge}
-                    className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-amber-500/95 border border-amber-300/40 text-[10px] sm:text-xs font-black text-white shadow-sm max-w-[60%] truncate"
+                    className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-amber-500/95 border border-amber-300/40 text-[11px] sm:text-xs font-black text-white shadow-sm max-w-[60%] truncate"
                   >
                     {folder.badge}
                   </div>
@@ -1431,7 +1435,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                   </div>
 
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
-                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-bold text-amber-200 flex items-center gap-1 shadow-sm">
+                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-bold text-amber-200 flex items-center gap-1 shadow-sm">
                       <span>📦</span>
                       <span>
                         {folder.children.length}{" "}
@@ -1442,7 +1446,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                             : "варіантів"}
                       </span>
                     </div>
-                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-amber-950/90 border border-amber-400/35 text-[10px] sm:text-[11px] font-bold text-amber-200 flex items-center gap-1 shadow-sm">
+                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-amber-950/90 border border-amber-400/35 text-[11px] font-bold text-amber-200 flex items-center gap-1 shadow-sm">
                       <span>Відкрити</span>
                       <span>→</span>
                     </div>
@@ -1530,7 +1534,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
                   <div
                     title="Конструктор"
-                    className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-purple-400/20 text-[10px] sm:text-xs font-black text-purple-300 shadow-sm flex items-center gap-1 max-w-[65%] truncate"
+                    className="absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-purple-400/20 text-[11px] sm:text-xs font-black text-purple-300 shadow-sm flex items-center gap-1 max-w-[65%] truncate"
                   >
                     <span>✨</span>
                     <span className="truncate">Конструктор</span>
@@ -1540,7 +1544,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                   </div>
 
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none">
-                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-medium text-purple-200 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
+                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-medium text-purple-200 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
                       <span>🔍</span>
                       <span>Фото страв</span>
                     </div>
@@ -1550,7 +1554,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                         e.stopPropagation();
                         openLightbox(overviewFlyer, "Огляд програм Balance Food та калоражу");
                       }}
-                      className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-purple-900/90 hover:bg-purple-700 border border-purple-300/30 text-[10px] sm:text-[11px] font-semibold text-purple-100 transition-all flex items-center gap-1 shadow-sm active:scale-95"
+                      className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-purple-900/90 hover:bg-purple-700 border border-purple-300/30 text-[11px] font-semibold text-purple-100 transition-all flex items-center gap-1 shadow-sm active:scale-95"
                     >
                       <span>📋</span>
                       <span>Калораж</span>
@@ -1618,17 +1622,17 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
 
                   <div
                     title={badgeInfo.text}
-                    className={`absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border ${badgeInfo.color} text-[10px] sm:text-xs font-bold shadow-sm max-w-[65%] truncate`}
+                    className={`absolute top-3 left-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border ${badgeInfo.color} text-[11px] sm:text-xs font-bold shadow-sm max-w-[65%] truncate`}
                   >
                     {badgeInfo.text}
                   </div>
                   <div className="absolute top-3 right-3 z-20 px-2.5 py-1 sm:px-3 rounded-full bg-slate-900/90 border border-white/10 text-right shadow-sm shrink-0 whitespace-nowrap">
                     <span className="text-xs font-black text-white">{pkg.price}</span>{" "}
-                    <span className="text-[10px] text-gray-400 font-medium">/ день</span>
+                    <span className="text-[11px] text-gray-300 font-medium">/ день</span>
                   </div>
 
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none">
-                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
+                    <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-medium text-white/90 flex items-center gap-1 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
                       <span>🔍</span>
                       <span>Фото страв</span>
                     </div>
@@ -1639,7 +1643,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                           e.stopPropagation();
                           openLightbox(flyerUrl, `Ціни та знижки: ${pkg.title}`);
                         }}
-                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-emerald-600 border border-white/20 text-[10px] sm:text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
+                        className="pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-black/80 hover:bg-emerald-600 border border-white/20 text-[11px] font-semibold text-white transition-all flex items-center gap-1 shadow-sm active:scale-95"
                       >
                         <span>📋</span>
                         <span>Таблиця цін</span>
@@ -1686,7 +1690,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                     <button
                       type="button"
                       onClick={() => openLightbox(extraCaloriesFlyer, "Раціони понад 2500 ккал (+35 грн/100 ккал)")}
-                      className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-800/40 text-[10px] sm:text-[11px] text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition"
+                      className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-800/40 text-[11px] text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition"
                     >
                       <span className="flex items-center gap-1 font-semibold">
                         <span>⚡</span>
@@ -1746,7 +1750,7 @@ export default function PackageSelector({ tariffs, onSushkaViewChange, promoMate
                 <div className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-slate-900/90 border border-white/10 text-[11px] font-bold text-emerald-300 shadow-sm">
                   {item.tag}
                 </div>
-                <div className="absolute bottom-2.5 right-2.5 z-20 px-2 py-1 rounded-lg bg-black/75 border border-white/15 text-[10px] font-semibold text-white/90 opacity-90 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-sm">
+                <div className="absolute bottom-2.5 right-2.5 z-20 px-2 py-1 rounded-lg bg-black/75 border border-white/15 text-[11px] font-semibold text-white/90 opacity-90 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-sm">
                   <span>🔍</span>
                   <span>Збільшити</span>
                 </div>

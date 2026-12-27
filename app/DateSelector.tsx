@@ -287,7 +287,7 @@ export default function DateSelector({
               onClick={() => setDraftExtraKcal(0)}
               aria-label="Скинути додатковий калораж"
               title="Скинути до базових 2400 ккал"
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-200/80 dark:bg-amber-800/70 text-amber-900 dark:text-amber-100 hover:bg-amber-300 dark:hover:bg-amber-700 text-xs font-black transition cursor-pointer"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-200/80 dark:bg-amber-800/70 text-amber-900 dark:text-amber-100 hover:bg-amber-300 dark:hover:bg-amber-700 text-xs font-black transition cursor-pointer"
             >
               ✕
             </button>

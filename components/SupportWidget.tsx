@@ -125,7 +125,7 @@ export default function SupportWidget({
     <>
       {/* Floating Toggle Button */}
       {mounted && !isFloatingHidden && (
-        <div className="fixed bottom-20 sm:bottom-6 right-3 sm:right-6 z-40 group/widget select-none animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed fb-safe-widget-bottom right-3 sm:right-6 z-40 group/widget select-none animate-in fade-in zoom-in-95 duration-200">
           {/* Dismiss 'x' badge on hover or tap */}
           {!isOpen && (
             <button
@@ -133,9 +133,9 @@ export default function SupportWidget({
               onClick={handleDismissFloating}
               title="Сховати плаваючий віджет з екрану"
               aria-label="Сховати кнопку підтримки"
-              className="absolute -top-1.5 -left-1.5 z-50 flex h-5 w-5 sm:h-5.5 sm:w-5.5 items-center justify-center rounded-full bg-slate-900/90 dark:bg-slate-800 text-slate-300 hover:text-white hover:bg-rose-600 dark:hover:bg-rose-600 border border-slate-700/80 shadow-md transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer opacity-90 sm:opacity-0 sm:group-hover/widget:opacity-100"
+              className="absolute -top-2 -left-2 z-50 flex h-7 w-7 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-slate-900/90 dark:bg-slate-800 text-slate-300 hover:text-white hover:bg-rose-600 dark:hover:bg-rose-600 border border-slate-700/80 shadow-md transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer opacity-90 sm:opacity-0 sm:group-hover/widget:opacity-100"
             >
-              <X className="h-3 w-3 stroke-[2.5]" />
+              <X className="h-3.5 w-3.5 sm:h-3 sm:w-3 stroke-[2.5]" />
             </button>
           )}
 

@@ -264,7 +264,8 @@ export function CheckoutSummaryAside({
                         type="button"
                         onClick={() => decrementQuantity(item.id)}
                         disabled={item.quantity <= 1}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 shadow-sm transition hover:text-emerald-600 disabled:opacity-40"
+                        aria-label="Зменшити кількість порцій"
+                        className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 shadow-sm transition hover:text-emerald-600 disabled:opacity-40 cursor-pointer"
                       >
                         −
                       </button>
@@ -274,7 +275,8 @@ export function CheckoutSummaryAside({
                       <button
                         type="button"
                         onClick={() => incrementQuantity(item.id)}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 shadow-sm transition hover:text-emerald-600"
+                        aria-label="Збільшити кількість порцій"
+                        className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 shadow-sm transition hover:text-emerald-600 cursor-pointer"
                       >
                         +
                       </button>
@@ -317,7 +319,7 @@ export function CheckoutSummaryAside({
         {/* Render Current Draft Ration */}
         {(summaryDays.length > 0 || selectedPackageRaw) && (
           <div className="overflow-hidden rounded-2xl border-2 border-emerald-400 dark:border-emerald-600 shadow-sm relative">
-            <div className="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] uppercase font-bold px-2 py-1 tracking-wider rounded-bl-lg">
+            <div className="absolute top-0 right-0 bg-emerald-500 text-white text-[11px] uppercase font-bold px-2.5 py-1 tracking-wider rounded-bl-lg">
               Формується
             </div>
             <div className="bg-white dark:bg-slate-900 px-5 py-5 pt-7">
@@ -390,7 +392,8 @@ export function CheckoutSummaryAside({
                         type="button"
                         onClick={decrementDraftQuantity}
                         disabled={draftQuantity <= 1}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 shadow-sm transition hover:text-emerald-600 disabled:opacity-40"
+                        aria-label="Зменшити кількість порцій"
+                        className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 shadow-sm transition hover:text-emerald-600 disabled:opacity-40 cursor-pointer"
                       >
                         −
                       </button>
@@ -400,7 +403,8 @@ export function CheckoutSummaryAside({
                       <button
                         type="button"
                         onClick={incrementDraftQuantity}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 shadow-sm transition hover:text-emerald-600"
+                        aria-label="Збільшити кількість порцій"
+                        className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 shadow-sm transition hover:text-emerald-600 cursor-pointer"
                       >
                         +
                       </button>

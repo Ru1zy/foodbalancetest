@@ -62,7 +62,7 @@ export function CheckoutPromoBox({
             onClear();
             setInputCode("");
           }}
-          className="shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60 transition cursor-pointer"
+          className="shrink-0 inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60 transition cursor-pointer"
           aria-label="Прибрати промокод"
         >
           <X className="h-4 w-4" />

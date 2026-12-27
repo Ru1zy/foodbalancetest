@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Comfortaa } from "next/font/google";
 import TelegramProvider from "@/components/TelegramProvider";
 import Header from "@/components/Header";
@@ -30,6 +30,12 @@ const comfortaa = Comfortaa({
   display: "swap",
   fallback: ["Segoe UI", "Trebuchet MS", "Arial", "sans-serif"],
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || process.env.APP_BASE_URL || "https://foodbalance.com.ua"),

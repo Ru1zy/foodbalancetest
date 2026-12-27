@@ -341,7 +341,7 @@ export default function OrderWizard({
         : `Залишилось зібрати: ${remaining} ${remaining === 1 ? "день" : remaining >= 5 ? "днів" : "дні"}`;
 
     return (
-      <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-md animate-in fade-in slide-in-from-bottom-5 duration-300">
+      <div className="fixed fb-safe-bottom left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-md animate-in fade-in slide-in-from-bottom-5 duration-300">
         <div className="rounded-2xl border border-emerald-400/40 dark:border-emerald-500/30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-2.5 sm:p-4 shadow-2xl shadow-emerald-950/20 flex items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 flex items-center justify-center text-base sm:text-lg flex-shrink-0">
@@ -352,7 +352,7 @@ export default function OrderWizard({
                 {cartLabel}
               </div>
               <div
-                className={`text-[10px] font-semibold truncate ${
+                className={`text-[11px] font-semibold truncate ${
                   canCheckout ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
                 }`}
               >

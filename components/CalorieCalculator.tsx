@@ -294,12 +294,12 @@ export default function CalorieCalculator({
             <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
               Ваша ціль
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
               {(
                 [
-                  { id: "lose", label: "📉 Схуднути" },
-                  { id: "maintain", label: "⚖️ Форма" },
-                  { id: "gain", label: "💪 Набрати" },
+                  { id: "lose", icon: "📉", label: "Схуднути" },
+                  { id: "maintain", icon: "⚖️", label: "Форма" },
+                  { id: "gain", icon: "💪", label: "Набрати" },
                 ] as const
               ).map((g) => (
                 <button
@@ -309,13 +309,14 @@ export default function CalorieCalculator({
                     setGoal(g.id);
                     if (g.id === "gain") setWantsSushka(false);
                   }}
-                  className={`min-h-[42px] rounded-xl px-2 py-2 text-xs font-black transition-all border text-center ${
+                  className={`min-w-0 min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 rounded-xl px-1.5 sm:px-2 py-2 text-xs font-black transition-all border text-center leading-tight ${
                     goal === g.id && !wantsSushka
                       ? "bg-slate-900 dark:bg-emerald-600 text-white border-slate-900 dark:border-emerald-600 shadow-sm"
                       : "bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
                   }`}
                 >
-                  {g.label}
+                  <span aria-hidden="true">{g.icon}</span>
+                  <span className="truncate max-w-full">{g.label}</span>
                 </button>
               ))}
             </div>
@@ -361,29 +362,29 @@ export default function CalorieCalculator({
         {/* Right: Results, SVG Charts & Ration Links */}
         <div className="lg:col-span-7 space-y-5">
           {/* 3 Summary Tiles */}
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 sm:p-4">
-              <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 sm:p-4">
+              <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Базовий BMR
               </div>
               <div className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-1">
                 {plan.bmr}
               </div>
-              <div className="text-[10px] sm:text-[11px] text-slate-400">ккал / добу</div>
+              <div className="text-[11px] text-slate-400">ккал / добу</div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 sm:p-4">
-              <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 sm:p-4">
+              <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Підтримка TDEE
               </div>
               <div className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-1">
                 {plan.tdee}
               </div>
-              <div className="text-[10px] sm:text-[11px] text-slate-400">ккал / добу</div>
+              <div className="text-[11px] text-slate-400">ккал / добу</div>
             </div>
 
-            <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 p-3 sm:p-4">
-              <div className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            <div className="min-w-0 col-span-2 sm:col-span-1 rounded-2xl border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 p-3 sm:p-4">
+              <div className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 Ваша ціль
               </div>
               <div
@@ -392,7 +393,7 @@ export default function CalorieCalculator({
               >
                 {plan.targetKcal}
               </div>
-              <div className="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+              <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                 {plan.goalDeltaKcal === 0
                   ? "підтримка ваги"
                   : plan.goalDeltaKcal < 0
@@ -460,41 +461,41 @@ export default function CalorieCalculator({
                   <span className="text-base font-black text-slate-900 dark:text-white leading-none">
                     {plan.targetKcal}
                   </span>
-                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
                     ккал
                   </span>
                 </div>
               </div>
 
-              <div className="flex-1 w-full grid grid-cols-3 gap-2.5">
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400">
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 inline-block" />
-                    <span>Білки</span>
+              <div className="flex-1 w-full grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                <div className="min-w-0 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2 sm:p-3">
+                  <div className="flex items-center gap-1 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 min-w-0">
+                    <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-emerald-500 inline-block shrink-0" />
+                    <span className="truncate">Білки</span>
                   </div>
-                  <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1">
+                  <div className="text-sm sm:text-lg font-black text-slate-900 dark:text-white mt-1 whitespace-nowrap">
                     {plan.macros.proteinGrams} г
                   </div>
                   <div className="text-[11px] font-bold text-slate-400">{plan.macros.proteinPct}%</div>
                 </div>
 
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-600 dark:text-amber-400">
-                    <span className="h-2.5 w-2.5 rounded-full bg-amber-500 inline-block" />
-                    <span>Жири</span>
+                <div className="min-w-0 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2 sm:p-3">
+                  <div className="flex items-center gap-1 text-[11px] font-extrabold text-amber-600 dark:text-amber-400 min-w-0">
+                    <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-amber-500 inline-block shrink-0" />
+                    <span className="truncate">Жири</span>
                   </div>
-                  <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1">
+                  <div className="text-sm sm:text-lg font-black text-slate-900 dark:text-white mt-1 whitespace-nowrap">
                     {plan.macros.fatGrams} г
                   </div>
                   <div className="text-[11px] font-bold text-slate-400">{plan.macros.fatPct}%</div>
                 </div>
 
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-sky-600 dark:text-sky-400">
-                    <span className="h-2.5 w-2.5 rounded-full bg-sky-500 inline-block" />
-                    <span>Вуглеводи</span>
+                <div className="min-w-0 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2 sm:p-3">
+                  <div className="flex items-center gap-1 text-[11px] font-extrabold text-sky-600 dark:text-sky-400 min-w-0">
+                    <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-sky-500 inline-block shrink-0" />
+                    <span className="truncate">Вуглеводи</span>
                   </div>
-                  <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1">
+                  <div className="text-sm sm:text-lg font-black text-slate-900 dark:text-white mt-1 whitespace-nowrap">
                     {plan.macros.carbsGrams} г
                   </div>
                   <div className="text-[11px] font-bold text-slate-400">{plan.macros.carbsPct}%</div>
@@ -522,7 +523,7 @@ export default function CalorieCalculator({
                   <span className="h-5 w-2.5 rounded-full bg-slate-900 dark:bg-white border-2 border-white dark:border-slate-900 shadow-sm" />
                 </div>
               </div>
-              <div className="grid grid-cols-4 text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-1 text-center">
+              <div className="grid grid-cols-4 gap-1 text-[11px] leading-tight font-bold text-slate-500 dark:text-slate-400 mt-1 text-center">
                 <span>Slim ~1250</span>
                 <span>Balance ~1550</span>
                 <span>Active ~1900</span>
