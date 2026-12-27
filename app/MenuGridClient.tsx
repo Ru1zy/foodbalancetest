@@ -856,12 +856,7 @@ export default function MenuGridClient({
                           packageLimit.limit <= 3);
                       const showExtraCategory =
                         (pkg === "Sport" && !indivSelected) ||
-                        (isCustomFixed && (currentDayItem.dishes.extra?.length ?? 0) > 0) ||
-                        (Boolean(customConfig) &&
-                          !isCustomFixed &&
-                          !indivSelected &&
-                          packageLimit.limit >= 5 &&
-                          (currentDayItem.dishes.extra?.length ?? 0) > 0);
+                        (Boolean(customConfig) && (currentDayItem.dishes.extra?.length ?? 0) > 0);
                       return (
                         <>
                           <MealSection

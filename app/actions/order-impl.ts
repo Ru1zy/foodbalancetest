@@ -46,7 +46,9 @@ import {
   getAvailableDatesForCustomTariff,
   getFixedDishesForDay,
   isFixedMenuCustomTariff,
+  isOwnSelectableCustomTariff,
   parseCustomFixedDayId,
+  parseCustomOwnSelectableDayId,
   parseCustomSelectableDateDayId,
   toTariffWithConfig,
   usesConcreteDates,
@@ -497,6 +499,68 @@ async function resolveServerDeliveryDays(
             selectedCount: payload.selectedCount,
             isCustomMode: true,
           },
+          menuSnapshot: payload.dishes as unknown as Prisma.JsonValue,
+        });
+      }
+
+      resolved.sort((left, right) => left.deliveryDate.getTime() - right.deliveryDate.getTime());
+      return { ok: true, days: resolved };
+    }
+
+    // Custom tariff with its OWN selectable menu (not bound to Template)
+    if (isOwnSelectableCustomTariff(customConfig)) {
+      const resolved: PreparedOrderDay[] = [];
+      const seenDates = new Set<string>();
+
+      for (const day of sanitizedCartData.days) {
+        const parsed = parseCustomOwnSelectableDayId(day.dayId);
+        if (!parsed || parsed.tariffId !== customConfig.id) {
+          return { ok: false, message: "Некоректний набір меню для обраного тарифу." };
+        }
+        const matchedSlot = concrete
+          ? availableSlots.find((s) => s.ymd === parsed.ymd)
+          : availableSlots.find((s) => s.dayOfWeek === parsed.dayOfWeek);
+
+        if (!matchedSlot) {
+          return {
+            ok: false,
+            message:
+              "Один із обраних днів доставки вже закритий (дедлайн минув) або недоступний для цього тарифу.",
+          };
+        }
+
+        if (seenDates.has(matchedSlot.ymd)) {
+          return { ok: false, message: "Обрано дублюючі дати доставки." };
+        }
+        seenDates.add(matchedSlot.ymd);
+
+        const dishesList = getFixedDishesForDay(customConfig, {
+          ymd: matchedSlot.ymd,
+          dayOfWeek: matchedSlot.dayOfWeek,
+        });
+        if (dishesList.length === 0) {
+          return { ok: false, message: "Для обраного дня не налаштовано склад страв." };
+        }
+        const payload = buildFixedMenuPayload(dishesList);
+        if (!validateDayDishesAgainstMenu(day, payload.dishes, sanitizedCartData.packageType)) {
+          return {
+            ok: false,
+            message: "Одна з обраних страв більше недоступна в меню. Оновіть вибір на головній сторінці.",
+          };
+        }
+
+        const deliveryDate = concrete
+          ? dateFromIsoYmd(matchedSlot.ymd)
+          : dateForMenuDayOfWeek(matchedSlot.dayOfWeek, reference, orderingMode);
+        if (!deliveryDate) {
+          return { ok: false, message: "Не вдалося визначити дату доставки." };
+        }
+
+        resolved.push({
+          deliveryDate,
+          weekday: matchedSlot.dayOfWeek,
+          menuId: day.dayId,
+          items: day,
           menuSnapshot: payload.dishes as unknown as Prisma.JsonValue,
         });
       }

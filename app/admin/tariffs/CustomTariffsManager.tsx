@@ -88,7 +88,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [uploadingField, setUploadingField] = useState<"preview" | "detail" | null>(null);
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Core card fields
@@ -106,6 +106,13 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
   const [isActive, setIsActive] = useState(true);
   const [placement, setPlacement] = useState<"top" | "bottom">("top");
   const [sortOrder, setSortOrder] = useState<number>(0);
+
+  // Optional Folder / Group (like Sushka -> XS / S / M)
+  const [useFolderGroup, setUseFolderGroup] = useState(false);
+  const [groupTitle, setGroupTitle] = useState("");
+  const [groupBadge, setGroupBadge] = useState("🎁 Спецлінійка");
+  const [groupSubtitle, setGroupSubtitle] = useState("");
+  const [groupImageUrl, setGroupImageUrl] = useState<string | null>(null);
 
   // Availability fields
   const [availabilityMode, setAvailabilityMode] =
@@ -126,6 +133,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
   const [fixedDishesByDay, setFixedDishesByDay] = useState<
     Record<string, CustomTariffFixedDish[]>
   >({});
+  const [dayPhotoUrls, setDayPhotoUrls] = useState<Record<string, string>>({});
   const [showPerDayOverrides, setShowPerDayOverrides] = useState(false);
   const [activeOverrideKey, setActiveOverrideKey] = useState<string>("");
   const [dishesLimit, setDishesLimit] = useState<number>(4);
@@ -153,6 +161,11 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
     setIsActive(true);
     setPlacement("top");
     setSortOrder(tariffs.length);
+    setUseFolderGroup(false);
+    setGroupTitle("");
+    setGroupBadge("🎁 Спецлінійка");
+    setGroupSubtitle("");
+    setGroupImageUrl(null);
     setAvailabilityMode("week_days");
     setAllowedWeekdays([1, 2, 3, 4, 5, 6, 7]);
     setSpecificDates([]);
@@ -166,6 +179,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
       { category: "dinner", full: "", short: "" },
     ]);
     setFixedDishesByDay({});
+    setDayPhotoUrls({});
     setShowPerDayOverrides(false);
     setActiveOverrideKey("");
     setDishesLimit(4);
@@ -246,6 +260,11 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
     setIsActive(asDuplicate ? false : tariff.isActive);
     setPlacement(tariff.placement);
     setSortOrder(asDuplicate ? tariffs.length : tariff.sortOrder);
+    setUseFolderGroup(Boolean(tariff.groupTitle));
+    setGroupTitle(tariff.groupTitle || "");
+    setGroupBadge(tariff.groupBadge || "🎁 Спецлінійка");
+    setGroupSubtitle(tariff.groupSubtitle || "");
+    setGroupImageUrl(tariff.groupImageUrl || null);
     setAvailabilityMode(tariff.availabilityMode);
     setAllowedWeekdays(tariff.allowedWeekdays);
     setSpecificDates(tariff.specificDates);
@@ -259,9 +278,15 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
         : [{ category: "lunch", full: "", short: "" }],
     );
     const overrides = tariff.fixedDishesByDay ? { ...tariff.fixedDishesByDay } : {};
+    const photos = tariff.dayPhotoUrls ? { ...tariff.dayPhotoUrls } : {};
     setFixedDishesByDay(overrides);
-    setShowPerDayOverrides(Object.keys(overrides).length > 0);
-    setActiveOverrideKey(Object.keys(overrides)[0] || "");
+    setDayPhotoUrls(photos);
+    setShowPerDayOverrides(
+      Object.keys(overrides).length > 0 || Object.keys(photos).length > 0,
+    );
+    setActiveOverrideKey(
+      Object.keys(overrides)[0] || Object.keys(photos)[0] || "",
+    );
     setDishesLimit(tariff.dishesLimit);
     setSelectionStyle(tariff.selectionStyle);
     setAllowMultiDayDiscount(tariff.allowMultiDayDiscount);
@@ -271,7 +296,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
   };
 
   const handleUploadImage = async (
-    field: "preview" | "detail",
+    field: "preview" | "detail" | "group" | `day:${string}`,
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const file = e.target.files?.[0];
@@ -288,8 +313,13 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
       const data = await response.json();
       if (field === "preview") {
         setPreviewImageUrl(data.url);
-      } else {
+      } else if (field === "detail") {
         setImageUrl(data.url);
+      } else if (field === "group") {
+        setGroupImageUrl(data.url);
+      } else if (field.startsWith("day:")) {
+        const dayKey = field.slice(4);
+        setDayPhotoUrls((prev) => ({ ...prev, [dayKey]: data.url }));
       }
       toast.success("Фото завантажено");
     } catch (err) {
@@ -299,6 +329,27 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
       e.target.value = "";
     }
   };
+
+  const existingFolderPresets = (() => {
+    const map = new Map<
+      string,
+      { title: string; badge: string; subtitle: string; imageUrl: string | null }
+    >();
+    for (const t of tariffs) {
+      const gt = t.groupTitle?.trim();
+      if (!gt) continue;
+      const key = gt.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          title: gt,
+          badge: t.groupBadge?.trim() || t.badge || "🎁 Спецлінійка",
+          subtitle: t.groupSubtitle?.trim() || "",
+          imageUrl: t.groupImageUrl || t.previewImageUrl || null,
+        });
+      }
+    }
+    return Array.from(map.values());
+  })();
 
   const toggleWeekday = (dow: number) => {
     setAllowedWeekdays((prev) => {
@@ -419,6 +470,10 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
         isActive,
         placement,
         sortOrder: Number(sortOrder) || 0,
+        groupTitle: useFolderGroup && groupTitle.trim() ? groupTitle.trim() : null,
+        groupBadge: useFolderGroup && groupBadge.trim() ? groupBadge.trim() : null,
+        groupSubtitle: useFolderGroup && groupSubtitle.trim() ? groupSubtitle.trim() : null,
+        groupImageUrl: useFolderGroup ? groupImageUrl : null,
         availabilityMode,
         allowedWeekdays,
         specificDates,
@@ -428,6 +483,8 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
         fixedDishes: cleanFixedDishes,
         fixedDishesByDay:
           Object.keys(cleanOverrides).length > 0 ? cleanOverrides : undefined,
+        dayPhotoUrls:
+          Object.keys(dayPhotoUrls).length > 0 ? dayPhotoUrls : undefined,
         dishesLimit: Number(dishesLimit) || 4,
         selectionStyle,
         allowMultiDayDiscount,
@@ -811,10 +868,134 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                 )}
               </div>
               <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-gray-500 dark:text-slate-400">
-                <span>{menuMode === "fixed" ? "🔒 Фіксований склад" : `🍽️ Вибір ${dishesLimit} страв`}</span>
+                <span>
+                  {menuMode === "fixed"
+                    ? "🔒 Фіксований склад"
+                    : menuMode === "custom_selectable"
+                      ? `✨ Власне меню (${dishesLimit} страв)`
+                      : `🍽️ Вибір ${dishesLimit} страв`}
+                </span>
                 <span>{isActive ? "👁️ Видимий" : "🙈 Схований"}</span>
               </div>
             </div>
+          </div>
+
+          {/* Section 1.5: Optional Folder / Group (like Sushka -> XS / S / M) */}
+          <div className="rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <label className="inline-flex items-center gap-2.5 text-sm font-bold text-gray-900 dark:text-slate-100 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={useFolderGroup}
+                onChange={(e) => setUseFolderGroup(e.target.checked)}
+                className="rounded border-gray-300 text-amber-500 focus:ring-amber-500 h-4 w-4"
+              />
+              <span>📁 Об&apos;єднати в папку з іншими варіантами (як «Сушка» → XS / S / M)</span>
+            </label>
+            <p className="text-xs text-gray-500 dark:text-slate-400">
+              Тарифи з однаковою «Назвою папки» (наприклад, <b>Новорічні бокси</b> → варіанти <b>S</b> та <b>M</b>) автоматично згорнуться в одну картку на головній. Клік по ній відкриє всі варіанти всередині.
+            </p>
+
+            {useFolderGroup && (
+              <div className="pt-2 border-t border-gray-100 dark:border-slate-800 space-y-3">
+                {existingFolderPresets.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-gray-500 dark:text-slate-400">
+                      Існуючі папки:
+                    </span>
+                    {existingFolderPresets.map((preset) => (
+                      <button
+                        key={preset.title}
+                        type="button"
+                        onClick={() => {
+                          setGroupTitle(preset.title);
+                          setGroupBadge(preset.badge);
+                          setGroupSubtitle(preset.subtitle);
+                          setGroupImageUrl(preset.imageUrl);
+                        }}
+                        className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 cursor-pointer"
+                      >
+                        📁 {preset.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                      Назва папки *
+                    </label>
+                    <input
+                      type="text"
+                      value={groupTitle}
+                      onChange={(e) => setGroupTitle(e.target.value)}
+                      placeholder="Напр.: Новорічні бокси"
+                      className="w-full rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-bold text-gray-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                      Бейдж на картці папки
+                    </label>
+                    <input
+                      type="text"
+                      value={groupBadge}
+                      onChange={(e) => setGroupBadge(e.target.value)}
+                      placeholder="🎄 Святкові бокси"
+                      className="w-full rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-gray-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                      Короткий опис папки
+                    </label>
+                    <input
+                      type="text"
+                      value={groupSubtitle}
+                      onChange={(e) => setGroupSubtitle(e.target.value)}
+                      placeholder="Готове святкове меню для вашого столу — оберіть розмір S або M"
+                      className="w-full rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-gray-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold text-gray-700 dark:text-slate-200 hover:border-amber-500 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingField === "group"
+                          ? "Завантаження..."
+                          : groupImageUrl
+                            ? "Замінити фото папки"
+                            : "Завантажити фото папки (опційно)"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={uploadingField !== null}
+                        onChange={(e) => handleUploadImage("group", e)}
+                      />
+                    </label>
+                    {groupImageUrl && (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={groupImageUrl}
+                          alt="Папка"
+                          className="h-10 w-10 rounded-lg object-cover border border-amber-300"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setGroupImageUrl(null)}
+                          className="text-xs font-bold text-red-500 hover:underline cursor-pointer"
+                        >
+                          Прибрати
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Section 2: Delivery dates availability */}
@@ -980,7 +1161,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
               <span>Режим меню для клієнта</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <button
                 type="button"
                 onClick={() => setMenuMode("fixed")}
@@ -994,7 +1175,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                   🔒 Фіксований склад (як Сушка)
                 </div>
                 <div className="text-xs text-gray-600 dark:text-slate-400 mt-1">
-                  Клієнт бачить готові страви паку без можливості змінити їх і відразу переходить до оформлення.
+                  Готовий набір страв без вибору — клієнт одразу переходить до оформлення.
                 </div>
               </button>
 
@@ -1008,19 +1189,92 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                 }`}
               >
                 <div className="text-sm font-black text-gray-900 dark:text-slate-100">
-                  🍽️ З вибором страв (із загального меню)
+                  🍽️ Вибір із загального меню
                 </div>
                 <div className="text-xs text-gray-600 dark:text-slate-400 mt-1">
-                  Клієнт обирає задану кількість страв на кожен день з актуального меню тижня (Template).
+                  Бере страви та фото з актуального меню тижня (Template у розділі «Меню»).
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMenuMode("custom_selectable")}
+                className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${
+                  menuMode === "custom_selectable"
+                    ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30 ring-1 ring-indigo-500"
+                    : "border-gray-200 dark:border-slate-700 hover:border-gray-300"
+                }`}
+              >
+                <div className="text-sm font-black text-gray-900 dark:text-slate-100">
+                  ✨ Власне меню з вибором
+                </div>
+                <div className="text-xs text-gray-600 dark:text-slate-400 mt-1">
+                  Ваші власні страви та фото по днях — клієнт обирає N страв із ваших варіантів.
                 </div>
               </button>
             </div>
 
-            {menuMode === "fixed" ? (
+            {(menuMode === "selectable" || menuMode === "custom_selectable") && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1.5">
+                    Скільки страв на день обирає клієнт (1–10)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {[2, 3, 4, 5].map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setDishesLimit(num)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-black border cursor-pointer ${
+                          dishesLimit === num
+                            ? "border-emerald-500 bg-emerald-600 text-white"
+                            : "border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300"
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    ))}
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={dishesLimit}
+                      onChange={(e) =>
+                        setDishesLimit(Math.min(10, Math.max(1, Number(e.target.value) || 1)))
+                      }
+                      className="w-16 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs font-bold text-center"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1.5">
+                    Стиль вибору страв
+                  </label>
+                  <select
+                    value={selectionStyle}
+                    onChange={(e) =>
+                      setSelectionStyle(e.target.value === "free" ? "free" : "standard")
+                    }
+                    className="w-full rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold text-gray-900 dark:text-slate-100"
+                  >
+                    <option value="standard">По категоріях (Сніданок / Обід / Вечеря / Перекус)</option>
+                    <option value="free">Вільний вибір будь-яких N страв (як «2 страви»)</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {(menuMode === "fixed" || menuMode === "custom_selectable") && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold text-gray-700 dark:text-slate-300">
-                    Склад раціону / набору (страви на день):
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-gray-700 dark:text-slate-300">
+                      {menuMode === "fixed"
+                        ? "Базовий склад набору (страви на день):"
+                        : "Варіанти страв вашого меню (додайте кілька варіантів у категорію для вибору):"}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1084,7 +1338,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                   ))}
                 </div>
 
-                {/* Optional per-day fixed menu overrides */}
+                {/* Per-day menu & photo overrides */}
                 <div className="pt-2 border-t border-gray-100 dark:border-slate-800">
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-700 dark:text-slate-300 cursor-pointer">
                     <input
@@ -1093,14 +1347,15 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                       onChange={(e) => setShowPerDayOverrides(e.target.checked)}
                       className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
                     />
-                    <span>Задати інший склад для окремих днів / дат (необов&apos;язково)</span>
+                    <span>📸 Окремий склад і/або фото меню по днях / датах (необов&apos;язково)</span>
                   </label>
 
                   {showPerDayOverrides && availableOverrideKeys.length > 0 && (
-                    <div className="mt-3 space-y-3 rounded-xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 p-3">
+                    <div className="mt-3 space-y-3 rounded-xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 p-3.5">
                       <div className="flex flex-wrap gap-1.5">
                         {availableOverrideKeys.map((entry) => {
-                          const hasCustom = (fixedDishesByDay[entry.key]?.length ?? 0) > 0;
+                          const hasCustomDishes = (fixedDishesByDay[entry.key]?.length ?? 0) > 0;
+                          const hasCustomPhoto = Boolean(dayPhotoUrls[entry.key]);
                           const isSelected = activeOverrideKey === entry.key;
                           return (
                             <button
@@ -1108,148 +1363,184 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                               type="button"
                               onClick={() => {
                                 setActiveOverrideKey(entry.key);
-                                if (!fixedDishesByDay[entry.key]) {
-                                  setFixedDishesByDay((prev) => ({
-                                    ...prev,
-                                    [entry.key]: [{ category: "lunch", full: "", short: "" }],
-                                  }));
-                                }
                               }}
                               className={`rounded-lg px-2.5 py-1 text-xs font-bold border transition cursor-pointer ${
                                 isSelected
                                   ? "border-amber-500 bg-amber-500 text-white"
-                                  : hasCustom
+                                  : hasCustomDishes || hasCustomPhoto
                                     ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200"
                                     : "border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-600 dark:text-slate-300"
                               }`}
                             >
-                              {entry.label} {hasCustom ? "✓" : ""}
+                              {entry.label}
+                              {hasCustomPhoto ? " 📷" : ""}
+                              {hasCustomDishes ? " ✓" : ""}
                             </button>
                           );
                         })}
                       </div>
 
                       {activeOverrideKey && (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
+                        <div className="space-y-3 pt-2 border-t border-amber-200/60 dark:border-amber-800/40">
+                          {/* Per-day photo uploader */}
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-slate-800 p-3">
+                            <div className="flex items-center gap-3">
+                              {dayPhotoUrls[activeOverrideKey] ? (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={dayPhotoUrls[activeOverrideKey]}
+                                  alt="Фото дня"
+                                  className="h-14 w-14 rounded-lg object-cover border border-amber-300"
+                                />
+                              ) : (
+                                <div className="h-14 w-14 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xl">
+                                  📷
+                                </div>
+                              )}
+                              <div>
+                                <div className="text-xs font-bold text-gray-900 dark:text-slate-100">
+                                  Фото меню для «{availableOverrideKeys.find((e) => e.key === activeOverrideKey)?.label || activeOverrideKey}»
+                                </div>
+                                <div className="text-[11px] text-gray-500 dark:text-slate-400">
+                                  Якщо не завантажити — покажеться загальне фото картки
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <label className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-gray-700 dark:text-slate-200 hover:border-emerald-500 cursor-pointer">
+                                <Upload className="w-3.5 h-3.5" />
+                                <span>
+                                  {uploadingField === `day:${activeOverrideKey}`
+                                    ? "Завантаження..."
+                                    : dayPhotoUrls[activeOverrideKey]
+                                      ? "Замінити фото"
+                                      : "Завантажити фото дня"}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  disabled={uploadingField !== null}
+                                  onChange={(e) =>
+                                    handleUploadImage(`day:${activeOverrideKey}`, e)
+                                  }
+                                />
+                              </label>
+                              {dayPhotoUrls[activeOverrideKey] && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDayPhotoUrls((prev) => {
+                                      const next = { ...prev };
+                                      delete next[activeOverrideKey];
+                                      return next;
+                                    })
+                                  }
+                                  className="text-xs font-bold text-red-500 hover:underline cursor-pointer"
+                                >
+                                  Прибрати
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Per-day dishes */}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-bold text-gray-700 dark:text-slate-300">
                               Страви для «{availableOverrideKeys.find((e) => e.key === activeOverrideKey)?.label || activeOverrideKey}»:
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => addFixedDishRow(activeOverrideKey)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 px-2 py-1 text-xs font-bold text-amber-800 dark:text-amber-300 cursor-pointer"
-                            >
-                              <Plus className="w-3 h-3" />
-                              Додати страву
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              {(!fixedDishesByDay[activeOverrideKey] ||
+                                fixedDishesByDay[activeOverrideKey].length === 0) &&
+                                fixedDishes.some((d) => d.full.trim()) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setFixedDishesByDay((prev) => ({
+                                        ...prev,
+                                        [activeOverrideKey]: fixedDishes
+                                          .filter((d) => d.full.trim())
+                                          .map((d) => ({ ...d })),
+                                      }))
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1 text-xs font-bold text-slate-700 dark:text-slate-300 hover:border-emerald-400 cursor-pointer"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                    Скопіювати з базового
+                                  </button>
+                                )}
+                              <button
+                                type="button"
+                                onClick={() => addFixedDishRow(activeOverrideKey)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 px-2 py-1 text-xs font-bold text-amber-800 dark:text-amber-300 cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                                Додати страву
+                              </button>
+                            </div>
                           </div>
 
-                          {(fixedDishesByDay[activeOverrideKey] || []).map((dish, idx) => (
-                            <div
-                              key={idx}
-                              className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-slate-900 p-2 rounded-lg border border-amber-200/70 dark:border-slate-800"
-                            >
-                              <select
-                                value={dish.category}
-                                onChange={(e) =>
-                                  updateFixedDish(
-                                    idx,
-                                    { category: e.target.value as CustomTariffDishCategory },
-                                    activeOverrideKey,
-                                  )
-                                }
-                                className="sm:col-span-3 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold"
+                          {(fixedDishesByDay[activeOverrideKey] || []).length === 0 ? (
+                            <p className="text-[11px] text-gray-500 dark:text-slate-400 italic">
+                              Якщо страви для цього дня не задані — автоматично використовується базовий склад вище.
+                            </p>
+                          ) : (
+                            (fixedDishesByDay[activeOverrideKey] || []).map((dish, idx) => (
+                              <div
+                                key={idx}
+                                className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-slate-900 p-2 rounded-lg border border-amber-200/70 dark:border-slate-800"
                               >
-                                {DISH_CATEGORY_OPTIONS.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.label}
-                                  </option>
-                                ))}
-                              </select>
-                              <input
-                                type="text"
-                                value={dish.full}
-                                onChange={(e) =>
-                                  updateFixedDish(idx, { full: e.target.value }, activeOverrideKey)
-                                }
-                                placeholder="Повна назва страви"
-                                className="sm:col-span-5 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
-                              />
-                              <input
-                                type="text"
-                                value={dish.short}
-                                onChange={(e) =>
-                                  updateFixedDish(idx, { short: e.target.value }, activeOverrideKey)
-                                }
-                                placeholder="Коротка для кухні"
-                                className="sm:col-span-3 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
-                              />
-                              <div className="sm:col-span-1 flex justify-end">
-                                <button
-                                  type="button"
-                                  onClick={() => removeFixedDishRow(idx, activeOverrideKey)}
-                                  className="p-1 text-gray-400 hover:text-red-600 cursor-pointer"
+                                <select
+                                  value={dish.category}
+                                  onChange={(e) =>
+                                    updateFixedDish(
+                                      idx,
+                                      { category: e.target.value as CustomTariffDishCategory },
+                                      activeOverrideKey,
+                                    )
+                                  }
+                                  className="sm:col-span-3 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                  {DISH_CATEGORY_OPTIONS.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <input
+                                  type="text"
+                                  value={dish.full}
+                                  onChange={(e) =>
+                                    updateFixedDish(idx, { full: e.target.value }, activeOverrideKey)
+                                  }
+                                  placeholder="Повна назва страви"
+                                  className="sm:col-span-5 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
+                                />
+                                <input
+                                  type="text"
+                                  value={dish.short}
+                                  onChange={(e) =>
+                                    updateFixedDish(idx, { short: e.target.value }, activeOverrideKey)
+                                  }
+                                  placeholder="Коротка для кухні"
+                                  className="sm:col-span-3 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
+                                />
+                                <div className="sm:col-span-1 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => removeFixedDishRow(idx, activeOverrideKey)}
+                                    className="p-1 text-gray-400 hover:text-red-600 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
-                            </div>
-                          ))}
+                            ))
+                          )}
                         </div>
                       )}
                     </div>
                   )}
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1.5">
-                    Скільки страв на день (1–10)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    {[2, 3, 4, 5].map((num) => (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => setDishesLimit(num)}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-black border cursor-pointer ${
-                          dishesLimit === num
-                            ? "border-emerald-500 bg-emerald-600 text-white"
-                            : "border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300"
-                        }`}
-                      >
-                        {num}
-                      </button>
-                    ))}
-                    <input
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={dishesLimit}
-                      onChange={(e) =>
-                        setDishesLimit(Math.min(10, Math.max(1, Number(e.target.value) || 1)))
-                      }
-                      className="w-16 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs font-bold text-center"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1.5">
-                    Стиль вибору страв
-                  </label>
-                  <select
-                    value={selectionStyle}
-                    onChange={(e) =>
-                      setSelectionStyle(e.target.value === "free" ? "free" : "standard")
-                    }
-                    className="w-full rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold text-gray-900 dark:text-slate-100"
-                  >
-                    <option value="standard">По категоріях (Сніданок / Обід / Вечеря / Перекус)</option>
-                    <option value="free">Вільний вибір будь-яких N страв (як «2 страви»)</option>
-                  </select>
                 </div>
               </div>
             )}
@@ -1369,6 +1660,11 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                           {tariff.badge}
                         </span>
                       )}
+                      {tariff.groupTitle && (
+                        <span className="rounded-full bg-indigo-100 dark:bg-indigo-950/70 border border-indigo-300 dark:border-indigo-700 px-2 py-0.5 text-[10px] font-bold text-indigo-800 dark:text-indigo-200">
+                          📁 {tariff.groupTitle}
+                        </span>
+                      )}
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           tariff.isActive
@@ -1392,7 +1688,9 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                       <div>
                         {tariff.menuMode === "fixed"
                           ? `🔒 Фіксований склад (${tariff.fixedDishes.length} страв)`
-                          : `🍽️ Вибір ${tariff.dishesLimit} страв (${tariff.selectionStyle === "free" ? "вільний" : "по категоріях"})`}
+                          : tariff.menuMode === "custom_selectable"
+                            ? `✨ Власне меню: вибір ${tariff.dishesLimit} страв (${tariff.selectionStyle === "free" ? "вільний" : "по категоріях"})`
+                            : `🍽️ Загальне меню: вибір ${tariff.dishesLimit} страв (${tariff.selectionStyle === "free" ? "вільний" : "по категоріях"})`}
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] font-bold">
                         {tariff.allowPromoCode && (

@@ -19,12 +19,16 @@ import { parsePackageType } from "@/lib/package-coerce";
 import { useOrderStore } from "@/lib/orderStore";
 import {
   buildCustomFixedDayId,
+  buildCustomOwnSelectableDayId,
   buildCustomSelectableDateDayId,
   dateFromIsoYmd,
   formatYmdShortUa,
   getAvailableDatesForCustomTariff,
+  getFixedDishesForDay,
   isFixedMenuCustomTariff,
+  isOwnSelectableCustomTariff,
   usesConcreteDates,
+  usesOwnCustomMenu,
   type CustomTariffAvailableDate,
   type TariffWithConfig,
 } from "@/lib/custom-tariffs";
@@ -115,7 +119,7 @@ export default function DateSelector({
   const customConcreteDates = usesConcreteDates(customConfig);
 
   const nonEmptyMenuWeekdays = useMemo(() => {
-    if (!pkg || (customConfig && isFixedMenuCustomTariff(customConfig))) {
+    if (!pkg || (customConfig && usesOwnCustomMenu(customConfig))) {
       return null;
     }
     const expectedType = !customConfig && pkg.includes("Sushka") ? "Sushka" : "Template";
@@ -134,7 +138,16 @@ export default function DateSelector({
       undefined,
       closedDeliveryDates,
     );
-    if (nonEmptyMenuWeekdays && !isFixedMenuCustomTariff(customConfig)) {
+    if (usesOwnCustomMenu(customConfig)) {
+      return base.filter(
+        (slot) =>
+          getFixedDishesForDay(customConfig, {
+            ymd: slot.ymd,
+            dayOfWeek: slot.dayOfWeek,
+          }).length > 0,
+      );
+    }
+    if (nonEmptyMenuWeekdays) {
       return base.filter((slot) => nonEmptyMenuWeekdays.has(slot.dayOfWeek));
     }
     return base;
@@ -180,6 +193,8 @@ export default function DateSelector({
       if (isOn) {
         if (customConfig && isFixedMenuCustomTariff(customConfig)) {
           clearDaySelections(buildCustomFixedDayId(customConfig.id, dow));
+        } else if (customConfig && isOwnSelectableCustomTariff(customConfig)) {
+          clearDaySelections(buildCustomOwnSelectableDayId(customConfig.id, dow));
         } else {
           const ids = getMenuRowIdsForPackageDay(menuItems, pkg, dow);
           ids.forEach((id) => clearDaySelections(id));
@@ -202,6 +217,8 @@ export default function DateSelector({
       if (isOn) {
         if (isFixedMenuCustomTariff(customConfig)) {
           clearDaySelections(buildCustomFixedDayId(customConfig.id, slot.ymd));
+        } else if (isOwnSelectableCustomTariff(customConfig)) {
+          clearDaySelections(buildCustomOwnSelectableDayId(customConfig.id, slot.ymd));
         } else {
           const tplIds = menuItems
             .filter((m) => m.packageType === "Template" && m.dayOfWeek === slot.dayOfWeek)

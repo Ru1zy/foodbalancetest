@@ -8,7 +8,7 @@ export type CustomTariffDiscountFlags = {
 };
 
 export type CustomTariffLimitConfig = {
-  menuMode: "fixed" | "selectable";
+  menuMode: "fixed" | "selectable" | "custom_selectable";
   dishesLimit: number;
   fixedDishes?: readonly unknown[];
   selectionStyle?: "standard" | "free";

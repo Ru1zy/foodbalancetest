@@ -12,6 +12,7 @@ import {
 export const CUSTOM_TARIFFS_SETTING_KEY = "custom_tariffs_config";
 export const CUSTOM_TARIFF_ID_PREFIX = "custom_";
 export const CUSTOM_FIXED_DAY_PREFIX = "cfix:";
+export const CUSTOM_OWN_SELECTABLE_DAY_PREFIX = "cosel:";
 export const CUSTOM_SELECTABLE_DATE_PREFIX = "csel:";
 
 export type CustomTariffAvailabilityMode =
@@ -19,7 +20,7 @@ export type CustomTariffAvailabilityMode =
   | "specific_dates"
   | "date_range";
 
-export type CustomTariffMenuMode = "fixed" | "selectable";
+export type CustomTariffMenuMode = "fixed" | "selectable" | "custom_selectable";
 
 export type CustomTariffSelectionStyle = "standard" | "free";
 
@@ -60,6 +61,12 @@ export type CustomTariff = {
   placement: "top" | "bottom";
   sortOrder: number;
 
+  /** Optional folder/group metadata so related tariffs (e.g. Box S & Box M) collapse into one card like Sushka. */
+  groupTitle?: string | null;
+  groupSubtitle?: string | null;
+  groupBadge?: string | null;
+  groupImageUrl?: string | null;
+
   availabilityMode: CustomTariffAvailabilityMode;
   allowedWeekdays: number[];
   specificDates: string[];
@@ -69,6 +76,8 @@ export type CustomTariff = {
   menuMode: CustomTariffMenuMode;
   fixedDishes: CustomTariffFixedDish[];
   fixedDishesByDay?: Record<string, CustomTariffFixedDish[]>;
+  /** Optional per-day/per-date menu photo URLs keyed by "1".."7" or "YYYY-MM-DD". */
+  dayPhotoUrls?: Record<string, string>;
   dishesLimit: number;
   selectionStyle: CustomTariffSelectionStyle;
 
@@ -191,6 +200,18 @@ export function isFixedMenuCustomTariff(
   return config?.menuMode === "fixed";
 }
 
+export function isOwnSelectableCustomTariff(
+  config: CustomTariff | null | undefined,
+): boolean {
+  return config?.menuMode === "custom_selectable";
+}
+
+export function usesOwnCustomMenu(
+  config: CustomTariff | null | undefined,
+): boolean {
+  return config?.menuMode === "fixed" || config?.menuMode === "custom_selectable";
+}
+
 export function usesConcreteDates(
   config: CustomTariff | null | undefined,
 ): boolean {
@@ -240,6 +261,46 @@ export function parseCustomFixedDayId(
   return null;
 }
 
+export function buildCustomOwnSelectableDayId(
+  tariffId: string,
+  dateOrDow: string | number,
+): string {
+  if (typeof dateOrDow === "number") {
+    return `${CUSTOM_OWN_SELECTABLE_DAY_PREFIX}${tariffId}:dow-${dateOrDow}`;
+  }
+  const trimmed = dateOrDow.trim();
+  if (/^[1-7]$/.test(trimmed)) {
+    return `${CUSTOM_OWN_SELECTABLE_DAY_PREFIX}${tariffId}:dow-${trimmed}`;
+  }
+  return `${CUSTOM_OWN_SELECTABLE_DAY_PREFIX}${tariffId}:${trimmed}`;
+}
+
+export function parseCustomOwnSelectableDayId(
+  dayId: string | null | undefined,
+): { tariffId: string; ymd?: string; dayOfWeek?: number } | null {
+  if (!dayId || !dayId.startsWith(CUSTOM_OWN_SELECTABLE_DAY_PREFIX)) return null;
+  const rest = dayId.slice(CUSTOM_OWN_SELECTABLE_DAY_PREFIX.length);
+  const sep = rest.indexOf(":");
+  if (sep <= 0 || sep === rest.length - 1) return null;
+  const tariffId = rest.slice(0, sep);
+  const token = rest.slice(sep + 1);
+  if (token.startsWith("dow-")) {
+    const dow = Number(token.slice(4));
+    if (Number.isInteger(dow) && dow >= 1 && dow <= 7) {
+      return { tariffId, dayOfWeek: dow };
+    }
+    return null;
+  }
+  if (isIsoYmd(token)) {
+    return {
+      tariffId,
+      ymd: token,
+      dayOfWeek: getIsoWeekdayFromYmd(token) ?? undefined,
+    };
+  }
+  return null;
+}
+
 export function buildCustomSelectableDateDayId(
   ymd: string,
   templateMenuId: string,
@@ -267,6 +328,8 @@ export function getYmdFromCustomDayId(
 ): string | null {
   const fixed = parseCustomFixedDayId(dayId);
   if (fixed?.ymd) return fixed.ymd;
+  const ownSel = parseCustomOwnSelectableDayId(dayId);
+  if (ownSel?.ymd) return ownSel.ymd;
   const sel = parseCustomSelectableDateDayId(dayId);
   if (sel?.ymd) return sel.ymd;
   if (dayId && dayId.startsWith("legacy:")) {
@@ -281,6 +344,8 @@ export function getDayOfWeekFromCustomDayId(
 ): number | null {
   const fixed = parseCustomFixedDayId(dayId);
   if (fixed?.dayOfWeek) return fixed.dayOfWeek;
+  const ownSel = parseCustomOwnSelectableDayId(dayId);
+  if (ownSel?.dayOfWeek) return ownSel.dayOfWeek;
   const sel = parseCustomSelectableDateDayId(dayId);
   if (sel?.dayOfWeek) return sel.dayOfWeek;
   return null;
@@ -362,7 +427,11 @@ export function sanitizeCustomTariff(raw: unknown): CustomTariff | null {
       : "week_days";
 
   const menuMode: CustomTariffMenuMode =
-    rec.menuMode === "selectable" ? "selectable" : "fixed";
+    rec.menuMode === "selectable"
+      ? "selectable"
+      : rec.menuMode === "custom_selectable"
+        ? "custom_selectable"
+        : "fixed";
 
   const selectionStyle: CustomTariffSelectionStyle =
     rec.selectionStyle === "free" ? "free" : "standard";
@@ -391,6 +460,38 @@ export function sanitizeCustomTariff(raw: unknown): CustomTariff | null {
     }
   }
 
+  let dayPhotoUrls: Record<string, string> | undefined;
+  if (rec.dayPhotoUrls && typeof rec.dayPhotoUrls === "object" && !Array.isArray(rec.dayPhotoUrls)) {
+    const cleanedPhotos: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rec.dayPhotoUrls as Record<string, unknown>)) {
+      const key = k.trim();
+      if (!/^[1-7]$/.test(key) && !isIsoYmd(key)) continue;
+      if (typeof v === "string" && v.trim()) {
+        cleanedPhotos[key] = v.trim();
+      }
+    }
+    if (Object.keys(cleanedPhotos).length > 0) {
+      dayPhotoUrls = cleanedPhotos;
+    }
+  }
+
+  const groupTitle =
+    typeof rec.groupTitle === "string" && rec.groupTitle.trim()
+      ? rec.groupTitle.trim().slice(0, 80)
+      : null;
+  const groupSubtitle =
+    typeof rec.groupSubtitle === "string" && rec.groupSubtitle.trim()
+      ? rec.groupSubtitle.trim().slice(0, 220)
+      : null;
+  const groupBadge =
+    typeof rec.groupBadge === "string" && rec.groupBadge.trim()
+      ? rec.groupBadge.trim().slice(0, 50)
+      : null;
+  const groupImageUrl =
+    typeof rec.groupImageUrl === "string" && rec.groupImageUrl.trim()
+      ? rec.groupImageUrl.trim()
+      : null;
+
   const nowIso = new Date().toISOString();
 
   return {
@@ -415,6 +516,11 @@ export function sanitizeCustomTariff(raw: unknown): CustomTariff | null {
     placement: rec.placement === "bottom" ? "bottom" : "top",
     sortOrder: Number.isFinite(Number(rec.sortOrder)) ? Number(rec.sortOrder) : 0,
 
+    ...(groupTitle ? { groupTitle } : {}),
+    ...(groupSubtitle ? { groupSubtitle } : {}),
+    ...(groupBadge ? { groupBadge } : {}),
+    ...(groupImageUrl ? { groupImageUrl } : {}),
+
     availabilityMode,
     allowedWeekdays: sanitizeWeekdays(rec.allowedWeekdays),
     specificDates: sanitizeSpecificDates(rec.specificDates),
@@ -424,6 +530,7 @@ export function sanitizeCustomTariff(raw: unknown): CustomTariff | null {
     menuMode,
     fixedDishes,
     fixedDishesByDay,
+    ...(dayPhotoUrls ? { dayPhotoUrls } : {}),
     dishesLimit,
     selectionStyle,
 
@@ -495,6 +602,109 @@ export function getFixedDishesForDay(
     }
   }
   return tariff.fixedDishes;
+}
+
+/**
+ * Resolves the photo URL to display for a specific day/date of a custom tariff.
+ * Priority: exact date photo (`YYYY-MM-DD`) -> weekday photo (`"1"`..`"7"`) -> previewImageUrl -> imageUrl -> null.
+ */
+export function getPhotoForCustomTariffDay(
+  tariff: CustomTariff,
+  options?: { ymd?: string; dayOfWeek?: number },
+): string | null {
+  const byDay = tariff.dayPhotoUrls;
+  if (byDay) {
+    if (options?.ymd && byDay[options.ymd]?.trim()) {
+      return byDay[options.ymd].trim();
+    }
+    if (options?.dayOfWeek && byDay[String(options.dayOfWeek)]?.trim()) {
+      return byDay[String(options.dayOfWeek)].trim();
+    }
+  }
+  return tariff.previewImageUrl || tariff.imageUrl || null;
+}
+
+export type CustomTariffFolderItem = {
+  type: "custom-folder";
+  groupKey: string;
+  title: string;
+  badge: string;
+  subtitle: string;
+  imageUrl: string | null;
+  minPrice: number;
+  maxPrice: number;
+  children: TariffWithConfig[];
+};
+
+/**
+ * Groups custom tariffs that share a non-empty `groupTitle` into a single folder
+ * card (just like Sushka -> XS / S / M), while keeping standalone tariffs as-is.
+ */
+export function groupCustomTariffsForDisplay(
+  customTariffs: readonly TariffWithConfig[],
+): Array<TariffWithConfig | CustomTariffFolderItem> {
+  const result: Array<TariffWithConfig | CustomTariffFolderItem> = [];
+  const folderByKey = new Map<string, CustomTariffFolderItem>();
+
+  for (const tariff of customTariffs) {
+    const rawGroup = tariff.customConfig?.groupTitle?.trim() || "";
+    if (!rawGroup) {
+      result.push(tariff);
+      continue;
+    }
+
+    const key = rawGroup.toLowerCase();
+    const existing = folderByKey.get(key);
+    if (existing) {
+      existing.children.push(tariff);
+      existing.minPrice = Math.min(existing.minPrice, tariff.basePrice);
+      existing.maxPrice = Math.max(existing.maxPrice, tariff.basePrice);
+      if (!existing.subtitle && tariff.customConfig?.groupSubtitle) {
+        existing.subtitle = tariff.customConfig.groupSubtitle;
+      }
+      if (!existing.imageUrl) {
+        existing.imageUrl =
+          tariff.customConfig?.groupImageUrl ||
+          tariff.previewImageUrl ||
+          tariff.imageUrl ||
+          null;
+      }
+    } else {
+      const folder: CustomTariffFolderItem = {
+        type: "custom-folder",
+        groupKey: key,
+        title: rawGroup,
+        badge:
+          tariff.customConfig?.groupBadge?.trim() ||
+          tariff.customConfig?.badge?.trim() ||
+          "🎁 Спецлінійка",
+        subtitle:
+          tariff.customConfig?.groupSubtitle?.trim() ||
+          tariff.customConfig?.subtitle?.trim() ||
+          "",
+        imageUrl:
+          tariff.customConfig?.groupImageUrl ||
+          tariff.previewImageUrl ||
+          tariff.imageUrl ||
+          null,
+        minPrice: tariff.basePrice,
+        maxPrice: tariff.basePrice,
+        children: [tariff],
+      };
+      folderByKey.set(key, folder);
+      result.push(folder);
+    }
+  }
+
+  for (const folder of folderByKey.values()) {
+    folder.children.sort(
+      (a, b) =>
+        (a.customConfig?.sortOrder ?? 0) - (b.customConfig?.sortOrder ?? 0) ||
+        a.basePrice - b.basePrice,
+    );
+  }
+
+  return result;
 }
 
 /**
@@ -629,7 +839,7 @@ export function buildMenuItemsForCustomTariff(
     closedDates,
   );
 
-  if (tariff.menuMode === "fixed") {
+  if (tariff.menuMode === "fixed" || tariff.menuMode === "custom_selectable") {
     return availableDates
       .map((slot) => {
         const list = getFixedDishesForDay(tariff, {
@@ -638,15 +848,23 @@ export function buildMenuItemsForCustomTariff(
         });
         if (list.length === 0) return null;
         const { dishes } = buildFixedMenuPayload(list);
-        const dayId = usesConcreteDates(tariff)
-          ? buildCustomFixedDayId(tariff.id, slot.ymd)
-          : buildCustomFixedDayId(tariff.id, slot.dayOfWeek);
+        const dayId =
+          tariff.menuMode === "fixed"
+            ? usesConcreteDates(tariff)
+              ? buildCustomFixedDayId(tariff.id, slot.ymd)
+              : buildCustomFixedDayId(tariff.id, slot.dayOfWeek)
+            : usesConcreteDates(tariff)
+              ? buildCustomOwnSelectableDayId(tariff.id, slot.ymd)
+              : buildCustomOwnSelectableDayId(tariff.id, slot.dayOfWeek);
 
         return {
           id: dayId,
           dayOfWeek: slot.dayOfWeek,
           packageType: tariff.name,
-          photoUrl: tariff.previewImageUrl,
+          photoUrl: getPhotoForCustomTariffDay(tariff, {
+            ymd: slot.ymd,
+            dayOfWeek: slot.dayOfWeek,
+          }),
           dishes,
           deliveryYmd: slot.ymd,
         };
@@ -722,7 +940,7 @@ export function isCustomTariffOrderableNow(
 ): boolean {
   const dates = getAvailableDatesForCustomTariff(tariff, orderingMode, reference, closedDates);
   if (dates.length === 0) return false;
-  if (tariff.menuMode === "fixed") {
+  if (tariff.menuMode === "fixed" || tariff.menuMode === "custom_selectable") {
     return dates.some(
       (d) =>
         getFixedDishesForDay(tariff, { ymd: d.ymd, dayOfWeek: d.dayOfWeek })
@@ -789,7 +1007,7 @@ export function validateCustomTariffDraft(
   }
 
   const menuMode = draft.menuMode ?? "fixed";
-  if (menuMode === "fixed") {
+  if (menuMode === "fixed" || menuMode === "custom_selectable") {
     const baseDishes = sanitizeFixedDishList(draft.fixedDishes);
     const hasPerDayDishes =
       draft.fixedDishesByDay &&
@@ -799,10 +1017,14 @@ export function validateCustomTariffDraft(
     if (baseDishes.length === 0 && !hasPerDayDishes) {
       return {
         ok: false,
-        error: "Для фіксованого раціону додайте хоча б одну страву.",
+        error:
+          menuMode === "fixed"
+            ? "Для фіксованого раціону додайте хоча б одну страву."
+            : "Для власного меню з вибором додайте хоча б одну страву.",
       };
     }
-  } else {
+  }
+  if (menuMode === "selectable" || menuMode === "custom_selectable") {
     const limit = Math.round(Number(draft.dishesLimit));
     if (!Number.isFinite(limit) || limit < 1 || limit > 10) {
       return { ok: false, error: "Кількість страв на вибір має бути від 1 до 10." };

@@ -28,7 +28,8 @@ export function isAlwaysCustomPackage(
 ): boolean {
   if (
     customConfig &&
-    customConfig.menuMode === "selectable" &&
+    (customConfig.menuMode === "selectable" ||
+      customConfig.menuMode === "custom_selectable") &&
     customConfig.selectionStyle === "free"
   ) {
     return true;

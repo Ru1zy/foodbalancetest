@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildCustomFixedDayId,
+  buildCustomOwnSelectableDayId,
   buildCustomSelectableDateDayId,
   buildFixedMenuPayload,
   buildMenuItemsForCustomTariff,
@@ -9,8 +10,11 @@ import {
   getAvailableDatesForCustomTariff,
   getFixedDishesForDay,
   getIsoWeekdayFromYmd,
+  getPhotoForCustomTariffDay,
   getYmdFromCustomDayId,
+  groupCustomTariffsForDisplay,
   parseCustomFixedDayId,
+  parseCustomOwnSelectableDayId,
   parseCustomSelectableDateDayId,
   parseCustomTariffs,
   serializeCustomTariffs,
@@ -323,5 +327,98 @@ describe("custom-tariffs core", () => {
     );
     assert.equal(pruned.changed, true);
     assert.deepEqual(pruned.nextState.selectedDates, ["2026-12-26"]);
+  });
+
+  it("groups foldered custom tariffs like Sushka, resolves per-day photos, and builds custom_selectable menus", () => {
+    const boxS = makeChristmasTariff({
+      id: "custom_ny_s",
+      name: "Новорічний бокс S",
+      title: "Бокс S",
+      basePrice: 2790,
+      price: "2 790 ₴",
+      sortOrder: 0,
+      groupTitle: "Новорічні бокси",
+      groupBadge: "🎄 Святкові бокси",
+      groupSubtitle: "Готове святкове меню для вашого столу",
+      groupImageUrl: "https://cdn.example.com/ny-folder.jpg",
+      specificDates: ["2026-12-31"],
+      dayPhotoUrls: {
+        "2026-12-31": "https://cdn.example.com/day-31.jpg",
+      },
+    });
+    const boxM = makeChristmasTariff({
+      id: "custom_ny_m",
+      name: "Новорічний бокс M",
+      title: "Бокс M",
+      basePrice: 3590,
+      price: "3 590 ₴",
+      sortOrder: 1,
+      groupTitle: "Новорічні бокси",
+      specificDates: ["2026-12-31"],
+    });
+    const ownSelectable = makeChristmasTariff({
+      id: "custom_festive_pick",
+      name: "Святковий вибір",
+      title: "Святковий вибір",
+      basePrice: 990,
+      price: "990 ₴",
+      sortOrder: 2,
+      menuMode: "custom_selectable",
+      dishesLimit: 3,
+      selectionStyle: "free",
+      specificDates: ["2026-12-31"],
+      dayPhotoUrls: {
+        "4": "https://cdn.example.com/thu.jpg",
+      },
+    });
+
+    // Roundtrip serialization preserves group metadata, dayPhotoUrls, and custom_selectable
+    const parsed = parseCustomTariffs(serializeCustomTariffs([boxS, boxM, ownSelectable]));
+    assert.equal(parsed.length, 3);
+    assert.equal(parsed[0].groupTitle, "Новорічні бокси");
+    assert.equal(parsed[0].dayPhotoUrls?.["2026-12-31"], "https://cdn.example.com/day-31.jpg");
+    assert.equal(parsed[2].menuMode, "custom_selectable");
+
+    // Folder grouping collapses boxS + boxM into 1 folder card while keeping ownSelectable standalone
+    const grouped = groupCustomTariffsForDisplay(parsed.map(toTariffWithConfig));
+    assert.equal(grouped.length, 2);
+    assert.ok("type" in grouped[0] && grouped[0].type === "custom-folder");
+    if ("type" in grouped[0] && grouped[0].type === "custom-folder") {
+      assert.equal(grouped[0].title, "Новорічні бокси");
+      assert.equal(grouped[0].minPrice, 2790);
+      assert.equal(grouped[0].maxPrice, 3590);
+      assert.equal(grouped[0].children.length, 2);
+      assert.equal(grouped[0].imageUrl, "https://cdn.example.com/ny-folder.jpg");
+    }
+
+    // Per-day photo resolution priority: exact ymd -> weekday -> previewImageUrl
+    assert.equal(
+      getPhotoForCustomTariffDay(boxS, { ymd: "2026-12-31", dayOfWeek: 4 }),
+      "https://cdn.example.com/day-31.jpg",
+    );
+    assert.equal(
+      getPhotoForCustomTariffDay(ownSelectable, { ymd: "2026-12-31", dayOfWeek: 4 }),
+      "https://cdn.example.com/thu.jpg",
+    );
+
+    // custom_selectable produces cosel: day IDs and free-choice mode works
+    const ownDayId = buildCustomOwnSelectableDayId(ownSelectable.id, "2026-12-31");
+    assert.deepEqual(parseCustomOwnSelectableDayId(ownDayId), {
+      tariffId: "custom_festive_pick",
+      ymd: "2026-12-31",
+      dayOfWeek: 4,
+    });
+    assert.equal(getYmdFromCustomDayId(ownDayId), "2026-12-31");
+    assert.equal(isAlwaysCustomPackage(ownSelectable.name, ownSelectable), true);
+
+    const built = buildMenuItemsForCustomTariff(
+      ownSelectable,
+      [],
+      "OPEN:2026-12-28",
+      new Date("2026-12-27T12:00:00.000Z"),
+    );
+    assert.equal(built.length, 1);
+    assert.equal(built[0].id, ownDayId);
+    assert.equal(built[0].photoUrl, "https://cdn.example.com/thu.jpg");
   });
 });
