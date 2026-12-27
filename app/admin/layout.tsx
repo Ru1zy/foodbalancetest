@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
+import { canAccessFinanceAdmin, getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import AdminLayoutClient from "./AdminLayoutClient";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -9,5 +9,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     notFound();
   }
 
-  return <AdminLayoutClient>{children}</AdminLayoutClient>;
+  return (
+    <AdminLayoutClient canAccessFinance={canAccessFinanceAdmin(adminUser)}>
+      {children}
+    </AdminLayoutClient>
+  );
 }

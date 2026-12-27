@@ -75,3 +75,48 @@ export async function getAuthenticatedAdminUser() {
 
   return user;
 }
+
+/**
+ * Checks whether an already-authenticated admin user can access sensitive
+ * financial sections (e.g. /admin/expenses).
+ *
+ * When `FINANCE_ADMIN_CHAT_ID` is unset or empty, all admins have access.
+ * When set (comma-separated Telegram chat IDs), only matching admins can view/edit.
+ */
+export function canAccessFinanceAdmin(
+  user: Pick<User, "chatId"> | null | undefined,
+): boolean {
+  if (!user) return false;
+
+  const rawFinanceIds = process.env.FINANCE_ADMIN_CHAT_ID?.trim();
+  if (!rawFinanceIds) {
+    return true;
+  }
+
+  if (
+    process.env.NODE_ENV === "development" &&
+    process.env.ENABLE_LOCAL_DEV_ADMIN === "true" &&
+    user.chatId === "local-dev-admin"
+  ) {
+    return true;
+  }
+
+  const allowedIds = rawFinanceIds
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+
+  if (allowedIds.length === 0) {
+    return true;
+  }
+
+  return Boolean(user.chatId && allowedIds.includes(String(user.chatId)));
+}
+
+export async function getAuthenticatedFinanceAdminUser(): Promise<User | null> {
+  const adminUser = await getAuthenticatedAdminUser();
+  if (!adminUser || !canAccessFinanceAdmin(adminUser)) {
+    return null;
+  }
+  return adminUser;
+}

@@ -9,6 +9,7 @@ const navLinks = [
   { href: "/admin/orders", label: "Замовлення", icon: "📦" },
   { href: "/admin/today", label: "Сьогодні", icon: "📅" },
   { href: "/admin/week", label: "Тиждень", icon: "🗓️" },
+  { href: "/admin/expenses", label: "Витрати", icon: "💸", financeOnly: true },
   { href: "/admin/clients", label: "Клієнти (CRM)", icon: "👥" },
   { href: "/admin/broadcast", label: "Сповіщення", icon: "📢" },
   { href: "/admin/menu", label: "Меню", icon: "🍽️" },
@@ -21,8 +22,15 @@ const navLinks = [
   { href: "/admin/settings", label: "Налаштування", icon: "⚙️" },
 ];
 
-export default function AdminLayoutClient({ children }: { children: React.ReactNode }) {
+export default function AdminLayoutClient({
+  children,
+  canAccessFinance = true,
+}: {
+  children: React.ReactNode;
+  canAccessFinance?: boolean;
+}) {
   const pathname = usePathname();
+  const visibleNavLinks = navLinks.filter((link) => !link.financeOnly || canAccessFinance);
 
   return (
     <div className="flex min-h-[100dvh] bg-gray-50 dark:bg-slate-950">
@@ -34,7 +42,7 @@ export default function AdminLayoutClient({ children }: { children: React.ReactN
             <p className="text-gray-300 text-sm mt-1">Керування системою</p>
           </div>
           <nav className="flex-1 space-y-2 p-4">
-            {navLinks.map((link) => {
+            {visibleNavLinks.map((link) => {
               const isActive = pathname === link.href || (link.href !== "/admin/settings" && pathname.startsWith(link.href + "/"));
               return (
                 <Link
@@ -72,7 +80,7 @@ export default function AdminLayoutClient({ children }: { children: React.ReactN
           </div>
         </div>
         <nav className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 border-t border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 no-scrollbar touch-pan-x">
-          {navLinks.map((link) => {
+          {visibleNavLinks.map((link) => {
             const isActive = pathname === link.href || (link.href !== "/admin/settings" && pathname.startsWith(link.href + "/"));
             return (
               <Link
