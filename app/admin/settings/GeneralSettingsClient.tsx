@@ -15,6 +15,7 @@ import {
   clearNonAdminClientsAction,
   clearAllTestDataAction,
   updateTelegramWebhookAction,
+  verifyDangerZonePinAction,
   type CleanupResult,
 } from "@/app/actions/admin-cleanup";
 import toast from "react-hot-toast";
@@ -37,6 +38,8 @@ import {
   Radio,
   MessageSquareText,
   RotateCcw,
+  Lock,
+  KeyRound,
 } from "lucide-react";
 import { FaInstagram, FaTiktok, FaTelegram } from "react-icons/fa";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
@@ -77,6 +80,36 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
   const [updatingWebhook, setUpdatingWebhook] = useState(false);
   const [webhookResult, setWebhookResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [newClosedDateInput, setNewClosedDateInput] = useState("");
+  const [showPinPrompt, setShowPinPrompt] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [unlockedPin, setUnlockedPin] = useState<string | null>(null);
+
+  const handleUnlockDangerZone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = pinInput.trim();
+    if (!trimmed) {
+      toast.error("Введіть PIN-код");
+      return;
+    }
+    setVerifyingPin(true);
+    try {
+      const res = await verifyDangerZonePinAction(trimmed);
+      if (res.ok) {
+        setUnlockedPin(trimmed);
+        setPinInput("");
+        setShowPinPrompt(false);
+        toast.success("Технічну зону розблоковано");
+      } else {
+        toast.error(res.error || "Невірний PIN-код");
+        setPinInput("");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Помилка перевірки PIN");
+    } finally {
+      setVerifyingPin(false);
+    }
+  };
 
   const upcomingMondayYmd = getOrderableWeekMondayYmd();
   const upcomingOpenMode = formatOpenOrderingMode(upcomingMondayYmd);
@@ -671,8 +704,98 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
         </div>
       </form>
 
+      {/* PIN-Protected Technical Sync & Danger Zone */}
+      <div className="mt-10">
+        {!unlockedPin ? (
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70 p-4 sm:p-5 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                    Технічні інструменти та Danger Zone
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Імпорт бази, Telegram Webhook та очищення БД приховані під PIN-кодом.
+                  </p>
+                </div>
+              </div>
+
+              {!showPinPrompt && (
+                <button
+                  type="button"
+                  onClick={() => setShowPinPrompt(true)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  Розблокувати (PIN)
+                </button>
+              )}
+            </div>
+
+            {showPinPrompt && (
+              <form
+                onSubmit={handleUnlockDangerZone}
+                className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2"
+              >
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  autoFocus
+                  maxLength={16}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder="Введіть PIN-код"
+                  className="w-44 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm font-mono tracking-widest text-slate-900 dark:text-white placeholder-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+                <button
+                  type="submit"
+                  disabled={verifyingPin}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white transition cursor-pointer disabled:opacity-50"
+                >
+                  {verifyingPin ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
+                  {verifyingPin ? "Перевірка..." : "Відкрити"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPinPrompt(false);
+                    setPinInput("");
+                  }}
+                  className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition cursor-pointer"
+                >
+                  Скасувати
+                </button>
+              </form>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-8">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                <Unlock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                Технічна зона та Danger Zone розблоковані для цієї сесії сторінки
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setUnlockedPin(null);
+                  setShowPinPrompt(false);
+                  setPinInput("");
+                  toast("Технічну зону знову заблоковано");
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-950/60 transition cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                Заблокувати назад
+              </button>
+            </div>
+
       {/* Legacy Data Sync Section */}
-      <div className="mt-8 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/20 p-6 shadow-sm">
+      <div className="rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/20 p-6 shadow-sm">
         <div className="mb-5">
           <h2 className="text-xl font-black text-amber-900 dark:text-amber-200 flex items-center gap-2">
             <Download className="w-5 h-5" />
@@ -708,7 +831,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                   setImportingClients(true);
                   setClientsResult(null);
                   try {
-                    const res = await importClientsFromSheet();
+                    const res = await importClientsFromSheet(unlockedPin);
                     setClientsResult(res);
                     if (res.ok) {
                       toast.success(`Клієнти: +${res.created} нових, ${res.updated} оновлено, ${res.skipped} пропущено`);
@@ -775,7 +898,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                   setUpdatingWebhook(true);
                   setWebhookResult(null);
                   try {
-                    const res = await updateTelegramWebhookAction();
+                    const res = await updateTelegramWebhookAction(unlockedPin);
                     setWebhookResult(res);
                     if (res.ok) {
                       toast.success(res.message);
@@ -838,7 +961,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                 setCleaningOrders(true);
                 setCleanupResult(null);
                 try {
-                  const res = await clearOrdersAction();
+                  const res = await clearOrdersAction(unlockedPin);
                   setCleanupResult(res);
                   if (res.ok) {
                     toast.success(res.message || "Замовлення видалено!");
@@ -877,7 +1000,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                 setCleaningClients(true);
                 setCleanupResult(null);
                 try {
-                  const res = await clearNonAdminClientsAction();
+                  const res = await clearNonAdminClientsAction(unlockedPin);
                   setCleanupResult(res);
                   if (res.ok) {
                     toast.success(res.message || "Клієнтів очищено!");
@@ -916,7 +1039,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                 setCleaningAll(true);
                 setCleanupResult(null);
                 try {
-                  const res = await clearAllTestDataAction();
+                  const res = await clearAllTestDataAction(unlockedPin);
                   setCleanupResult(res);
                   if (res.ok) {
                     toast.success(res.message || "Базу повністю очищено!");
@@ -956,6 +1079,9 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
                 </ul>
               </div>
             )}
+          </div>
+        )}
+      </div>
           </div>
         )}
       </div>

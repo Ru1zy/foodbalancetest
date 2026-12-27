@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
+import { verifyAdminDangerZonePin } from "@/lib/admin-danger-pin";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
 import { normalizePhone } from "@/lib/phone-utils";
 import { recordUsedTrialPhones } from "@/lib/trial-eligibility";
@@ -36,9 +37,12 @@ export type ImportResult = {
  *   G: Прибори (defaultCutlery)
  *   H: Особливості (notes)
  */
-export async function importClientsFromSheet(): Promise<ImportResult> {
+export async function importClientsFromSheet(pin: string): Promise<ImportResult> {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) return { ok: false, created: 0, updated: 0, skipped: 0, errors: ["Доступ заборонено"] };
+  if (!verifyAdminDangerZonePin(pin)) {
+    return { ok: false, created: 0, updated: 0, skipped: 0, errors: ["Невірний PIN-код для імпорту"] };
+  }
 
   const spreadsheetId = process.env.GOOGLE_SHEET_ID;
   const sheets = createGoogleSheetsClient();

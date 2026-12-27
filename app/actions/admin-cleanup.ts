@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
+import { verifyAdminDangerZonePin } from "@/lib/admin-danger-pin";
 import { getPublicAppUrl } from "@/lib/site-config";
 
 export type CleanupResult = {
@@ -15,14 +16,35 @@ export type CleanupResult = {
 };
 
 /**
+ * Verifies the Danger Zone / Tech Integrations PIN on the server without exposing it to the client.
+ */
+export async function verifyDangerZonePinAction(
+  pin: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const admin = await getAuthenticatedAdminUser();
+  if (!admin) {
+    return { ok: false, error: "Доступ заборонено: потрібні права адміністратора" };
+  }
+
+  if (!verifyAdminDangerZonePin(pin)) {
+    return { ok: false, error: "Невірний PIN-код" };
+  }
+
+  return { ok: true };
+}
+
+/**
  * Deletes all test orders, order days, subscription purchases,
  * and idempotency keys from the database.
  * Does NOT touch client accounts.
  */
-export async function clearOrdersAction(): Promise<CleanupResult> {
+export async function clearOrdersAction(pin: string): Promise<CleanupResult> {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     return { ok: false, error: "Доступ заборонено: потрібні права адміністратора" };
+  }
+  if (!verifyAdminDangerZonePin(pin)) {
+    return { ok: false, error: "Невірний PIN-код для небезпечної дії" };
   }
 
   try {
@@ -60,10 +82,13 @@ export async function clearOrdersAction(): Promise<CleanupResult> {
  * Deletes all non-admin users from the database.
  * Users whose chatId is listed in TELEGRAM_ADMIN_CHAT_ID are strictly preserved.
  */
-export async function clearNonAdminClientsAction(): Promise<CleanupResult> {
+export async function clearNonAdminClientsAction(pin: string): Promise<CleanupResult> {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     return { ok: false, error: "Доступ заборонено: потрібні права адміністратора" };
+  }
+  if (!verifyAdminDangerZonePin(pin)) {
+    return { ok: false, error: "Невірний PIN-код для небезпечної дії" };
   }
 
   const adminChatIdEnv = process.env.TELEGRAM_ADMIN_CHAT_ID || "";
@@ -124,16 +149,19 @@ export async function clearNonAdminClientsAction(): Promise<CleanupResult> {
  * Full cleanup: removes all test orders, purchases, and all non-admin users.
  * Keeps admin accounts safe.
  */
-export async function clearAllTestDataAction(): Promise<CleanupResult> {
+export async function clearAllTestDataAction(pin: string): Promise<CleanupResult> {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     return { ok: false, error: "Доступ заборонено: потрібні права адміністратора" };
   }
+  if (!verifyAdminDangerZonePin(pin)) {
+    return { ok: false, error: "Невірний PIN-код для небезпечної дії" };
+  }
 
-  const ordersRes = await clearOrdersAction();
+  const ordersRes = await clearOrdersAction(pin);
   if (!ordersRes.ok) return ordersRes;
 
-  const clientsRes = await clearNonAdminClientsAction();
+  const clientsRes = await clearNonAdminClientsAction(pin);
   if (!clientsRes.ok) return clientsRes;
 
   return {
@@ -149,10 +177,15 @@ export async function clearAllTestDataAction(): Promise<CleanupResult> {
 /**
  * Registers or updates the Telegram Bot Webhook to the current domain.
  */
-export async function updateTelegramWebhookAction(): Promise<{ ok: boolean; message: string }> {
+export async function updateTelegramWebhookAction(
+  pin: string,
+): Promise<{ ok: boolean; message: string }> {
   const admin = await getAuthenticatedAdminUser();
   if (!admin) {
     return { ok: false, message: "Доступ заборонено" };
+  }
+  if (!verifyAdminDangerZonePin(pin)) {
+    return { ok: false, message: "Невірний PIN-код для технічної дії" };
   }
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
