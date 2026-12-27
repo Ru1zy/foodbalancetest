@@ -24,6 +24,11 @@ import {
 } from "./cancellation-alert-format";
 import { isLegacyBotOrder } from "./legacy-bot-bridge";
 import { extractOrderCityId } from "./cities";
+import { getWeeklyOrderDayStats } from "./order-day-counts";
+import {
+  extractOrderDaysCountFromItems,
+  formatOrderPackageWithDays,
+} from "./order-day-counts-format";
 import {
   formatAdminClientHtml,
   stripTelegramUserLinks,
@@ -36,6 +41,7 @@ import {
 
 export type TelegramOrder = {
   id: string;
+  userId?: string | null;
   cutlery: number;
   deliveryAddress: string | null;
   items: unknown;
@@ -51,6 +57,7 @@ export type TelegramOrder = {
 };
 
 export type TelegramUser = {
+  id?: string | null;
   address: string | null;
   chatId?: string | null;
   name: string;
@@ -504,12 +511,25 @@ export async function sendOrderNotification(
     .split(",")
     .map((id) => id.trim())
     .filter(Boolean);
-  const daysText = await formatDays(
-    order.items,
-    order.packageType as PackageType,
-    order.id,
-    order.deliveryDate,
-  );
+  const resolvedUserId = order.userId || user.id || "";
+  const referenceDeliveryDate = order.deliveryDate
+    ? new Date(order.deliveryDate)
+    : new Date();
+  const [daysText, dayStats] = await Promise.all([
+    formatDays(
+      order.items,
+      order.packageType as PackageType,
+      order.id,
+      order.deliveryDate,
+    ),
+    getWeeklyOrderDayStats({
+      userId: resolvedUserId,
+      orderId: order.id,
+      referenceDate: referenceDeliveryDate,
+      items: order.items,
+      fallbackOrderDaysCount: extractOrderDaysCountFromItems(order.items),
+    }),
+  ]);
   const safeReceiptHref = order.receiptUrl ? sanitizeTelegramHref(order.receiptUrl) : null;
   const warningBanner = options.warningPrefix
     ? `<b>${escapeHtml(options.warningPrefix)}</b>\n\n`
@@ -520,17 +540,21 @@ export async function sendOrderNotification(
   const headerLine = fromLegacyBot
     ? "🤖🚨 <b>УВАГА! НОВЕ ЗАМОВЛЕННЯ ЗІ СТАРОГО БОТА!</b>"
     : "🚨 <b>Нове замовлення!</b>";
+  const extraKcal = (order.items as { extraKcal?: number } | null)?.extraKcal;
+  const packageDisplay = formatOrderPackageWithDays({
+    packageType: order.packageType,
+    extraKcal,
+    orderDays: dayStats.orderDays,
+    weekTotalDays: dayStats.weekTotalDays,
+    style: "telegram",
+  });
+  const daysHeaderLabel =
+    dayStats.orderDays > 0 ? `📅 <b>Дні (${dayStats.orderDays}):</b>` : `📅 <b>Дні:</b>`;
   const message = warningBanner + [
     headerLine,
     orderCity === "dnipro" ? "🏙 <b>Місто:</b> Дніпро" : null,
     `👤 <b>Клієнт:</b> ${formatAdminClientHtml({ name: user.name, phone: user.phone, chatId: user.chatId })}`,
-    (() => {
-      const extraKcal = (order.items as { extraKcal?: number } | null)?.extraKcal;
-      if (extraKcal && extraKcal > 0) {
-        return `📦 <b>Пакет:</b> ${escapeHtml(order.packageType)} (${2400 + extraKcal} ккал, +${extraKcal} ккал/день)`;
-      }
-      return `📦 <b>Пакет:</b> ${escapeHtml(order.packageType)}`;
-    })(),
+    `📦 <b>Пакет:</b> ${escapeHtml(packageDisplay)}`,
     `💵 <b>Сума:</b> ${
       isIndivPackage(order.packageType)
         ? "Індивідуальний розрахунок (уточнюється менеджером за калоражем)"
@@ -563,7 +587,7 @@ export async function sendOrderNotification(
     `📍 <b>Адреса:</b> ${escapeHtml(effectiveAddress)}`,
     `🍴 <b>Прибори:</b> ${escapeHtml(order.cutlery?.toString() || "Не вказано")}`,
     `💬 <b>Коментар:</b> ${escapeHtml(order.notes || user.notes || "Без коментаря")}`,
-    `📅 <b>Дні:</b>\n${daysText}`,
+    `${daysHeaderLabel}\n${daysText}`,
   ].filter(Boolean).join("\n").replace(/&nbsp;/g, ' ');
 
   const keyPrefix = options.keyPrefix || "";

@@ -4,6 +4,8 @@ import { Menu, Order, User } from "@prisma/client";
 import { OrderCartData } from "@/app/actions/order-impl";
 import { createGoogleSheetsClient } from "@/lib/google-sheets-auth";
 import { escapeSheetCell } from "./security-utils";
+import { getWeeklyOrderDayStats } from "./order-day-counts";
+import { formatOrderPackageWithDays } from "./order-day-counts-format";
 
 /**
  * Normalizes a phone number to the strict legacy format: 0XXXXXXXXX
@@ -193,6 +195,22 @@ export async function appendOrderToSheet(
     });
     const menuById = new Map(menus.map((m: Menu) => [m.id, m]));
 
+    const dayStats = await getWeeklyOrderDayStats({
+      userId: order.userId,
+      orderId: order.id,
+      referenceDate: new Date(order.deliveryDate),
+      items: order.items,
+      fallbackOrderDaysCount: cartData.days.length,
+    });
+    const extraKcal = (order.items as { extraKcal?: number } | null)?.extraKcal;
+    const crmPackageLabel = formatOrderPackageWithDays({
+      packageType: order.packageType,
+      extraKcal,
+      orderDays: dayStats.orderDays,
+      weekTotalDays: dayStats.weekTotalDays,
+      style: "sheet",
+    });
+
     // 2. Prepare rows
     const rows: string[][] = [];
     const createdAt = new Date(order.createdAt);
@@ -262,7 +280,7 @@ export async function appendOrderToSheet(
         creationDateStr, // C: CreationDate
         weekStartStr, // D: WeekStart
         formatCrmYmd(deliveryYmd), // E: DeliveryDate
-        order.packageType, // F: PackageType
+        crmPackageLabel, // F: PackageType (+ order/week day count)
         dayDishes.join("\n"), // G: OrderSummary
         "1", // H: Count
         creationTimeStr, // I: Time

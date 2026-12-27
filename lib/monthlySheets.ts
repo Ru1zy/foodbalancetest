@@ -24,6 +24,14 @@ import {
   getYmdFromCustomDayId,
   parseCustomSelectableDateDayId,
 } from "./custom-tariffs";
+import {
+  getWeeklyOrderDayStats,
+  getWeeklyOrderDayStatsBatch,
+} from "./order-day-counts";
+import {
+  extractOrderDaysCountFromItems,
+  formatOrderPackageWithDays,
+} from "./order-day-counts-format";
 
 /**
  * Real-time, month-keyed Google Sheets export.
@@ -42,6 +50,14 @@ import {
   getYmdFromCustomDayId,
   parseCustomSelectableDateDayId,
 } from "./custom-tariffs";
+import {
+  getWeeklyOrderDayStats,
+  getWeeklyOrderDayStatsBatch,
+} from "./order-day-counts";
+import {
+  extractOrderDaysCountFromItems,
+  formatOrderPackageWithDays,
+} from "./order-day-counts-format";
 
 /**
  * Real-time, month-keyed Google Sheets export.
@@ -265,13 +281,21 @@ function buildRow(
   user: User,
   orderDay: OrderDay,
   deliveryTime?: string | null,
+  dayStats?: { orderDays: number; weekTotalDays?: number },
 ): string[] {
   const normalizedPhone = normalizePhoneForLegacy(user.phone || "");
   const extraKcal = (order.items as { extraKcal?: number } | null)?.extraKcal;
-  const packageLabel =
-    extraKcal && extraKcal > 0
-      ? `${order.packageType} (${2400 + extraKcal} ккал)`
-      : order.packageType;
+  const orderDays =
+    dayStats && dayStats.orderDays > 0
+      ? dayStats.orderDays
+      : extractOrderDaysCountFromItems(order.items);
+  const packageLabel = formatOrderPackageWithDays({
+    packageType: order.packageType,
+    extraKcal,
+    orderDays,
+    weekTotalDays: dayStats?.weekTotalDays,
+    style: "sheet",
+  });
 
   return [
     "=ROW()-4", // B: Race-safe sequential number for data rows starting at row 5
@@ -806,11 +830,19 @@ export async function syncOrderToMonthlySheets(
     const days = await resolveOrderDays(order);
     if (days.length === 0) return;
 
-    // Fetch per-day deliveryTime from OrderDay so remembered/day-specific times appear in col N
-    const dbDays = await prisma.orderDay.findMany({
-      where: { orderId: order.id },
-      select: { deliveryDate: true, deliveryTime: true },
-    });
+    const [dbDays, dayStats] = await Promise.all([
+      prisma.orderDay.findMany({
+        where: { orderId: order.id },
+        select: { deliveryDate: true, deliveryTime: true },
+      }),
+      getWeeklyOrderDayStats({
+        userId: order.userId,
+        orderId: order.id,
+        referenceDate: new Date(order.deliveryDate),
+        items: order.items,
+        fallbackOrderDaysCount: days.length,
+      }),
+    ]);
     const timeByTab = new Map<string, string | null>();
     for (const d of dbDays) {
       timeByTab.set(tabNameFromYmd(kyivYmd(d.deliveryDate)), d.deliveryTime);
@@ -864,6 +896,7 @@ export async function syncOrderToMonthlySheets(
             user,
             day,
             timeByTab.get(day.tabName) ?? order.deliveryTime,
+            dayStats,
           );
 
           // Anchor table lookup strictly on contiguous B4:K so empty cells or right-hand blocks
@@ -912,6 +945,45 @@ export async function syncOrderToMonthlySheets(
           if (options?.throwOnError) {
             throw dayError;
           }
+        }
+      }
+    }
+
+    // Best-effort refresh of column G on earlier orders by this client in the same week
+    // when an add-on order increased their weekly total (e.g. 3 days -> 6 days total).
+    if (dayStats.siblingRowsToRefresh.length > 0) {
+      const sheetIdCache = new Map<string, string | null>();
+      for (const sibling of dayStats.siblingRowsToRefresh) {
+        try {
+          let sibSpreadsheetId = sheetIdCache.get(sibling.monthKey);
+          if (sibSpreadsheetId === undefined) {
+            sibSpreadsheetId = await getSheetIdForMonth(sibling.monthKey);
+            sheetIdCache.set(sibling.monthKey, sibSpreadsheetId);
+          }
+          if (!sibSpreadsheetId) continue;
+
+          const refreshedLabel = singleLineCell(
+            formatOrderPackageWithDays({
+              packageType: sibling.packageType,
+              extraKcal: sibling.extraKcal,
+              orderDays: sibling.orderDays,
+              weekTotalDays: dayStats.weekTotalDays,
+              style: "sheet",
+            }),
+          );
+          await updateOrderColumnCellsInTab(
+            sheets,
+            sibSpreadsheetId,
+            sibling.tabName,
+            sibling.orderId,
+            "G",
+            refreshedLabel,
+          );
+        } catch (refreshErr) {
+          console.warn(
+            `syncOrderToMonthlySheets: best-effort week label refresh failed for ${sibling.orderId} (${sibling.monthKey}/${sibling.tabName}):`,
+            refreshErr,
+          );
         }
       }
     }
@@ -1431,12 +1503,29 @@ export async function reconcileOrRebuildMonthlyTabFromDb(params: {
       };
     }
 
+    const batchStats = await getWeeklyOrderDayStatsBatch({
+      tabReferenceDate: targetDate,
+      orders: missingOrders.map((item) => ({
+        id: item.order.id,
+        userId: item.order.userId,
+        items: item.order.items,
+      })),
+    });
+
     const rowsToAppend: string[][] = [];
     for (const item of missingOrders) {
       const days = await resolveOrderDays(item.order);
       const matchingDay = days.find((d) => d.tabName === tabName);
       if (!matchingDay) continue;
-      rowsToAppend.push(buildRow(item.order, item.user, matchingDay, item.deliveryTime));
+      rowsToAppend.push(
+        buildRow(
+          item.order,
+          item.user,
+          matchingDay,
+          item.deliveryTime,
+          batchStats.get(item.order.id),
+        ),
+      );
     }
 
     if (rowsToAppend.length > 0) {
@@ -1486,13 +1575,30 @@ export async function reconcileOrRebuildMonthlyTabFromDb(params: {
     };
   }
 
+  const rebuildBatchStats = await getWeeklyOrderDayStatsBatch({
+    tabReferenceDate: targetDate,
+    orders: orders.map((item) => ({
+      id: item.order.id,
+      userId: item.order.userId,
+      items: item.order.items,
+    })),
+  });
+
   // Build fresh rows ONLY for days actually matching `tabName` (never fall back to days[0])
   const rebuiltRows: string[][] = [];
   for (const item of orders) {
     const days = await resolveOrderDays(item.order);
     const matchingDay = days.find((d) => d.tabName === tabName);
     if (!matchingDay) continue;
-    rebuiltRows.push(buildRow(item.order, item.user, matchingDay, item.deliveryTime));
+    rebuiltRows.push(
+      buildRow(
+        item.order,
+        item.user,
+        matchingDay,
+        item.deliveryTime,
+        rebuildBatchStats.get(item.order.id),
+      ),
+    );
   }
 
   await sheets.spreadsheets.values.clear({
