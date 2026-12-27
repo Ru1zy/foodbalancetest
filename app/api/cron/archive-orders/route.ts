@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { withCronLock } from "@/lib/cron-lock";
 import { kyivDayRangeUtc, kyivTodayParts } from "@/lib/order-logic";
 import { archiveOrdersInSheet } from "@/lib/googleSheets";
+import { purgeExpiredTelegramHistory } from "@/lib/telegram-history-server";
 
 /**
  * GitHub Actions cron endpoint for automatic order archiving.
@@ -163,10 +164,14 @@ export async function GET(request: Request) {
           console.error("archiveOrdersInSheet failed in cron archive-orders:", sheetErr);
         }
 
+        // Purge Telegram message history older than 48h (beyond edit/delete window)
+        const purgedTelegramHistory = await purgeExpiredTelegramHistory({ force: true });
+
         return NextResponse.json({
           success: true,
           archived: archivedResult.count,
           deleted: deletedResult.count,
+          purgedTelegramHistory,
           timestamp: new Date().toISOString(),
         });
       },

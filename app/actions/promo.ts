@@ -11,6 +11,10 @@ import { normalizePhone } from "@/lib/phone-utils";
 import { sendEmail } from "@/lib/email";
 import { generatePromoCodeEmailHtml } from "@/lib/email-templates";
 import { telegramApiFetch } from "@/lib/telegram-fetch";
+import {
+  extractTelegramMessageId,
+  logOutgoingTelegramMessage,
+} from "@/lib/telegram-history-server";
 import { escapeTelegramHtml } from "@/lib/delivery-notification-template";
 import {
   formatPromoDiscountLabel,
@@ -165,6 +169,7 @@ async function dispatchPersonalPromoToClient(params: {
       `<i>* Не діє на пробні 2 дні, індивідуальний тариф та абонементи.</i>`,
     );
 
+    const text = lines.join("\n");
     try {
       const response = await telegramApiFetch(
         `https://api.telegram.org/bot${botToken}/sendMessage`,
@@ -173,7 +178,7 @@ async function dispatchPersonalPromoToClient(params: {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             chat_id: params.user.chatId,
-            text: lines.join("\n"),
+            text,
             parse_mode: "HTML",
           }),
         },
@@ -184,6 +189,21 @@ async function dispatchPersonalPromoToClient(params: {
           channel: "telegram",
           message: `Telegram повернув помилку (${response.status})`,
         };
+      }
+      const messageId = await extractTelegramMessageId(response);
+      if (messageId !== null) {
+        await logOutgoingTelegramMessage({
+          mode: "promo",
+          content: text,
+          targetName: `${params.user.name} (${params.code})`,
+          recipients: [
+            {
+              chatId: params.user.chatId,
+              userName: params.user.name,
+              telegramMessageId: messageId,
+            },
+          ],
+        });
       }
       return {
         ok: true,

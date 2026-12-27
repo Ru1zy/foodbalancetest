@@ -8,6 +8,10 @@ import { createMonobankInvoice, calculateAmountWithFee } from "@/lib/monobank";
 import { syncOrderStatusInSheet } from "@/lib/googleSheets";
 import { syncOrderToMonthlySheets, updateOrderPaymentInMonthlySheets } from "@/lib/monthlySheets";
 import { telegramApiFetch } from "@/lib/telegram-fetch";
+import {
+  extractTelegramMessageId,
+  logOutgoingTelegramMessage,
+} from "@/lib/telegram-history-server";
 import { refundPromoRedemptionForOrder } from "@/lib/promo-server";
 
 export async function confirmPaymentAction(purchaseId: string) {
@@ -460,11 +464,22 @@ export async function resolveRefundWithBalanceAction(orderId: string, daysToCred
         const token = process.env.TELEGRAM_BOT_TOKEN;
         if (token) {
           const text = `✅ <b>Компенсація за скасовану доставку</b>\n\nВам нараховано <b>+${daysToCredit} дн.</b> тарифу <b>${order.packageType}</b> на баланс абонемента!\nТепер ви можете обрати будь-яку іншу дату в особистому кабінеті без повторної оплати.`;
-          await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          const tgRes = await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chat_id: order.user.chatId, text, parse_mode: "HTML" }),
           });
+          if (tgRes.ok) {
+            const msgId = await extractTelegramMessageId(tgRes);
+            if (msgId !== null) {
+              await logOutgoingTelegramMessage({
+                mode: "payment",
+                content: text,
+                targetName: `${order.user.name || "Клієнт"} (Компенсація +${daysToCredit} дн.)`,
+                recipients: [{ chatId: order.user.chatId, userName: order.user.name, telegramMessageId: msgId }],
+              });
+            }
+          }
         }
       } catch (err) {
         console.error("Failed to notify user about balance refund:", err);
@@ -533,11 +548,22 @@ export async function resolveRefundWithPayoutAction(orderId: string) {
         const token = process.env.TELEGRAM_BOT_TOKEN;
         if (token) {
           const text = `💸 <b>Повернення коштів</b>\n\nКошти за скасовану доставку тарифу <b>${order.packageType}</b> успішно повернено за вашими реквізитами. Дякуємо!`;
-          await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          const tgRes = await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chat_id: order.user.chatId, text, parse_mode: "HTML" }),
           });
+          if (tgRes.ok) {
+            const msgId = await extractTelegramMessageId(tgRes);
+            if (msgId !== null) {
+              await logOutgoingTelegramMessage({
+                mode: "payment",
+                content: text,
+                targetName: `${order.user.name || "Клієнт"} (Повернення коштів)`,
+                recipients: [{ chatId: order.user.chatId, userName: order.user.name, telegramMessageId: msgId }],
+              });
+            }
+          }
         }
       } catch (err) {
         console.error("Failed to notify user about payout refund:", err);
@@ -631,11 +657,22 @@ export async function resolveSubscriptionRefundWithPayoutAction(purchaseId: stri
         const token = process.env.TELEGRAM_BOT_TOKEN;
         if (token) {
           const text = `💸 <b>Повернення коштів за абонемент</b>\n\nКошти за абонемент <b>${purchase.packageId} (${purchase.days} дн.)</b> на суму <b>${purchase.finalPrice} ₴</b> успішно повернено за вашими реквізитами. Дякуємо!`;
-          await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          const tgRes = await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chat_id: purchase.user.chatId, text, parse_mode: "HTML" }),
           });
+          if (tgRes.ok) {
+            const msgId = await extractTelegramMessageId(tgRes);
+            if (msgId !== null) {
+              await logOutgoingTelegramMessage({
+                mode: "payment",
+                content: text,
+                targetName: `${purchase.user.name || "Клієнт"} (Повернення абон.)`,
+                recipients: [{ chatId: purchase.user.chatId, userName: purchase.user.name, telegramMessageId: msgId }],
+              });
+            }
+          }
         }
       } catch (err) {
         console.error("Failed to notify user about subscription payout refund:", err);
@@ -710,11 +747,22 @@ export async function resolveSubscriptionRefundWithBalanceAction(purchaseId: str
         const token = process.env.TELEGRAM_BOT_TOKEN;
         if (token) {
           const text = `✅ <b>Активація абонемента</b>\n\nВам нараховано <b>+${purchase.days} дн.</b> тарифу <b>${purchase.packageId}</b> на баланс абонемента!\nТепер ви можете обрати будь-які дати в особистому кабінеті.`;
-          await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          const tgRes = await telegramApiFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chat_id: purchase.user.chatId, text, parse_mode: "HTML" }),
           });
+          if (tgRes.ok) {
+            const msgId = await extractTelegramMessageId(tgRes);
+            if (msgId !== null) {
+              await logOutgoingTelegramMessage({
+                mode: "payment",
+                content: text,
+                targetName: `${purchase.user.name || "Клієнт"} (Активація абон.)`,
+                recipients: [{ chatId: purchase.user.chatId, userName: purchase.user.name, telegramMessageId: msgId }],
+              });
+            }
+          }
         }
       } catch (err) {
         console.error("Failed to notify user about subscription balance credit:", err);

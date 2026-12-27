@@ -38,6 +38,10 @@ import {
   telegramApiFetch,
   type TelegramDeliveryTracker,
 } from "./telegram-fetch";
+import {
+  extractTelegramMessageId,
+  logOutgoingTelegramMessage,
+} from "./telegram-history-server";
 
 export type TelegramOrder = {
   id: string;
@@ -721,7 +725,19 @@ export async function sendPaymentConfirmation(user: { chatId: string | null; ema
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chat_id: user.chatId, text, parse_mode: "HTML" }),
       });
-      if (!response.ok) console.error("Telegram API error:", await response.json().catch(() => response.status));
+      if (!response.ok) {
+        console.error("Telegram API error:", await response.json().catch(() => response.status));
+      } else {
+        const msgId = await extractTelegramMessageId(response);
+        if (msgId !== null) {
+          await logOutgoingTelegramMessage({
+            mode: "payment",
+            content: text,
+            targetName: `${user.name || "Клієнт"} (Оплата ${orderDetails.pkg})`,
+            recipients: [{ chatId: user.chatId, userName: user.name || null, telegramMessageId: msgId }],
+          });
+        }
+      }
     } catch (error) {
       console.error("Failed to send Telegram notification:", error);
     }
@@ -860,12 +876,20 @@ export async function sendSubscriptionApprovedAlert(
   const tracker = options?.tracker;
 
   if (token && user.chatId) {
-    await sendTelegramJsonWithTracker(
+    const res = await sendTelegramJsonWithTracker(
       `https://api.telegram.org/bot${token}/sendMessage`,
       { chat_id: user.chatId, text, parse_mode: "HTML" },
       `client:${user.chatId}`,
       tracker,
     );
+    if (res.ok && res.messageId !== undefined) {
+      await logOutgoingTelegramMessage({
+        mode: "payment",
+        content: text,
+        targetName: `${user.name || "Клієнт"} (Абонемент ${purchase.packageId})`,
+        recipients: [{ chatId: user.chatId, userName: user.name || null, telegramMessageId: res.messageId }],
+      });
+    }
   }
   
   if (purchase.sendEmailReceipt && purchase.receiptEmail && !tracker?.deliveredKeys.has("email")) {
@@ -889,12 +913,20 @@ export async function sendSubscriptionRejectedAlert(
   const tracker = options?.tracker;
 
   if (token && user.chatId) {
-    await sendTelegramJsonWithTracker(
+    const res = await sendTelegramJsonWithTracker(
       `https://api.telegram.org/bot${token}/sendMessage`,
       { chat_id: user.chatId, text, parse_mode: "HTML" },
       `client:${user.chatId}`,
       tracker,
     );
+    if (res.ok && res.messageId !== undefined) {
+      await logOutgoingTelegramMessage({
+        mode: "payment",
+        content: text,
+        targetName: `${user.name || "Клієнт"} (Відхилення абон.)`,
+        recipients: [{ chatId: user.chatId, userName: user.name || null, telegramMessageId: res.messageId }],
+      });
+    }
   }
 
   if (purchase.sendEmailReceipt && purchase.receiptEmail && !tracker?.deliveredKeys.has("email")) {
@@ -1006,12 +1038,20 @@ export async function sendOrderCancellationAlert(data: {
       ...(clientStatusLines.length > 0 ? ["", ...clientStatusLines] : []),
     ].join("\n");
 
-    await sendTelegramJsonWithTracker(
+    const res = await sendTelegramJsonWithTracker(
       `https://api.telegram.org/bot${token}/sendMessage`,
       { chat_id: data.clientChatId, text: clientText.trim(), parse_mode: "HTML" },
       `client:${data.clientChatId}`,
       data.tracker,
     );
+    if (res.ok && res.messageId !== undefined) {
+      await logOutgoingTelegramMessage({
+        mode: "order",
+        content: clientText.trim(),
+        targetName: `${data.clientName} (Скасування ${dateFormatted})`,
+        recipients: [{ chatId: data.clientChatId, userName: data.clientName, telegramMessageId: res.messageId }],
+      });
+    }
   }
 
   return adminDelivered;
@@ -1057,7 +1097,7 @@ export async function sendSubscriptionCancellationAlert(data: {
         : "Заявку на абонемент скасовано."
     }`;
 
-    await sendTelegramJsonWithTracker(
+    const res = await sendTelegramJsonWithTracker(
       `https://api.telegram.org/bot${token}/sendMessage`,
       {
         chat_id: data.clientChatId,
@@ -1067,6 +1107,14 @@ export async function sendSubscriptionCancellationAlert(data: {
       `client:${data.clientChatId}`,
       data.tracker,
     );
+    if (res.ok && res.messageId !== undefined) {
+      await logOutgoingTelegramMessage({
+        mode: "payment",
+        content: clientText.trim(),
+        targetName: `${data.clientName} (Скасування абон.)`,
+        recipients: [{ chatId: data.clientChatId, userName: data.clientName, telegramMessageId: res.messageId }],
+      });
+    }
   }
 
   return adminDelivered;

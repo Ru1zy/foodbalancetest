@@ -22,6 +22,17 @@ import {
   parseBroadcastRecipientTarget,
   type BroadcastBotChannel,
 } from "@/lib/legacy-bot-bridge";
+import {
+  aggregateHistoryModeCounts,
+  EMPTY_TELEGRAM_HISTORY_COUNTS,
+  getModesForHistoryScope,
+  getRecallCutoffDate,
+  TELEGRAM_RECALL_WINDOW_MS,
+  type TelegramHistoryItem,
+  type TelegramHistoryResponse,
+  type TelegramHistoryScope,
+} from "@/lib/telegram-history";
+import { purgeExpiredTelegramHistory } from "@/lib/telegram-history-server";
 import { getLegacySheetTelegramClients } from "@/lib/legacy-bot-sync";
 import {
   normalizePhoneForLegacy,
@@ -669,43 +680,69 @@ async function logDeliveryNotificationToHistory(params: {
   }
 }
 
-export async function getRecentBroadcasts(): Promise<
-  Array<{
-    id: string;
-    content: string;
-    mode: string;
-    targetName: string | null;
-    sentCount: number;
-    recalledCount: number;
-    status: string;
-    createdAt: string;
-    canRecall: boolean;
-  }>
-> {
+export async function getTelegramHistoryAction(options?: {
+  scope?: TelegramHistoryScope;
+  search?: string;
+  take?: number;
+}): Promise<TelegramHistoryResponse> {
   const adminUser = await getAuthenticatedAdminUser();
-  if (!adminUser) return [];
+  if (!adminUser) {
+    return { items: [], counts: { ...EMPTY_TELEGRAM_HISTORY_COUNTS } };
+  }
 
   try {
-    const broadcasts = await prisma.broadcastMessage.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: {
-        _count: {
-          select: {
-            recipients: {
-              where: { isDeleted: false },
+    // Automatically purge rows older than 48h (beyond Telegram's edit/delete window)
+    await purgeExpiredTelegramHistory();
+
+    const nowMs = Date.now();
+    const cutoff = getRecallCutoffDate(nowMs);
+    const scope: TelegramHistoryScope = options?.scope ?? "all";
+    const modes = getModesForHistoryScope(scope);
+    const search = (options?.search || "").trim();
+    const take = Math.min(300, Math.max(10, options?.take ?? 150));
+
+    const whereClause: Prisma.BroadcastMessageWhereInput = {
+      createdAt: { gte: cutoff },
+      ...(modes ? { mode: { in: modes } } : {}),
+      ...(search
+        ? {
+            OR: [
+              { targetName: { contains: search, mode: "insensitive" } },
+              { content: { contains: search, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    };
+
+    const [groupedCounts, broadcasts] = await Promise.all([
+      prisma.broadcastMessage.groupBy({
+        by: ["mode"],
+        where: { createdAt: { gte: cutoff } },
+        _count: { _all: true },
+      }),
+      prisma.broadcastMessage.findMany({
+        where: whereClause,
+        orderBy: { createdAt: "desc" },
+        take,
+        include: {
+          _count: {
+            select: {
+              recipients: {
+                where: { isDeleted: false },
+              },
             },
           },
         },
-      },
-    });
+      }),
+    ]);
 
-    const now = Date.now();
-    const fortyEightHoursMs = 48 * 60 * 60 * 1000;
+    const counts = aggregateHistoryModeCounts(
+      groupedCounts.map((g) => ({ mode: g.mode, count: g._count._all })),
+    );
 
-    return broadcasts.map((b) => {
-      const age = now - new Date(b.createdAt).getTime();
-      const within48Hours = age < fortyEightHoursMs;
+    const items: TelegramHistoryItem[] = broadcasts.map((b) => {
+      const age = nowMs - new Date(b.createdAt).getTime();
+      const within48Hours = age < TELEGRAM_RECALL_WINDOW_MS;
       const hasActiveMessages = b._count.recipients > 0;
 
       return {
@@ -720,10 +757,19 @@ export async function getRecentBroadcasts(): Promise<
         canRecall: within48Hours && hasActiveMessages && b.status !== "RECALLED",
       };
     });
+
+    return { items, counts };
   } catch (error) {
-    console.error("getRecentBroadcasts failed", error);
-    return [];
+    console.error("getTelegramHistoryAction failed", error);
+    return { items: [], counts: { ...EMPTY_TELEGRAM_HISTORY_COUNTS } };
   }
+}
+
+export async function getRecentBroadcasts(
+  scope: TelegramHistoryScope = "broadcast",
+): Promise<TelegramHistoryItem[]> {
+  const res = await getTelegramHistoryAction({ scope });
+  return res.items;
 }
 
 export async function recallBroadcast(broadcastId: string): Promise<{
@@ -800,6 +846,9 @@ export async function recallBroadcast(broadcastId: string): Promise<{
         recalledCount: { increment: deletedCount },
       },
     });
+
+    revalidatePath("/admin/history");
+    revalidatePath("/admin/broadcast");
 
     return {
       ok: true,
@@ -887,6 +936,9 @@ export async function editBroadcastMessage(
         status: "EDITED",
       },
     });
+
+    revalidatePath("/admin/history");
+    revalidatePath("/admin/broadcast");
 
     return {
       ok: true,

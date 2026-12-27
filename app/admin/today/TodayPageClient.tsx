@@ -13,6 +13,7 @@ import {
 import SyncedHorizontalScroll from "@/components/admin/SyncedHorizontalScroll";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 import ExpandableComment from "@/components/admin/ExpandableComment";
+import TelegramHistoryModalButton from "@/components/admin/TelegramHistoryModalButton";
 import { ALL_DELIVERY_TIME_SLOTS, DELIVERY_TIME_GROUPS } from "@/lib/delivery-time-slots";
 
 type Order = {
@@ -339,10 +340,15 @@ const handleExportToKitchen = () => {
   return (
     <div className="min-h-[100dvh] bg-gray-50 dark:bg-slate-950 p-6">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold text-gray-900 dark:text-slate-100">
             📅 Доставки на сьогодні
           </h1>
+          <TelegramHistoryModalButton
+            scope="delivery"
+            buttonLabel="Надіслані доставки (48 год)"
+            modalTitle="Історія надісланих повідомлень про доставку (48 год)"
+          />
         </div>
 
         <AdminHelpBanner

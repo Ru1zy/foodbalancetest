@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import PendingPaymentsClient, { type RefundItem } from "./PendingPaymentsClient";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
+import TelegramHistoryModalButton from "@/components/admin/TelegramHistoryModalButton";
 
 export const dynamic = "force-dynamic";
 
@@ -277,11 +278,18 @@ export default async function PendingPaymentsPage(props: {
             Звірка та підтвердження оплат (IBAN, готівка, нереалізований Monobank) і врегулювання повернень
           </p>
         </div>
-        {!isHistory && totalPending > 0 && (
-          <div className="rounded-full bg-yellow-100 dark:bg-yellow-950/60 dark:text-yellow-300 px-3.5 py-1 text-sm font-semibold text-yellow-800 border border-yellow-200 dark:border-yellow-800">
-            Неоплачені / до перевірки: {totalPending}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <TelegramHistoryModalButton
+            scope="payment"
+            buttonLabel="Повідомлення про оплати (48 год)"
+            modalTitle="Надіслані повідомлення про оплати та абонементи (48 год)"
+          />
+          {!isHistory && totalPending > 0 && (
+            <div className="rounded-full bg-yellow-100 dark:bg-yellow-950/60 dark:text-yellow-300 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-yellow-800 border border-yellow-200 dark:border-yellow-800">
+              Неоплачені / до перевірки: {totalPending}
+            </div>
+          )}
+        </div>
       </div>
 
       <AdminHelpBanner

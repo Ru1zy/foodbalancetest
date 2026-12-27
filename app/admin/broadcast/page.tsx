@@ -32,7 +32,7 @@ export default async function AdminBroadcastPage({
   const [resolvedParams, recentBroadcasts, publicSettings, clientsWithTelegram] =
     await Promise.all([
       searchParams,
-      getRecentBroadcasts(),
+      getRecentBroadcasts("broadcast"),
       getPublicSettings(),
       prisma.user.findMany({
         where: {

@@ -123,7 +123,20 @@ export type TrackedSendResult = {
   ok: boolean;
   transient: boolean;
   skipped?: boolean;
+  messageId?: number;
 };
+
+async function parseTelegramMessageId(response: Response): Promise<number | undefined> {
+  try {
+    const data = (await response.clone().json()) as {
+      result?: { message_id?: unknown };
+    };
+    const msgId = data?.result?.message_id;
+    return typeof msgId === "number" && Number.isInteger(msgId) ? msgId : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Sends a single JSON payload to Telegram Bot API while consulting & updating
@@ -154,7 +167,8 @@ export async function sendTelegramJsonWithTracker(
 
     if (response.ok) {
       tracker?.deliveredKeys.add(trackerKey);
-      return { ok: true, transient: false };
+      const messageId = await parseTelegramMessageId(response);
+      return { ok: true, transient: false, ...(messageId !== undefined ? { messageId } : {}) };
     }
 
     if (response.status === 400) {
@@ -186,7 +200,8 @@ export async function sendTelegramJsonWithTracker(
         );
         if (retryResponse.ok) {
           tracker?.deliveredKeys.add(trackerKey);
-          return { ok: true, transient: false };
+          const messageId = await parseTelegramMessageId(retryResponse);
+          return { ok: true, transient: false, ...(messageId !== undefined ? { messageId } : {}) };
         }
         const retryErrText = await retryResponse.text().catch(() => "");
         const retryTransient = isTransientTelegramStatus(retryResponse.status);

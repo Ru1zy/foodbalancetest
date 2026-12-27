@@ -11,6 +11,7 @@ const navLinks = [
   { href: "/admin/week", label: "Тиждень", icon: "🗓️" },
   { href: "/admin/clients", label: "Клієнти (CRM)", icon: "👥" },
   { href: "/admin/broadcast", label: "Сповіщення", icon: "📢" },
+  { href: "/admin/history", label: "Історія (48 год)", icon: "📜" },
   { href: "/admin/menu", label: "Меню", icon: "🍽️" },
   { href: "/admin/tariffs", label: "Тарифи", icon: "💰" },
   { href: "/admin/promos", label: "Промокоди", icon: "🎟️" },
