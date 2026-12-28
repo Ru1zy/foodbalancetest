@@ -17,6 +17,13 @@ import {
   sanitizePromoBannersConfig,
   type PromoBannersConfig,
 } from "@/lib/promo-banners";
+import {
+  ANNOUNCEMENT_TICKER_SETTING_KEY,
+  DEFAULT_ANNOUNCEMENT_TICKER_CONFIG,
+  parseAnnouncementTickerConfig,
+  sanitizeAnnouncementTickerConfig,
+  type AnnouncementTickerConfig,
+} from "@/lib/announcement-ticker";
 
 export async function getSeasonalThemeConfig(): Promise<SeasonalThemeConfig> {
   try {
@@ -107,5 +114,53 @@ export async function updatePromoBannersConfigAction(
   } catch (error) {
     console.error("updatePromoBannersConfigAction error:", error);
     return { ok: false, error: "Не вдалося зберегти рекламні банери." };
+  }
+}
+
+export async function getAnnouncementTickerConfig(): Promise<AnnouncementTickerConfig> {
+  try {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: ANNOUNCEMENT_TICKER_SETTING_KEY },
+      select: { value: true },
+    });
+    return parseAnnouncementTickerConfig(setting?.value);
+  } catch (error) {
+    console.error("Failed to load announcement ticker config, using default:", error);
+    return { ...DEFAULT_ANNOUNCEMENT_TICKER_CONFIG };
+  }
+}
+
+export async function updateAnnouncementTickerConfigAction(
+  input: Partial<AnnouncementTickerConfig>,
+): Promise<{ ok: boolean; config?: AnnouncementTickerConfig; error?: string }> {
+  const admin = await getAuthenticatedAdminUser();
+  if (!admin) {
+    return { ok: false, error: "Доступ заборонено." };
+  }
+
+  try {
+    const sanitized = sanitizeAnnouncementTickerConfig(input);
+    await prisma.systemSetting.upsert({
+      where: { key: ANNOUNCEMENT_TICKER_SETTING_KEY },
+      create: {
+        key: ANNOUNCEMENT_TICKER_SETTING_KEY,
+        value: JSON.stringify(sanitized),
+      },
+      update: {
+        value: JSON.stringify(sanitized),
+      },
+    });
+
+    revalidatePath("/", "layout");
+    revalidatePath("/");
+    revalidatePath("/calculator");
+    revalidatePath("/checkout");
+    revalidatePath("/profile");
+    revalidatePath("/admin/appearance");
+
+    return { ok: true, config: sanitized };
+  } catch (error) {
+    console.error("updateAnnouncementTickerConfigAction error:", error);
+    return { ok: false, error: "Не вдалося зберегти біжучий рядок." };
   }
 }

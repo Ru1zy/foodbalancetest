@@ -313,6 +313,92 @@ html.legacy-browser .animate-garland-twinkle {
   }
 }
 
+/* Announcement marquee ticker (seamless dual-track loop) */
+@keyframes fb-ticker-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.fb-ticker-viewport {
+  overflow: hidden;
+  width: 100%;
+}
+
+.fb-ticker-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: fb-ticker-scroll var(--fb-ticker-duration, 28s) linear infinite;
+}
+
+.fb-ticker-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.fb-ticker-viewport:hover .fb-ticker-track,
+.fb-ticker-viewport:focus-within .fb-ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-ticker-track {
+    animation: none !important;
+    transform: none !important;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  .fb-ticker-group {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+  .fb-ticker-dup,
+  .fb-ticker-repeat {
+    display: none !important;
+  }
+}
+
+html[data-reduce-motion="true"] .fb-ticker-track,
+html.legacy-browser .fb-ticker-track {
+  animation: none !important;
+  transform: none !important;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+html[data-reduce-motion="true"] .fb-ticker-group,
+html.legacy-browser .fb-ticker-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+
+html[data-reduce-motion="true"] .fb-ticker-dup,
+html[data-reduce-motion="true"] .fb-ticker-repeat,
+html.legacy-browser .fb-ticker-dup,
+html.legacy-browser .fb-ticker-repeat {
+  display: none !important;
+}
+
 /* Stable fixed fullscreen backdrop that ignores mobile browser URL bar hide/show jitter */
 .fixed-viewport-layer {
   position: fixed;

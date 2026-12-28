@@ -19,7 +19,9 @@ import {
 import { SeasonalBannerView } from "@/components/seasonal/SeasonalBanner";
 import { SeasonalGarlandGraphic } from "@/components/seasonal/SeasonalHeaderGarland";
 import type { PromoBannersConfig } from "@/lib/promo-banners";
+import type { AnnouncementTickerConfig } from "@/lib/announcement-ticker";
 import PromoBannersManager from "./PromoBannersManager";
+import AnnouncementTickerManager from "./AnnouncementTickerManager";
 
 const INTENSITY_OPTIONS: Array<{
   id: ParticleIntensity;
@@ -34,14 +36,17 @@ const INTENSITY_OPTIONS: Array<{
 export default function AppearanceClient({
   initialConfig,
   initialPromoBanners,
+  initialTicker,
   availableTariffNames = [],
 }: {
   initialConfig: SeasonalThemeConfig;
   initialPromoBanners: PromoBannersConfig;
+  initialTicker: AnnouncementTickerConfig;
   availableTariffNames?: string[];
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"banners" | "seasonal">("banners");
+  const [activeTab, setActiveTab] = useState<"banners" | "seasonal" | "ticker">("banners");
+  const [tickerEnabled, setTickerEnabled] = useState(initialTicker.enabled);
   const [config, setConfig] = useState<SeasonalThemeConfig>(initialConfig);
   const [savedSnapshot, setSavedSnapshot] = useState<SeasonalThemeConfig>(initialConfig);
   const [isSaving, setIsSaving] = useState(false);
@@ -137,12 +142,36 @@ export default function AppearanceClient({
         >
           <span>🎄 Святкова тема та ефекти</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("ticker")}
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black transition cursor-pointer ${
+            activeTab === "ticker"
+              ? "bg-emerald-600 text-white shadow-sm"
+              : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+        >
+          <span>📢 Біжучий рядок</span>
+          {tickerEnabled && (
+            <span
+              className={`h-2 w-2 rounded-full ${
+                activeTab === "ticker" ? "bg-white" : "bg-emerald-500"
+              }`}
+              title="Активний на сайті"
+            />
+          )}
+        </button>
       </div>
 
       {activeTab === "banners" ? (
         <PromoBannersManager
           initialConfig={initialPromoBanners}
           availableTariffNames={availableTariffNames}
+        />
+      ) : activeTab === "ticker" ? (
+        <AnnouncementTickerManager
+          initialConfig={initialTicker}
+          onSaved={(cfg) => setTickerEnabled(cfg.enabled)}
         />
       ) : (
         <>

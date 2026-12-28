@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAuthenticatedAdminUser } from "@/lib/admin-auth";
 import {
+  getAnnouncementTickerConfig,
   getPromoBannersConfig,
   getSeasonalThemeConfig,
 } from "@/app/actions/appearance";
@@ -15,9 +16,10 @@ export default async function AdminAppearancePage() {
     redirect("/admin");
   }
 
-  const [config, promoBannersConfig, tariffs] = await Promise.all([
+  const [config, promoBannersConfig, tickerConfig, tariffs] = await Promise.all([
     getSeasonalThemeConfig(),
     getPromoBannersConfig(),
+    getAnnouncementTickerConfig(),
     getTariffs({ includeCustom: true }),
   ]);
 
@@ -28,6 +30,7 @@ export default async function AdminAppearancePage() {
       <AppearanceClient
         initialConfig={config}
         initialPromoBanners={promoBannersConfig}
+        initialTicker={tickerConfig}
         availableTariffNames={availableTariffNames}
       />
     </div>

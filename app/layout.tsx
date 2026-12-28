@@ -12,7 +12,11 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "react-hot-toast";
 import GlobalAuthModal from "@/components/GlobalAuthModal";
 import { getPublicSettings } from "@/app/actions/settings";
-import { getSeasonalThemeConfig } from "@/app/actions/appearance";
+import {
+  getAnnouncementTickerConfig,
+  getSeasonalThemeConfig,
+} from "@/app/actions/appearance";
+import AnnouncementTicker from "@/components/AnnouncementTicker";
 import { SeasonalThemeProvider } from "@/components/seasonal/SeasonalThemeContext";
 import SeasonalParticlesCanvas from "@/components/seasonal/SeasonalParticlesCanvas";
 import SeasonalBanner from "@/components/seasonal/SeasonalBanner";
@@ -132,9 +136,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [publicSettings, seasonalConfig, cityCtx] = await Promise.all([
+  const [publicSettings, seasonalConfig, tickerConfig, cityCtx] = await Promise.all([
     getPublicSettings(),
     getSeasonalThemeConfig(),
+    getAnnouncementTickerConfig(),
     getActiveCityContext(),
   ]);
 
@@ -183,6 +188,7 @@ export default async function RootLayout({
                   <SeasonalParticlesCanvas />
                   <Header />
                   <CityPreviewBanner />
+                  <AnnouncementTicker config={tickerConfig} />
                   <SeasonalBanner />
                 </ConditionalWrapper>
 
