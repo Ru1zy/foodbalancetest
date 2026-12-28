@@ -1937,6 +1937,7 @@ async function formatOrderDishes(
     dinner: "Вечеря",
     snack: "Перекус",
     extra: "Додатково",
+    dish: "Страва",
   };
 
   const days = (items as Record<string, unknown>).days;

@@ -9,6 +9,7 @@ export type Dishes = {
   dinner: DishOption[];
   snack?: DishOption[];
   extra?: DishOption[];
+  dish?: DishOption[];
 };
 
 export type MenuItem = {

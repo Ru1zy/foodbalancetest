@@ -158,7 +158,7 @@ export type MonthlyOrderDayDishesInput = {
 };
 
 const TEMPLATE_MEAL_CATEGORIES = ["breakfast", "lunch", "dinner", "snack"] as const;
-const COMPACT_CATEGORY_ORDER = ["breakfast", "lunch", "dinner", "snack", "extra"] as const;
+const COMPACT_CATEGORY_ORDER = ["breakfast", "lunch", "dinner", "snack", "extra", "dish"] as const;
 
 /**
  * Packages with 1.5x increased portions on lunch and dinner ("Active", "Sport", and "Sushka M").

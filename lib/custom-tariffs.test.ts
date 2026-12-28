@@ -421,4 +421,64 @@ describe("custom-tariffs core", () => {
     assert.equal(built[0].id, ownDayId);
     assert.equal(built[0].photoUrl, "https://cdn.example.com/thu.jpg");
   });
+
+  it("supports dishListStyle='numbered' for feast boxes and forces free selection on custom_selectable", () => {
+    const feastBox = makeChristmasTariff({
+      id: "custom_ny_numbered",
+      name: "Новорічний бокс XL",
+      title: "Новорічний бокс XL",
+      menuMode: "fixed",
+      dishListStyle: "numbered",
+      specificDates: ["2026-12-31"],
+      fixedDishes: [
+        { category: "breakfast", full: "Олів'є з лососем", short: "Олів'є" },
+        { category: "lunch", full: "Качка з яблуками", short: "Качка" },
+        { category: "dinner", full: "Холодець домашній", short: "Холодець" },
+      ],
+    });
+
+    const customSelectNumbered = makeChristmasTariff({
+      id: "custom_ny_pick_numbered",
+      name: "Святковий конструктор",
+      title: "Святковий конструктор",
+      menuMode: "custom_selectable",
+      dishListStyle: "numbered",
+      selectionStyle: "standard",
+      dishesLimit: 2,
+      specificDates: ["2026-12-31"],
+      fixedDishes: [
+        { category: "breakfast", full: "Олів'є", short: "Олів'є" },
+        { category: "lunch", full: "Шуба", short: "Шуба" },
+      ],
+    });
+
+    const parsed = parseCustomTariffs(serializeCustomTariffs([feastBox, customSelectNumbered]));
+    assert.equal(parsed.length, 2);
+    assert.equal(parsed[0].dishListStyle, "numbered");
+    assert.equal(parsed[1].dishListStyle, "numbered");
+    assert.equal(parsed[1].selectionStyle, "free");
+
+    const payload = buildFixedMenuPayload(feastBox.fixedDishes, feastBox.dishListStyle);
+    assert.equal(payload.selectedCount, 3);
+    assert.deepEqual(payload.items, [
+      { dishId: "dish:0", quantity: 1 },
+      { dishId: "dish:1", quantity: 1 },
+      { dishId: "dish:2", quantity: 1 },
+    ]);
+    assert.equal(payload.dishes.breakfast.length, 0);
+    assert.equal(payload.dishes.lunch.length, 0);
+    assert.equal(payload.dishes.dinner.length, 0);
+    assert.equal(payload.dishes.dish?.length, 3);
+    assert.equal(payload.dishes.dish?.[0].full, "Олів'є з лососем");
+
+    const built = buildMenuItemsForCustomTariff(
+      parsed[0],
+      [],
+      "OPEN:2026-12-28",
+      new Date("2026-12-27T12:00:00.000Z"),
+    );
+    assert.equal(built.length, 1);
+    assert.equal(built[0].dishes.dish?.length, 3);
+    assert.equal(built[0].dishes.breakfast.length, 0);
+  });
 });

@@ -184,6 +184,30 @@ test("formatMonthlyOrderDayDishes adds (1.5) for Sport, Active & Sushka M lunch/
     ),
     "суп+суп",
   );
+
+  // Numbered feast box dishes (dish:0, dish:1)
+  assert.equal(
+    formatMonthlyOrderDayDishes(
+      {
+        items: [
+          { dishId: "dish:0", quantity: 1 },
+          { dishId: "dish:1", quantity: 1 },
+        ],
+      },
+      {
+        breakfast: [],
+        lunch: [],
+        dinner: [],
+        snack: [],
+        dish: [
+          { full: "Олів'є з лососем", short: "олів'є" },
+          { full: "Качка з яблуками", short: "качка" },
+        ],
+      },
+      "Новорічний бокс",
+    ),
+    "олів'є+качка",
+  );
 });
 
 test("formatMonthlyOrderDayDishes expands Sport custom items and tallies 1.5 portions separately in summary", () => {

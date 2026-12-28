@@ -368,8 +368,15 @@ export function extractOrderNotificationDetails(params: {
   );
 
   const lines: string[] = [];
+  let numberedDishCounter = 0;
   for (const entry of resolvedDishes) {
-    const categoryLabel = MEAL_CATEGORY_LABELS[entry.category];
+    const categoryLabel =
+      entry.category === "dish"
+        ? `Страва ${numberedDishCounter + 1}`
+        : MEAL_CATEGORY_LABELS[entry.category];
+    if (entry.category === "dish") {
+      numberedDishCounter += 1;
+    }
     const formatted = categoryLabel ? `${categoryLabel}: ${entry.name}` : entry.name;
     const repeatCount = Math.max(1, Math.min(20, Math.floor(entry.quantity || 1)));
     for (let i = 0; i < repeatCount; i++) {

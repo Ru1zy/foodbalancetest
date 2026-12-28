@@ -119,6 +119,7 @@ function MealSection({
       case "dinner": return "🌙";
       case "snack": return "🥪";
       case "extra": return "⚡";
+      case "dish": return isCustomFixed ? "🎁" : "🍽️";
       default: return "🍽️";
     }
   };
@@ -138,6 +139,11 @@ function MealSection({
               key={buildDishOptionKey(itemId, category, opt, idx)}
               className="break-words text-sm text-slate-700 dark:text-slate-300 font-medium pl-2 border-l-2 border-emerald-500/40"
             >
+              {category === "dish" && (
+                <span className="mr-2 inline-flex items-center rounded-md bg-emerald-100/80 dark:bg-emerald-950/70 px-1.5 py-0.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300">
+                  Страва {idx + 1}
+                </span>
+              )}
               {opt.full}
             </li>
           ))}
@@ -174,9 +180,9 @@ function MealSection({
                 <div className="break-words font-bold text-slate-900 dark:text-slate-100 leading-snug">
                   {opt.full}
                 </div>
-                {options.length > 1 && (
+                {(category === "dish" || options.length > 1) && (
                   <div className="mt-1.5 inline-block text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 bg-emerald-100/60 dark:bg-emerald-950/60 px-2 py-0.5 rounded">
-                    Варіант {idx + 1}
+                    {category === "dish" ? `Страва ${idx + 1}` : `Варіант ${idx + 1}`}
                   </div>
                 )}
                 <div className="mt-3 flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800/80">
@@ -405,7 +411,8 @@ export default function MenuGridClient({
             (item.dishes.lunch?.length ?? 0) +
             (item.dishes.dinner?.length ?? 0) +
             (item.dishes.snack?.length ?? 0) +
-            (item.dishes.extra?.length ?? 0)
+            (item.dishes.extra?.length ?? 0) +
+            (item.dishes.dish?.length ?? 0)
           : packageLimit.limit;
         progress[item.id] = { selectedCount: Math.max(1, dayDishCount), isComplete: true };
         completed += 1;
@@ -857,8 +864,31 @@ export default function MenuGridClient({
                       const showExtraCategory =
                         (pkg === "Sport" && !indivSelected) ||
                         (Boolean(customConfig) && (currentDayItem.dishes.extra?.length ?? 0) > 0);
+                      const showNumberedDishes =
+                        (currentDayItem.dishes.dish?.length ?? 0) > 0;
                       return (
                         <>
+                          {showNumberedDishes && (
+                            <MealSection
+                              itemId={currentDayItem.id}
+                              category="dish"
+                              title={isCustomFixed ? "Склад набору" : "Страви на вибір"}
+                              options={currentDayItem.dishes.dish}
+                              disabled={dayDisabled}
+                              pkg={pkg}
+                              isSushka={isSushka}
+                              isCustomFixed={isCustomFixed}
+                              indivSelected={indivSelected}
+                              packageLimit={packageLimit}
+                              selections={selections}
+                              progressByDay={progressByDay}
+                              dayDateYmd={dayDateYmd}
+                              weekMondayYmd={weekMondayYmd}
+                              incrementDish={incrementDish}
+                              decrementDish={decrementDish}
+                              setSelection={setSelection}
+                            />
+                          )}
                           <MealSection
                             itemId={currentDayItem.id}
                             category="breakfast"

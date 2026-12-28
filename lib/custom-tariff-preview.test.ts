@@ -46,6 +46,7 @@ function makeDraft(overrides: Partial<CustomTariffPreviewDraft> = {}): CustomTar
     dayPhotoUrls: {},
     dishesLimit: 4,
     selectionStyle: "standard",
+    dishListStyle: "categories",
     allowMultiDayDiscount: false,
     allowTrialDiscount: false,
     allowPromoCode: true,
@@ -81,6 +82,7 @@ function makeExistingTariff(overrides: Partial<CustomTariff> = {}): CustomTariff
     fixedDishes: [],
     dishesLimit: 4,
     selectionStyle: "standard",
+    dishListStyle: "categories",
     allowMultiDayDiscount: false,
     allowTrialDiscount: false,
     allowPromoCode: true,
@@ -221,5 +223,23 @@ test("collectPreviewWarnings catches missing title, price, schedule, folder titl
 
   assert.equal(formatPreviewPriceText(makeDraft({ priceText: "", basePrice: 1500 })), "1 500 ₴");
   assert.deepEqual(collectPreviewWarnings(makeDraft()), []);
+});
+
+test("resolvePreviewDishesForDay keeps flat dish list order for numbered dishListStyle", () => {
+  const draft = makeDraft({
+    dishListStyle: "numbered",
+    fixedDishes: [
+      { category: "dinner", full: "Салат Олів'є", short: "Олів'є" },
+      { category: "breakfast", full: "Тарталетки з ікрою", short: "Тарталетки" },
+      { category: "lunch", full: "Качка запечена", short: "Качка" },
+    ],
+  });
+  const resolved = resolvePreviewDishesForDay(draft, "2026-12-31");
+  assert.equal(resolved.dishes.length, 3);
+  assert.deepEqual(
+    resolved.dishes.map((d) => d.full),
+    ["Салат Олів'є", "Тарталетки з ікрою", "Качка запечена"],
+  );
+  assert.equal(draft.dishListStyle, "numbered");
 });
 

@@ -26,6 +26,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   dinner: "Вечеря",
   snack: "Перекус",
   extra: "Додаткова страва",
+  dish: "Страва",
 };
 
 type OrderDayItemPayload = {
@@ -156,6 +157,7 @@ async function resolveOrderDishes(order: {
           dinner: 2,
           snack: 3,
           extra: 4,
+          dish: 5,
         };
         const sortedItems = [...day.items].sort((a, b) => {
           const pa = parseIndivDishId(a.dishId || "");
@@ -174,7 +176,10 @@ async function resolveOrderDishes(order: {
 
           let line: string;
           if (parsed) {
-            const categoryLabel = CATEGORY_LABELS[parsed.category] || parsed.category;
+            const categoryLabel =
+              parsed.category === "dish"
+                ? `Страва ${parsed.index + 1}`
+                : CATEGORY_LABELS[parsed.category] || parsed.category;
             const resolved = resolveMenuDishEntry(
               dishes,
               order.packageType,

@@ -103,7 +103,7 @@ export function hasAnyDishesInMenu(rawDishes: unknown): boolean {
   }
   if (!parsed || typeof parsed !== "object") return false;
   const record = parsed as Record<string, unknown>;
-  const categories = ["breakfast", "lunch", "dinner", "snack", "extra"];
+  const categories = ["breakfast", "lunch", "dinner", "snack", "extra", "dish"];
 
   for (const cat of categories) {
     const list = record[cat];

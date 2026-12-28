@@ -212,7 +212,7 @@ function sanitizeCartData(
           dayOfWeek: parsed.dayOfWeek,
         });
         if (dishesList.length === 0) return null;
-        const payload = buildFixedMenuPayload(dishesList);
+        const payload = buildFixedMenuPayload(dishesList, customConfig.dishListStyle);
         return {
           dayId: cleanId,
           isCustomMode: true,
@@ -481,7 +481,7 @@ async function resolveServerDeliveryDays(
         if (dishesList.length === 0) {
           return { ok: false, message: "Для обраного дня не налаштовано склад страв." };
         }
-        const payload = buildFixedMenuPayload(dishesList);
+        const payload = buildFixedMenuPayload(dishesList, customConfig.dishListStyle);
         const deliveryDate = concrete
           ? dateFromIsoYmd(matchedSlot.ymd)
           : dateForMenuDayOfWeek(matchedSlot.dayOfWeek, reference, orderingMode);
@@ -541,7 +541,7 @@ async function resolveServerDeliveryDays(
         if (dishesList.length === 0) {
           return { ok: false, message: "Для обраного дня не налаштовано склад страв." };
         }
-        const payload = buildFixedMenuPayload(dishesList);
+        const payload = buildFixedMenuPayload(dishesList, customConfig.dishListStyle);
         if (!validateDayDishesAgainstMenu(day, payload.dishes, sanitizedCartData.packageType)) {
           return {
             ok: false,

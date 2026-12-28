@@ -28,6 +28,7 @@ import {
   type CustomTariff,
   type CustomTariffAvailabilityMode,
   type CustomTariffDishCategory,
+  type CustomTariffDishListStyle,
   type CustomTariffFixedDish,
   type CustomTariffMenuMode,
   type CustomTariffSelectionStyle,
@@ -141,6 +142,8 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
   const [dishesLimit, setDishesLimit] = useState<number>(4);
   const [selectionStyle, setSelectionStyle] =
     useState<CustomTariffSelectionStyle>("standard");
+  const [dishListStyle, setDishListStyle] =
+    useState<CustomTariffDishListStyle>("categories");
 
   // Pricing & promo flags
   const [allowMultiDayDiscount, setAllowMultiDayDiscount] = useState(false);
@@ -186,6 +189,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
     setActiveOverrideKey("");
     setDishesLimit(4);
     setSelectionStyle("standard");
+    setDishListStyle("categories");
     setAllowMultiDayDiscount(false);
     setAllowTrialDiscount(false);
     setAllowPromoCode(true);
@@ -212,6 +216,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
       setPlacement("top");
       setAvailabilityMode("specific_dates");
       setMenuMode("fixed");
+      setDishListStyle("numbered");
       setFixedDishes([
         { category: "breakfast", full: "Закуска святкова", short: "Закуска" },
         { category: "lunch", full: "Основна страва від шефа", short: "Основна" },
@@ -235,6 +240,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
       setAvailabilityMode("week_days");
       setAllowedWeekdays([1, 2, 3, 4, 5]);
       setMenuMode("selectable");
+      setDishListStyle("categories");
       setDishesLimit(3);
       setSelectionStyle("free");
       setAllowMultiDayDiscount(true);
@@ -291,6 +297,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
     );
     setDishesLimit(tariff.dishesLimit);
     setSelectionStyle(tariff.selectionStyle);
+    setDishListStyle(tariff.dishListStyle === "numbered" ? "numbered" : "categories");
     setAllowMultiDayDiscount(tariff.allowMultiDayDiscount);
     setAllowTrialDiscount(tariff.allowTrialDiscount);
     setAllowPromoCode(tariff.allowPromoCode);
@@ -488,7 +495,11 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
         dayPhotoUrls:
           Object.keys(dayPhotoUrls).length > 0 ? dayPhotoUrls : undefined,
         dishesLimit: Number(dishesLimit) || 4,
-        selectionStyle,
+        selectionStyle:
+          menuMode === "custom_selectable" && dishListStyle === "numbered"
+            ? "free"
+            : selectionStyle,
+        dishListStyle,
         allowMultiDayDiscount,
         allowTrialDiscount,
         allowPromoCode,
@@ -573,7 +584,11 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
     fixedDishesByDay,
     dayPhotoUrls,
     dishesLimit,
-    selectionStyle,
+    selectionStyle:
+      menuMode === "custom_selectable" && dishListStyle === "numbered"
+        ? "free"
+        : selectionStyle,
+    dishListStyle,
     allowMultiDayDiscount,
     allowTrialDiscount,
     allowPromoCode,
@@ -661,8 +676,7 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
           )}
 
           {/* Section 1: Card visuals & pricing */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-slate-400 mb-1">
                   Назва картки *
@@ -857,64 +871,6 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                 </div>
               </div>
             </div>
-
-            {/* Live Card Preview */}
-            <div className="rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2">
-                  Прев&apos;ю картки на головній
-                </div>
-                <div className="relative h-36 rounded-xl overflow-hidden bg-gradient-to-br from-amber-100 via-emerald-50 to-teal-100 dark:from-slate-800 dark:to-slate-900 mb-3">
-                  {previewImageUrl ? (
-                    <img
-                      src={previewImageUrl}
-                      alt={title || "Preview"}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="h-full w-full flex items-center justify-center text-4xl">
-                      🎁
-                    </div>
-                  )}
-                  {badge && (
-                    <span className="absolute top-2.5 left-2.5 rounded-full bg-amber-500 text-white px-2.5 py-0.5 text-[11px] font-black shadow">
-                      {badge}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-black text-base text-gray-900 dark:text-slate-100">
-                      {title || "Назва тарифу"}
-                    </div>
-                    {kcal && (
-                      <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
-                        {kcal}
-                      </div>
-                    )}
-                  </div>
-                  <div className="text-right font-black text-base text-gray-900 dark:text-slate-100 whitespace-nowrap">
-                    {priceText || formatPriceText(basePrice)}
-                  </div>
-                </div>
-                {subtitle && (
-                  <p className="mt-2 text-xs text-gray-600 dark:text-slate-400 line-clamp-2">
-                    {subtitle}
-                  </p>
-                )}
-              </div>
-              <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-gray-500 dark:text-slate-400">
-                <span>
-                  {menuMode === "fixed"
-                    ? "🔒 Фіксований склад"
-                    : menuMode === "custom_selectable"
-                      ? `✨ Власне меню (${dishesLimit} страв)`
-                      : `🍽️ Вибір ${dishesLimit} страв`}
-                </span>
-                <span>{isActive ? "👁️ Видимий" : "🙈 Схований"}</span>
-              </div>
-            </div>
-          </div>
 
           {/* Section 1.5: Optional Folder / Group (like Sushka -> XS / S / M) */}
           <div className="rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
@@ -1289,21 +1245,76 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                     Стиль вибору страв
                   </label>
                   <select
-                    value={selectionStyle}
+                    value={
+                      menuMode === "custom_selectable" && dishListStyle === "numbered"
+                        ? "free"
+                        : selectionStyle
+                    }
                     onChange={(e) =>
                       setSelectionStyle(e.target.value === "free" ? "free" : "standard")
                     }
                     className="w-full rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold text-gray-900 dark:text-slate-100"
                   >
-                    <option value="standard">По категоріях (Сніданок / Обід / Вечеря / Перекус)</option>
+                    <option
+                      value="standard"
+                      disabled={menuMode === "custom_selectable" && dishListStyle === "numbered"}
+                    >
+                      По категоріях (Сніданок / Обід / Вечеря / Перекус)
+                    </option>
                     <option value="free">Вільний вибір будь-яких N страв (як «2 страви»)</option>
                   </select>
+                  {menuMode === "custom_selectable" && dishListStyle === "numbered" && (
+                    <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      Для простого списку автоматично ввімкнено вільний вибір будь-яких страв.
+                    </p>
+                  )}
                 </div>
               </div>
             )}
 
             {(menuMode === "fixed" || menuMode === "custom_selectable") && (
               <div className="space-y-4">
+                {/* Format switcher: meal categories vs flat numbered list */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDishListStyle("categories")}
+                    className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                      dishListStyle === "categories"
+                        ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/35 ring-1 ring-emerald-500"
+                        : "border-gray-200 dark:border-slate-700 bg-gray-50/60 dark:bg-slate-950/40 hover:border-gray-300"
+                    }`}
+                  >
+                    <div className="text-xs font-black text-gray-900 dark:text-slate-100">
+                      🍽️ По прийомах їжі
+                    </div>
+                    <div className="text-[11px] text-gray-500 dark:text-slate-400">
+                      Сніданок / Обід / Вечеря / Перекус
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDishListStyle("numbered");
+                      if (menuMode === "custom_selectable") {
+                        setSelectionStyle("free");
+                      }
+                    }}
+                    className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                      dishListStyle === "numbered"
+                        ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/35 ring-1 ring-amber-500"
+                        : "border-gray-200 dark:border-slate-700 bg-gray-50/60 dark:bg-slate-950/40 hover:border-gray-300"
+                    }`}
+                  >
+                    <div className="text-xs font-black text-gray-900 dark:text-slate-100">
+                      🔢 Простий список (Страва 1, 2…)
+                    </div>
+                    <div className="text-[11px] text-gray-500 dark:text-slate-400">
+                      Для боксів та комплексних наборів на стіл
+                    </div>
+                  </button>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold text-gray-700 dark:text-slate-300">
@@ -1328,21 +1339,27 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                       key={idx}
                       className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-gray-50 dark:bg-slate-950/70 p-2.5 rounded-xl border border-gray-200 dark:border-slate-800"
                     >
-                      <select
-                        value={dish.category}
-                        onChange={(e) =>
-                          updateFixedDish(idx, {
-                            category: e.target.value as CustomTariffDishCategory,
-                          })
-                        }
-                        className="sm:col-span-3 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-gray-900 dark:text-slate-100"
-                      >
-                        {DISH_CATEGORY_OPTIONS.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
+                      {dishListStyle === "numbered" ? (
+                        <div className="sm:col-span-3 flex items-center justify-center rounded-lg border border-amber-300/70 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 text-xs font-black text-amber-800 dark:text-amber-300">
+                          Страва {idx + 1}
+                        </div>
+                      ) : (
+                        <select
+                          value={dish.category}
+                          onChange={(e) =>
+                            updateFixedDish(idx, {
+                              category: e.target.value as CustomTariffDishCategory,
+                            })
+                          }
+                          className="sm:col-span-3 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-gray-900 dark:text-slate-100"
+                        >
+                          {DISH_CATEGORY_OPTIONS.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
 
                       <input
                         type="text"
@@ -1526,23 +1543,29 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                                 key={idx}
                                 className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-slate-900 p-2 rounded-lg border border-amber-200/70 dark:border-slate-800"
                               >
-                                <select
-                                  value={dish.category}
-                                  onChange={(e) =>
-                                    updateFixedDish(
-                                      idx,
-                                      { category: e.target.value as CustomTariffDishCategory },
-                                      activeOverrideKey,
-                                    )
-                                  }
-                                  className="sm:col-span-3 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold"
-                                >
-                                  {DISH_CATEGORY_OPTIONS.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      {c.label}
-                                    </option>
-                                  ))}
-                                </select>
+                                {dishListStyle === "numbered" ? (
+                                  <div className="sm:col-span-3 flex items-center justify-center rounded-lg border border-amber-300/70 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-2 py-1 text-xs font-black text-amber-800 dark:text-amber-300">
+                                    Страва {idx + 1}
+                                  </div>
+                                ) : (
+                                  <select
+                                    value={dish.category}
+                                    onChange={(e) =>
+                                      updateFixedDish(
+                                        idx,
+                                        { category: e.target.value as CustomTariffDishCategory },
+                                        activeOverrideKey,
+                                      )
+                                    }
+                                    className="sm:col-span-3 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold"
+                                  >
+                                    {DISH_CATEGORY_OPTIONS.map((c) => (
+                                      <option key={c.id} value={c.id}>
+                                        {c.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
                                 <input
                                   type="text"
                                   value={dish.full}

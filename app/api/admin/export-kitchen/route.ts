@@ -67,6 +67,7 @@ async function parseOrderItems(
     dinner: "Вечеря",
     snack: "Перекус",
     extra: "Додатково",
+    dish: "Страва",
   };
 
   // Parse each day

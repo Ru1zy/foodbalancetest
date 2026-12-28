@@ -6,6 +6,7 @@ import {
   type CustomTariff,
   type CustomTariffAvailabilityMode,
   type CustomTariffDishCategory,
+  type CustomTariffDishListStyle,
   type CustomTariffFixedDish,
   type CustomTariffMenuMode,
   type CustomTariffSelectionStyle,
@@ -41,6 +42,7 @@ export type CustomTariffPreviewDraft = {
   dayPhotoUrls: Record<string, string>;
   dishesLimit: number;
   selectionStyle: CustomTariffSelectionStyle;
+  dishListStyle: CustomTariffDishListStyle;
   allowMultiDayDiscount: boolean;
   allowTrialDiscount: boolean;
   allowPromoCode: boolean;

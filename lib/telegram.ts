@@ -106,6 +106,7 @@ type Dishes = {
   extra?: DishOption[];
   lunch: DishOption[];
   snack?: DishOption[];
+  dish?: DishOption[];
 };
 
 type MenuRecord = {
@@ -131,9 +132,10 @@ const CATEGORY_LABELS: Record<string, string> = {
   extra: "Додаткова страва",
   lunch: "Обід",
   snack: "Перекус",
+  dish: "Страва",
 };
 
-const CATEGORY_ORDER = ["breakfast", "lunch", "dinner", "snack", "extra"];
+const CATEGORY_ORDER = ["breakfast", "lunch", "dinner", "snack", "extra", "dish"];
 
 function escapeHtml(value: string | number) {
   return String(value)
@@ -181,6 +183,7 @@ function normalizeDishes(rawDishes: unknown): Dishes {
     dinner: Array.isArray(source.dinner) ? source.dinner : [],
     snack: Array.isArray(source.snack) ? source.snack : [],
     extra: Array.isArray(source.extra) ? source.extra : undefined,
+    dish: Array.isArray(source.dish) ? source.dish : undefined,
   };
 }
 
@@ -418,7 +421,8 @@ async function formatDays(
 
               if (parsed) {
                 const { category: cat, index: idx } = parsed;
-                categoryLabel = CATEGORY_LABELS[cat] || cat;
+                categoryLabel =
+                  cat === "dish" ? `Страва ${idx + 1}` : CATEGORY_LABELS[cat] || cat;
 
                 const selectedDish = menu?.dishes[cat as keyof Dishes]?.[idx];
                 if (selectedDish) {

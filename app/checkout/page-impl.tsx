@@ -510,7 +510,7 @@ export default function CheckoutPageImpl({
               dayOfWeek: dow,
             });
             if (dishesList.length === 0) return null;
-            const payload = buildFixedMenuPayload(dishesList);
+            const payload = buildFixedMenuPayload(dishesList, customConfig.dishListStyle);
             return {
               dayId: buildCustomFixedDayId(customConfig.id, entry),
               isCustomMode: true,
@@ -522,7 +522,7 @@ export default function CheckoutPageImpl({
           if (!Number.isInteger(dow) || dow < 1 || dow > 7) return null;
           const dishesList = getFixedDishesForDay(customConfig, { dayOfWeek: dow });
           if (dishesList.length === 0) return null;
-          const payload = buildFixedMenuPayload(dishesList);
+          const payload = buildFixedMenuPayload(dishesList, customConfig.dishListStyle);
           return {
             dayId: buildCustomFixedDayId(customConfig.id, dow),
             isCustomMode: true,

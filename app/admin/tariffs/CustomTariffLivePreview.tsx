@@ -523,6 +523,81 @@ export default function CustomTariffLivePreview({
                   <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-4 text-center text-xs text-slate-500">
                     Заповніть назви страв у секції меню — вони з&apos;являться тут одразу.
                   </div>
+                ) : draft.dishListStyle === "numbered" ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-slate-100">
+                      <span>{draft.menuMode === "fixed" ? "🎁" : "🍽️"}</span>
+                      <span>{draft.menuMode === "fixed" ? "Склад набору" : "Страви на вибір"}</span>
+                    </div>
+
+                    {draft.menuMode === "fixed" ? (
+                      <ul className="space-y-1.5">
+                        {resolvedMenu.dishes.map((dish, idx) => (
+                          <li
+                            key={`numbered-${idx}`}
+                            className="pl-2.5 border-l-2 border-emerald-500/50 text-xs text-slate-700 dark:text-slate-300"
+                          >
+                            <span className="mr-1.5 inline-flex items-center rounded bg-emerald-100/80 dark:bg-emerald-950/70 px-1.5 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
+                              Страва {idx + 1}
+                            </span>
+                            <span className="font-medium break-words">{dish.full}</span>
+                            {dish.short.trim() && dish.short.trim() !== dish.full.trim() && (
+                              <span className="ml-1.5 text-[10px] text-slate-400">
+                                (кухня: {dish.short})
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {resolvedMenu.dishes.map((dish, idx) => {
+                          const dayPrefix = effectiveDayKey || "_base_";
+                          const key = `${dayPrefix}::dish::${idx}`;
+                          const qty = freePicks[key] ?? 0;
+                          const atLimit = interactiveSelectedCount >= draft.dishesLimit;
+                          return (
+                            <div
+                              key={key}
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs transition ${
+                                qty > 0
+                                  ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30"
+                                  : "border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950/40"
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400">
+                                  Страва {idx + 1}
+                                </div>
+                                <span className="font-medium text-slate-800 dark:text-slate-200 break-words">
+                                  {dish.full}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={qty === 0}
+                                  onClick={() => adjustFreePick(key, -1)}
+                                  className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                                >
+                                  -
+                                </button>
+                                <span className="min-w-4 text-center font-black">{qty}</span>
+                                <button
+                                  type="button"
+                                  disabled={atLimit}
+                                  onClick={() => adjustFreePick(key, 1)}
+                                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-600 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="space-y-3">
                     {resolvedMenu.grouped.map((group) => {
@@ -701,6 +776,16 @@ export default function CustomTariffLivePreview({
                       : `Template (${draft.dishesLimit})`}
                 </span>
               </div>
+              {draft.menuMode !== "selectable" && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Формат списку</span>
+                  <span className="font-bold text-right text-slate-900 dark:text-slate-100">
+                    {draft.dishListStyle === "numbered"
+                      ? "Простий список (Страва 1, 2…)"
+                      : "По прийомах їжі"}
+                  </span>
+                </div>
+              )}
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${

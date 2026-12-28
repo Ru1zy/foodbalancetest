@@ -70,6 +70,16 @@ describe("closed delivery days", () => {
       }),
       true,
     );
+    assert.equal(
+      hasAnyDishesInMenu({
+        breakfast: [],
+        lunch: [],
+        dinner: [],
+        snack: [],
+        dish: [{ full: "Олів'є", short: "Олів'є" }],
+      }),
+      true,
+    );
     assert.equal(hasAnyDishesInMenu(null), false);
   });
 

@@ -119,6 +119,7 @@ async function parseOrderMenuDetails(
     dinner: "Вечеря",
     snack: "Перекус",
     extra: "Додатково",
+    dish: "Страва",
   };
 
   // Fetch menu items for all dayIds in this order
@@ -193,6 +194,7 @@ async function parseOrderMenuDetails(
     dinner: 2,
     snack: 3,
     extra: 4,
+    dish: 5,
   };
 
   const details = days.map((day: unknown, index: number) => {
@@ -269,7 +271,10 @@ async function parseOrderMenuDetails(
 
         let line: string;
         if (parsed) {
-          const label = CATEGORY_LABELS[parsed.category] || parsed.category;
+          const label =
+            parsed.category === "dish"
+              ? `Страва ${parsed.index + 1}`
+              : CATEGORY_LABELS[parsed.category] || parsed.category;
           const resolved = parsedDishes
             ? resolveMenuDishEntry(parsedDishes, packageType, parsed.category, parsed.index, { preferFull: true })
             : null;

@@ -24,6 +24,8 @@ export type CustomTariffMenuMode = "fixed" | "selectable" | "custom_selectable";
 
 export type CustomTariffSelectionStyle = "standard" | "free";
 
+export type CustomTariffDishListStyle = "categories" | "numbered";
+
 export type CustomTariffDishCategory =
   | "breakfast"
   | "lunch"
@@ -80,6 +82,7 @@ export type CustomTariff = {
   dayPhotoUrls?: Record<string, string>;
   dishesLimit: number;
   selectionStyle: CustomTariffSelectionStyle;
+  dishListStyle?: CustomTariffDishListStyle;
 
   allowMultiDayDiscount: boolean;
   allowTrialDiscount: boolean;
@@ -433,8 +436,15 @@ export function sanitizeCustomTariff(raw: unknown): CustomTariff | null {
         ? "custom_selectable"
         : "fixed";
 
+  const dishListStyle: CustomTariffDishListStyle =
+    rec.dishListStyle === "numbered" ? "numbered" : "categories";
+
   const selectionStyle: CustomTariffSelectionStyle =
-    rec.selectionStyle === "free" ? "free" : "standard";
+    menuMode === "custom_selectable" && dishListStyle === "numbered"
+      ? "free"
+      : rec.selectionStyle === "free"
+        ? "free"
+        : "standard";
 
   const rawLimit = Math.round(Number(rec.dishesLimit));
   const dishesLimit =
@@ -533,6 +543,7 @@ export function sanitizeCustomTariff(raw: unknown): CustomTariff | null {
     ...(dayPhotoUrls ? { dayPhotoUrls } : {}),
     dishesLimit,
     selectionStyle,
+    ...(dishListStyle === "numbered" ? { dishListStyle } : {}),
 
     allowMultiDayDiscount: Boolean(rec.allowMultiDayDiscount),
     allowTrialDiscount: Boolean(rec.allowTrialDiscount),
@@ -712,11 +723,36 @@ export function groupCustomTariffsForDisplay(
  * matching `items` list (`category:index`) compatible with `resolveMenuDishEntry`,
  * `formatMonthlyOrderDayDishes`, Telegram, admin orders, and Google Sheets.
  */
-export function buildFixedMenuPayload(dishesList: readonly CustomTariffFixedDish[]): {
+export function buildFixedMenuPayload(
+  dishesList: readonly CustomTariffFixedDish[],
+  dishListStyle: CustomTariffDishListStyle = "categories",
+): {
   dishes: Dishes;
   items: Array<{ dishId: string; quantity: number }>;
   selectedCount: number;
 } {
+  if (dishListStyle === "numbered") {
+    const numberedDishes: DishOption[] = dishesList.map((dish) => ({
+      full: dish.full,
+      short: dish.short,
+    }));
+    const items = numberedDishes.map((_, idx) => ({
+      dishId: `dish:${idx}`,
+      quantity: 1,
+    }));
+    return {
+      dishes: {
+        breakfast: [],
+        lunch: [],
+        dinner: [],
+        snack: [],
+        dish: numberedDishes,
+      },
+      items,
+      selectedCount: items.length,
+    };
+  }
+
   const grouped: Record<CustomTariffDishCategory, DishOption[]> = {
     breakfast: [],
     lunch: [],
@@ -847,7 +883,7 @@ export function buildMenuItemsForCustomTariff(
           dayOfWeek: slot.dayOfWeek,
         });
         if (list.length === 0) return null;
-        const { dishes } = buildFixedMenuPayload(list);
+        const { dishes } = buildFixedMenuPayload(list, tariff.dishListStyle);
         const dayId =
           tariff.menuMode === "fixed"
             ? usesConcreteDates(tariff)
