@@ -32,6 +32,8 @@ import {
   type CustomTariffMenuMode,
   type CustomTariffSelectionStyle,
 } from "@/lib/custom-tariffs";
+import type { CustomTariffPreviewDraft } from "@/lib/custom-tariff-preview";
+import CustomTariffLivePreview from "./CustomTariffLivePreview";
 
 interface Props {
   initialCustomTariffs: CustomTariff[];
@@ -542,10 +544,45 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
     }
   };
 
+  const previewDraft: CustomTariffPreviewDraft = {
+    editingId,
+    title,
+    name,
+    badge,
+    subtitle,
+    kcal,
+    basePrice,
+    priceText,
+    previewImageUrl,
+    imageUrl,
+    isActive,
+    placement,
+    sortOrder,
+    useFolderGroup,
+    groupTitle,
+    groupBadge,
+    groupSubtitle,
+    groupImageUrl,
+    availabilityMode,
+    allowedWeekdays,
+    specificDates,
+    dateFrom,
+    dateTo,
+    menuMode,
+    fixedDishes,
+    fixedDishesByDay,
+    dayPhotoUrls,
+    dishesLimit,
+    selectionStyle,
+    allowMultiDayDiscount,
+    allowTrialDiscount,
+    allowPromoCode,
+  };
+
   return (
-    <div className="mt-10 rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-gray-200 dark:ring-slate-800 overflow-hidden">
+    <div className="mt-10 rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-gray-200 dark:ring-slate-800 overflow-x-clip">
       {/* Header */}
-      <div className="p-6 border-b border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-amber-50/70 via-emerald-50/40 to-transparent dark:from-amber-950/30 dark:via-emerald-950/20">
+      <div className="p-6 rounded-t-2xl border-b border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-amber-50/70 via-emerald-50/40 to-transparent dark:from-amber-950/30 dark:via-emerald-950/20">
         <div>
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-amber-500" />
@@ -568,12 +605,11 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
         </button>
       </div>
 
-      {/* Editor form */}
+      {/* Editor form + Real-time client preview */}
       {isFormOpen && (
-        <form
-          onSubmit={handleSubmit}
-          className="p-6 border-b border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-950/50 space-y-6"
-        >
+        <div className="p-6 border-b border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-950/50">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <form onSubmit={handleSubmit} className="xl:col-span-7 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">
               {editingId ? "Редагування тимчасового тарифу" : "Новий тимчасовий тариф / спецпак"}
@@ -1615,7 +1651,18 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
               <span>{isSubmitting ? "Збереження..." : editingId ? "Зберегти зміни" : "Створити тариф"}</span>
             </button>
           </div>
-        </form>
+            </form>
+
+            {/* Real-time sticky client preview column (outside <form> so clicks never submit) */}
+            <div className="xl:col-span-5 xl:sticky xl:top-6">
+              <CustomTariffLivePreview
+                draft={previewDraft}
+                existingTariffs={tariffs}
+                activeOverrideKey={showPerDayOverrides ? activeOverrideKey : undefined}
+              />
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Existing custom tariffs list */}

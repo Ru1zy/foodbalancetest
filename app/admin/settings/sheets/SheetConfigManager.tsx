@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
+import { ExternalLink } from "lucide-react";
 import {
   createSheetConfig,
   updateSheetConfig,
@@ -215,6 +216,10 @@ function ConfigRow({ config }: { config: SheetConfig }) {
   const [label, setLabel] = useState(config.label ?? "");
 
   const monthKeyValid = isValidMonthKey(monthKey);
+  const trimmedId = config.spreadsheetId.trim();
+  const sheetUrl = /^https?:\/\//i.test(trimmedId)
+    ? trimmedId
+    : `https://docs.google.com/spreadsheets/d/${encodeURIComponent(trimmedId)}/edit`;
 
   const handleSort = () => {
     startSort(async () => {
@@ -336,7 +341,17 @@ function ConfigRow({ config }: { config: SheetConfig }) {
       <td className="px-6 py-4 text-sm font-semibold text-gray-900 dark:text-slate-100">{config.monthKey}</td>
       <td className="px-6 py-4 text-sm text-gray-600 dark:text-slate-400">{config.label || "—"}</td>
       <td className="px-6 py-4">
-        <code className="break-all text-xs text-gray-600 dark:text-slate-400">{config.spreadsheetId}</code>
+        <a
+          href={sheetUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Відкрити таблицю у Google Sheets"
+          className="hover:underline hover:text-blue-600 dark:hover:text-blue-400 transition"
+        >
+          <code className="break-all text-xs text-gray-600 dark:text-slate-400 hover:text-inherit">
+            {config.spreadsheetId}
+          </code>
+        </a>
       </td>
       <td className="px-6 py-4">
         <div className="flex flex-col items-end gap-2">
@@ -359,7 +374,17 @@ function ConfigRow({ config }: { config: SheetConfig }) {
               </button>
             </div>
           ) : (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
+              <a
+                href={sheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 ring-1 ring-slate-300 dark:ring-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 transition whitespace-nowrap"
+                title="Відкрити таблицю у Google Sheets в новій вкладці"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>Відкрити</span>
+              </a>
               <button
                 onClick={handleSort}
                 disabled={isSorting || isPending}
