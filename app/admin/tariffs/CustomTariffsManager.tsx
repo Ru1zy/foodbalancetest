@@ -432,10 +432,15 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
   const availableOverrideKeys =
     availabilityMode === "specific_dates"
       ? specificDates.map((d) => ({ key: d, label: formatYmdShortUa(d) }))
-      : WEEKDAY_OPTIONS.filter((w) => allowedWeekdays.includes(w.num)).map((w) => ({
-          key: String(w.num),
-          label: w.label,
-        }));
+      : availabilityMode === "date_range"
+        ? WEEKDAY_OPTIONS.map((w) => ({
+            key: String(w.num),
+            label: w.label,
+          }))
+        : WEEKDAY_OPTIONS.filter((w) => allowedWeekdays.includes(w.num)).map((w) => ({
+            key: String(w.num),
+            label: w.label,
+          }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -484,7 +489,8 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
         groupSubtitle: useFolderGroup && groupSubtitle.trim() ? groupSubtitle.trim() : null,
         groupImageUrl: useFolderGroup ? groupImageUrl : null,
         availabilityMode,
-        allowedWeekdays,
+        allowedWeekdays:
+          availabilityMode === "date_range" ? [1, 2, 3, 4, 5, 6, 7] : allowedWeekdays,
         specificDates,
         dateFrom: availabilityMode === "date_range" ? dateFrom.trim() || null : null,
         dateTo: availabilityMode === "date_range" ? dateTo.trim() || null : null,
@@ -1114,30 +1120,9 @@ export default function CustomTariffsManager({ initialCustomTariffs }: Props) {
                     />
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">
-                    Активні дні тижня всередині діапазону:
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {WEEKDAY_OPTIONS.map((w) => {
-                      const checked = allowedWeekdays.includes(w.num);
-                      return (
-                        <button
-                          key={w.num}
-                          type="button"
-                          onClick={() => toggleWeekday(w.num)}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-bold border transition cursor-pointer ${
-                            checked
-                              ? "border-emerald-500 bg-emerald-600 text-white"
-                              : "border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300"
-                          }`}
-                        >
-                          {w.short}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  Усі дні всередині діапазону відкриті автоматично; загальні вихідні кухні діють для всіх тарифів (включно з лімітованими).
+                </p>
               </div>
             )}
           </div>
