@@ -1,10 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Check, Copy, Menu, MessageSquare, Phone, Ticket, X } from "lucide-react";
 import { useAuthModal } from "@/lib/authModalStore";
 import { useOrderStore } from "@/lib/orderStore";
+import { useAccessibility } from "@/components/AccessibilityContext";
+import { clampPopoverCoords } from "@/lib/popover-position";
+
+const emptySubscribe = () => () => {};
 
 type Props = {
   isAuthenticated: boolean;
@@ -25,9 +30,13 @@ export default function HeaderServicesMenu({
   const [isOpen, setIsOpen] = useState(false);
   const [phoneCopied, setPhoneCopied] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<number | null>(null);
   const openAuthModal = useAuthModal((s) => s.openAuthModal);
   const storeAuthenticated = useOrderStore((s) => s.customerProfile.isAuthenticated);
+  const { prefs } = useAccessibility();
+  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const authed = isAuthenticated || storeAuthenticated;
 
   const subscriptionHref = needsOnboarding
@@ -38,7 +47,12 @@ export default function HeaderServicesMenu({
     if (!isOpen) return;
 
     const handleOutsideClick = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        !(menuRef.current && menuRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     };
@@ -55,6 +69,52 @@ export default function HeaderServicesMenu({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !isClient) return;
+
+    const updatePosition = () => {
+      const anchor = buttonRef.current;
+      const menu = menuRef.current;
+      if (!anchor || !menu) return;
+
+      const anchorRect = anchor.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const coords = clampPopoverCoords({
+        anchorRect,
+        menuWidth: menuRect.width || 240,
+        menuHeight: menuRect.height || 220,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        placement: "down",
+        align: "right",
+        margin: 12,
+        gap: 8,
+      });
+
+      menu.style.top = `${coords.top}px`;
+      menu.style.left = `${coords.left}px`;
+      menu.style.maxHeight = `${coords.maxHeight}px`;
+    };
+
+    updatePosition();
+    const rafId = window.requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && menuRef.current) {
+      observer = new ResizeObserver(updatePosition);
+      observer.observe(menuRef.current);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      observer?.disconnect();
+    };
+  }, [isOpen, isClient, prefs.fontScale, prefs.highContrast]);
 
   const handleSubscriptionsClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     setIsOpen(false);
@@ -124,6 +184,7 @@ export default function HeaderServicesMenu({
   return (
     <div ref={containerRef} className="fb-header-services-burger relative xl:hidden shrink-0">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
@@ -135,10 +196,12 @@ export default function HeaderServicesMenu({
         {isOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
       </button>
 
-      {isOpen && (
+      {isOpen && isClient && createPortal(
         <div
+          ref={menuRef}
           role="menu"
-          className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl z-50 space-y-0.5"
+          style={{ position: "fixed", top: 0, left: 0, maxWidth: "calc(100vw - 24px)" }}
+          className="w-60 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl z-[70] space-y-0.5"
         >
           <Link
             href="/calculator"
@@ -196,7 +259,8 @@ export default function HeaderServicesMenu({
               )}
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -221,7 +221,9 @@ export function CheckoutCustomerForm({
             )}
 
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Спосіб оплати доплати ({orderAmount} ₴):
+              {totalBalanceDaysUsedAcrossCart > 0
+                ? `Спосіб оплати доплати (${orderAmount} ₴):`
+                : `До сплати (${orderAmount} ₴):`}
             </div>
 
             <div className="flex flex-col gap-3">

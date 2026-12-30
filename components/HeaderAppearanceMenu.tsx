@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { SEASONAL_THEME_PRESETS } from "@/lib/seasonal-theme";
 import { useSeasonalTheme } from "@/components/seasonal/SeasonalThemeContext";
 import { useAccessibility } from "@/components/AccessibilityContext";
 import AccessibilityControls from "@/components/AccessibilityControls";
+import { clampPopoverCoords } from "@/lib/popover-position";
 
 const emptySubscribe = () => () => {};
 
@@ -17,9 +19,11 @@ const emptySubscribe = () => () => {};
 export default function HeaderAppearanceMenu() {
   const { resolvedTheme, setTheme } = useTheme();
   const { config, effectsEnabled, toggleEffects } = useSeasonalTheme();
-  const { isDefault: isA11yDefault } = useAccessibility();
+  const { prefs, isDefault: isA11yDefault } = useAccessibility();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -36,7 +40,12 @@ export default function HeaderAppearanceMenu() {
     if (!isOpen) return;
 
     const handleOutsideClick = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        !(menuRef.current && menuRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     };
@@ -54,9 +63,56 @@ export default function HeaderAppearanceMenu() {
     };
   }, [isOpen]);
 
+  useLayoutEffect(() => {
+    if (!isOpen || !isClient) return;
+
+    const updatePosition = () => {
+      const anchor = buttonRef.current;
+      const menu = menuRef.current;
+      if (!anchor || !menu) return;
+
+      const anchorRect = anchor.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const coords = clampPopoverCoords({
+        anchorRect,
+        menuWidth: menuRect.width || 288,
+        menuHeight: menuRect.height || 320,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        placement: "down",
+        align: "right",
+        margin: 12,
+        gap: 8,
+      });
+
+      menu.style.top = `${coords.top}px`;
+      menu.style.left = `${coords.left}px`;
+      menu.style.maxHeight = `${coords.maxHeight}px`;
+    };
+
+    updatePosition();
+    const rafId = window.requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && menuRef.current) {
+      observer = new ResizeObserver(updatePosition);
+      observer.observe(menuRef.current);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      observer?.disconnect();
+    };
+  }, [isOpen, isClient, prefs.fontScale, prefs.highContrast, hasSeasonalEffects]);
+
   return (
     <div ref={containerRef} className="relative shrink-0">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
@@ -99,10 +155,12 @@ export default function HeaderAppearanceMenu() {
         />
       </button>
 
-      {isOpen && (
+      {isOpen && isClient && createPortal(
         <div
+          ref={menuRef}
           role="menu"
-          className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-xl z-50 space-y-3"
+          style={{ position: "fixed", top: 0, left: 0, maxWidth: "calc(100vw - 24px)" }}
+          className="w-72 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-xl z-[70] space-y-3"
         >
           <div>
             <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -166,7 +224,8 @@ export default function HeaderAppearanceMenu() {
               </button>
             </div>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
