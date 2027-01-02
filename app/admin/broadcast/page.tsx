@@ -5,7 +5,7 @@ import BroadcastClient from "./BroadcastClient";
 import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 import { getRecentBroadcasts } from "@/app/actions/admin";
 import { getPublicSettings } from "@/app/actions/settings";
-import { getMenuWeekMondayYmd, getOrderableWeekMondayYmd, parseOpenWeekMonday } from "@/lib/order-logic";
+import { getAdminTargetWeekMondayYmd } from "@/lib/order-logic";
 
 export const dynamic = "force-dynamic";
 
@@ -58,9 +58,7 @@ export default async function AdminBroadcastPage({
       }),
     ]);
 
-  const activeMondayYmd = parseOpenWeekMonday(publicSettings.orderingMode)
-    ? getMenuWeekMondayYmd(new Date(), publicSettings.orderingMode)
-    : getOrderableWeekMondayYmd(new Date());
+  const activeMondayYmd = getAdminTargetWeekMondayYmd(publicSettings.orderingMode, new Date());
   const weekRangeLabel = formatShortWeekRange(activeMondayYmd);
   const hasLegacyBot = Boolean(process.env.LEGACY_BOT_TOKEN?.trim());
   const initialTemplateId =

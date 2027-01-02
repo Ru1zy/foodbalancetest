@@ -715,6 +715,37 @@ export function getSelectableMenuDayNumbers(
 }
 
 /**
+ * Returns the ISO week Monday (`YYYY-MM-DD`, Europe/Kyiv) that admin controls
+ * (closed days bar, broadcast week label, legacy closed-day mapping) should
+ * display by default:
+ * - If `orderingMode` is an explicit `OPEN:YYYY-MM-DD` whose week still has at
+ *   least one selectable day ahead, stick to that active open week.
+ * - Otherwise (expired previous week like `OPEN:2026-12-28` on Saturday
+ *   `2027-01-02`, or `AUTO`/`FORCE_CLOSED`/`FORCE_OPEN`), roll forward to
+ *   `getOrderableWeekMondayYmd(reference)` (next week after Thu 20:00 Kyiv).
+ */
+export function getAdminTargetWeekMondayYmd(
+  orderingMode?: string,
+  reference: Date = new Date(),
+): string {
+  if (
+    parseOpenWeekMonday(orderingMode) &&
+    getSelectableMenuDayNumbers(orderingMode, reference).length > 0
+  ) {
+    return getMenuWeekMondayYmd(reference, orderingMode);
+  }
+  return getOrderableWeekMondayYmd(reference);
+}
+
+/** Shifts an ISO `YYYY-MM-DD` Monday date by whole weeks. */
+export function shiftWeekMondayYmd(mondayYmd: string, deltaWeeks: number): string {
+  const base = parseOpenWeekMonday(formatOpenOrderingMode(mondayYmd));
+  if (!base) return mondayYmd;
+  const shifted = new Date(base.getTime() + deltaWeeks * 7 * 24 * 60 * 60 * 1000);
+  return `${shifted.getUTCFullYear()}-${padTwo(shifted.getUTCMonth() + 1)}-${padTwo(shifted.getUTCDate())}`;
+}
+
+/**
  * Resolves the year for an admin `DD.MM` input across the Dec -> Jan year boundary
  * (e.g. querying `02.01` in late December resolves to `year + 1`).
  */

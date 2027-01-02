@@ -53,8 +53,8 @@ import { sanitizeTelegramPreviewHtml } from "@/lib/security-utils";
 import {
   formatOpenOrderingMode,
   formatWeekRangeLabel,
+  getAdminTargetWeekMondayYmd,
   getDeliveryYmdForDayOfWeek,
-  getMenuWeekMondayYmd,
   getOrderableWeekMondayYmd,
   getSelectableMenuDayNumbers,
   parseOpenWeekMonday,
@@ -115,9 +115,7 @@ export default function GeneralSettingsClient({ initialSettings }: Props) {
   const upcomingOpenMode = formatOpenOrderingMode(upcomingMondayYmd);
   const upcomingRangeLabel = formatWeekRangeLabel(upcomingMondayYmd);
   const savedOpenMonday = parseOpenWeekMonday(formData.orderingMode);
-  const activeClosedControlMondayYmd = savedOpenMonday
-    ? getMenuWeekMondayYmd(new Date(), formData.orderingMode)
-    : upcomingMondayYmd;
+  const activeClosedControlMondayYmd = getAdminTargetWeekMondayYmd(formData.orderingMode);
   const activeClosedWeekSlots = [1, 2, 3, 4, 5, 6, 7]
     .map((dow) => {
       const ymd = getDeliveryYmdForDayOfWeek(dow, activeClosedControlMondayYmd);

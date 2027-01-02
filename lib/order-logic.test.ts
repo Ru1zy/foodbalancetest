@@ -11,6 +11,8 @@ import {
   isDaySelectable,
   getSelectableMenuDayNumbers,
   getOrderableWeekMondayYmd,
+  getAdminTargetWeekMondayYmd,
+  shiftWeekMondayYmd,
   formatOpenOrderingMode,
   formatWeekRangeLabel,
   mealSuffix,
@@ -309,5 +311,34 @@ test("new-client 2-day trial discount (-15% standard / -10% Sushka) and Sushka M
 
   const transformedS = transformMenuForPackage(sampleSushkaItem, "Sushka S");
   assert.equal(transformedS.dishes.lunch[0].full, "Суп курячий");
+});
+
+test("getAdminTargetWeekMondayYmd rolls expired OPEN week forward to upcoming week and shiftWeekMondayYmd shifts accurately", () => {
+  // Saturday 2027-01-02 10:35 Kyiv (08:35 UTC): OPEN:2026-12-28 has expired -> must show 2027-01-04
+  assert.equal(
+    getAdminTargetWeekMondayYmd("OPEN:2026-12-28", new Date("2027-01-02T08:35:00Z")),
+    "2027-01-04",
+  );
+
+  // Thursday 2026-12-31 15:00 Kyiv (13:00 UTC): OPEN:2026-12-28 still has selectable days -> keep 2026-12-28
+  assert.equal(
+    getAdminTargetWeekMondayYmd("OPEN:2026-12-28", new Date("2026-12-31T13:00:00Z")),
+    "2026-12-28",
+  );
+
+  // Thursday 2026-12-31 20:05 Kyiv (18:05 UTC): OPEN:2026-12-28 expired -> roll forward to 2027-01-04
+  assert.equal(
+    getAdminTargetWeekMondayYmd("OPEN:2026-12-28", new Date("2026-12-31T18:05:00Z")),
+    "2027-01-04",
+  );
+
+  // Saturday 2027-01-02 11:00 Kyiv (09:00 UTC): explicit OPEN:2027-01-04 -> stays on 2027-01-04
+  assert.equal(
+    getAdminTargetWeekMondayYmd("OPEN:2027-01-04", new Date("2027-01-02T09:00:00Z")),
+    "2027-01-04",
+  );
+
+  assert.equal(shiftWeekMondayYmd("2027-01-04", -1), "2026-12-28");
+  assert.equal(shiftWeekMondayYmd("2027-01-04", 1), "2027-01-11");
 });
 

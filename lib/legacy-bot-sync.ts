@@ -6,7 +6,11 @@ import prisma from "./prisma";
 import { createGoogleSheetsClient } from "./google-sheets-auth";
 import { getCachedMenus } from "./cache";
 import { getPublicSettings } from "@/app/actions/settings";
-import { getDeliveryYmdForDayOfWeek, getMenuWeekMondayYmd } from "./order-logic";
+import {
+  getAdminTargetWeekMondayYmd,
+  getDeliveryYmdForDayOfWeek,
+  getMenuWeekMondayYmd,
+} from "./order-logic";
 import {
   buildLegacyMenuSheetRows,
   formatLegacyWeekStateCell,
@@ -230,7 +234,7 @@ export async function syncMenuToLegacyBotSheet(): Promise<LegacyMenuSyncResult> 
   // Map closed delivery dates for the active menu week -> closed weekdays (1..7)
   const closedWeekdays = new Set<number>();
   if (publicSettings.closedDeliveryDates.length > 0) {
-    const weekMondayYmd = getMenuWeekMondayYmd(new Date(), publicSettings.orderingMode);
+    const weekMondayYmd = getAdminTargetWeekMondayYmd(publicSettings.orderingMode);
     for (let dow = 1; dow <= 7; dow++) {
       const ymd = getDeliveryYmdForDayOfWeek(dow, weekMondayYmd);
       if (ymd && publicSettings.closedDeliveryDates.includes(ymd)) {
