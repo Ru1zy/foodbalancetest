@@ -15,7 +15,7 @@ import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 import ExpandableComment from "@/components/admin/ExpandableComment";
 import TelegramHistoryModalButton from "@/components/admin/TelegramHistoryModalButton";
 import { ALL_DELIVERY_TIME_SLOTS, DELIVERY_TIME_GROUPS } from "@/lib/delivery-time-slots";
-import { isLegacyBotOrder } from "@/lib/legacy-bot-bridge";
+import { isLegacyBotOrder, type BroadcastBotChannel } from "@/lib/legacy-bot-bridge";
 import { extractOrderDaysCountFromItems } from "@/lib/order-day-counts-format";
 
 type Order = {
@@ -45,13 +45,28 @@ type Order = {
 type Props = {
   initialOrders: Order[];
   initialDate: string;
+  hasLegacyBot?: boolean;
 };
 
-export default function TodayPageClient({ initialOrders, initialDate }: Props) {
+const BOT_CHANNEL_LABELS: Record<BroadcastBotChannel, string> = {
+  smart: "2 боти (без дублів)",
+  new_only: "Тільки новий бот",
+  legacy_only: "Тільки старий бот",
+  both: "Обидва дублем",
+};
+
+export default function TodayPageClient({
+  initialOrders,
+  initialDate,
+  hasLegacyBot = false,
+}: Props) {
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [globalNote, setGlobalNote] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState<"all" | "site" | "legacy">("all");
+  const [botChannel, setBotChannel] = useState<BroadcastBotChannel>(
+    hasLegacyBot ? "smart" : "new_only",
+  );
   const [orders, setOrders] = useState(initialOrders);
 
   const dayStats = useMemo(() => {
@@ -205,10 +220,11 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
   };
 
   const handleSyncFromSheet = (sendNotifications: boolean) => {
+    const channelHint = hasLegacyBot ? `\nКанал: ${BOT_CHANNEL_LABELS[botChannel]}.` : "";
     if (
       sendNotifications &&
       !confirm(
-        `Зчитати час доставки та нотатки зі стовпців S–X вкладки ${selectedDate} та одразу розіслати всім клієнтам у Telegram?`,
+        `Зчитати час доставки та нотатки зі стовпців S–X вкладки ${selectedDate} та одразу розіслати всім клієнтам у Telegram?${channelHint}`,
       )
     ) {
       return;
@@ -220,6 +236,7 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
         selectedDate,
         sendNotifications,
         globalNote,
+        botChannel,
       );
       if (result.orders) {
         setOrders(result.orders);
@@ -265,7 +282,7 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
   const handleNotifyAll = () => {
     setNotifyMessage(null);
     startTransition(async () => {
-      const result = await notifyTodayOrders(selectedDate, globalNote);
+      const result = await notifyTodayOrders(selectedDate, globalNote, botChannel);
 
       if (result.ok) {
         const reasons = result.skippedReasons?.length
@@ -338,6 +355,7 @@ const handleExportToKitchen = () => {
         order.deliveryTime,
         order.deliveryNote,
         globalNote,
+        botChannel,
       );
       setNotifyMessage({
         type: res.ok ? "success" : "error",
@@ -544,6 +562,73 @@ const handleExportToKitchen = () => {
               </button>
             </div>
           </div>
+
+          {hasLegacyBot && (
+            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-800">
+              <div className="rounded-xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/30 p-3.5">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+                    🤖 Канал Telegram-ботів (для сповіщень про доставку)
+                  </span>
+                  <span className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+                    {botChannel === "smart"
+                      ? "Новий бот + досилка клієнтам старого (без дублів)"
+                      : botChannel === "legacy_only"
+                        ? "Тільки через старий Telegram-бот"
+                        : botChannel === "both"
+                          ? "Надішле в обидва боти одночасно"
+                          : "Тільки підписникам нового бота"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setBotChannel("smart")}
+                    className={`rounded-lg px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                      botChannel === "smart"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                    }`}
+                  >
+                    ✨ 2 боти (без дублів)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBotChannel("new_only")}
+                    className={`rounded-lg px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                      botChannel === "new_only"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                    }`}
+                  >
+                    🚀 Тільки новий бот
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBotChannel("legacy_only")}
+                    className={`rounded-lg px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                      botChannel === "legacy_only"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                    }`}
+                  >
+                    🕰️ Тільки старий бот
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBotChannel("both")}
+                    className={`rounded-lg px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                      botChannel === "both"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                    }`}
+                  >
+                    🔁 Обидва дублем
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-800">
             <label

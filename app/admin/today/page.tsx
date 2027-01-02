@@ -58,6 +58,13 @@ export default async function TodayPage({
   }
 
   const orders = await getTodayOrders(defaultDate);
+  const hasLegacyBot = Boolean(process.env.LEGACY_BOT_TOKEN?.trim());
 
-  return <TodayPageClient initialOrders={orders} initialDate={defaultDate} />;
+  return (
+    <TodayPageClient
+      initialOrders={orders}
+      initialDate={defaultDate}
+      hasLegacyBot={hasLegacyBot}
+    />
+  );
 }

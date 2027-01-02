@@ -675,14 +675,138 @@ export async function sendDirectTelegramMessage(
   }
 }
 
+async function sendDeliveryChunksViaChannel(params: {
+  chatId: string;
+  clientName: string;
+  chunks: string[];
+  channel: BroadcastBotChannel;
+  botToken: string;
+  legacyBotToken: string;
+}): Promise<{
+  delivered: boolean;
+  deliveredViaNew: boolean;
+  deliveredViaLegacy: boolean;
+  recipients: Array<{
+    chatId: string;
+    userName: string;
+    telegramMessageId: number;
+  }>;
+  failureReason: string;
+}> {
+  const { chatId, clientName, chunks, channel, botToken, legacyBotToken } = params;
+  const useNewBot = channel !== "legacy_only";
+  const useLegacyBot = channel !== "new_only" && Boolean(legacyBotToken);
+  const recipients: Array<{
+    chatId: string;
+    userName: string;
+    telegramMessageId: number;
+  }> = [];
+
+  let deliveredViaNew = false;
+  let deliveredViaLegacy = false;
+  let failureReason = "";
+
+  const trySend = async (
+    token: string,
+    storedChatId: string,
+    userName: string,
+  ): Promise<{ ok: boolean; reason: string; sent: typeof recipients }> => {
+    const sent: typeof recipients = [];
+    try {
+      for (const chunk of chunks) {
+        const response = await telegramApiFetch(
+          `https://api.telegram.org/bot${token}/sendMessage`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text: chunk,
+              parse_mode: "HTML",
+            }),
+          },
+        );
+        if (!response.ok) {
+          return {
+            ok: false,
+            reason: `помилка відправки (${response.status})`,
+            sent,
+          };
+        }
+        const tgData = (await response.json().catch(() => null)) as {
+          result?: { message_id?: number };
+        } | null;
+        if (typeof tgData?.result?.message_id === "number") {
+          sent.push({
+            chatId: storedChatId,
+            userName,
+            telegramMessageId: tgData.result.message_id,
+          });
+        }
+      }
+      return { ok: true, reason: "", sent };
+    } catch {
+      return { ok: false, reason: "помилка мережі", sent };
+    }
+  };
+
+  if (useNewBot && botToken) {
+    const res = await trySend(botToken, chatId, clientName);
+    if (res.ok) {
+      deliveredViaNew = true;
+      recipients.push(...res.sent);
+    } else {
+      failureReason = res.reason;
+    }
+  }
+
+  if (
+    useLegacyBot &&
+    (channel === "both" || channel === "legacy_only" || !deliveredViaNew)
+  ) {
+    const legacyRes = await trySend(
+      legacyBotToken,
+      encodeLegacyRecipientChatId(chatId),
+      `${clientName} [Старий бот]`,
+    );
+    if (legacyRes.ok) {
+      deliveredViaLegacy = true;
+      recipients.push(...legacyRes.sent);
+    } else if (!deliveredViaNew) {
+      failureReason = legacyRes.reason || failureReason;
+    }
+  }
+
+  return {
+    delivered: deliveredViaNew || deliveredViaLegacy,
+    deliveredViaNew,
+    deliveredViaLegacy,
+    recipients,
+    failureReason: failureReason || "не вдалося доставити",
+  };
+}
+
 async function logDeliveryNotificationToHistory(params: {
   clientName: string;
   chatId: string;
   dateLabel?: string | null;
   content: string;
-  telegramMessageIds: number[];
+  telegramMessageIds?: number[];
+  recipients?: Array<{
+    chatId: string;
+    userName: string;
+    telegramMessageId: number;
+  }>;
 }) {
-  if (params.telegramMessageIds.length === 0) return;
+  const rows =
+    params.recipients && params.recipients.length > 0
+      ? params.recipients
+      : (params.telegramMessageIds || []).map((messageId) => ({
+          chatId: params.chatId,
+          userName: params.clientName,
+          telegramMessageId: messageId,
+        }));
+  if (rows.length === 0) return;
   try {
     const cleanDate = (params.dateLabel || "").trim();
     const targetName = cleanDate ? `${params.clientName} (${cleanDate})` : params.clientName;
@@ -691,14 +815,10 @@ async function logDeliveryNotificationToHistory(params: {
         content: params.content,
         mode: "delivery",
         targetName,
-        sentCount: 1,
+        sentCount: rows.length,
         status: "SENT",
         recipients: {
-          create: params.telegramMessageIds.map((messageId) => ({
-            chatId: params.chatId,
-            userName: params.clientName,
-            telegramMessageId: messageId,
-          })),
+          create: rows,
         },
       },
     });
@@ -1306,7 +1426,11 @@ export async function updateOrderDeliveryInfo(
   }
 }
 
-export async function notifyTodayOrders(dateStr: string, globalNote?: string | null) {
+export async function notifyTodayOrders(
+  dateStr: string,
+  globalNote?: string | null,
+  channel: BroadcastBotChannel = "smart",
+) {
   const adminUser = await getAuthenticatedAdminUser();
   if (!adminUser) {
     return {
@@ -1334,7 +1458,8 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
     // notification. Only cancelled orders are excluded here.
     const orders = await findDeliveryOrdersForRange(dateRange.start, dateRange.end);
 
-    const botToken = process.env.TELEGRAM_BOT_TOKEN;
+    const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+    const legacyBotToken = process.env.LEGACY_BOT_TOKEN?.trim() || "";
     const menuDayIds = collectDeliveryNotificationMenuDayIds(orders);
     const menus =
       menuDayIds.length > 0
@@ -1367,7 +1492,21 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
       cleanGlobalNote,
     );
 
-    if (!botToken && plan.emailGroups.length === 0) {
+    if (channel === "legacy_only" && !legacyBotToken) {
+      return {
+        ok: false,
+        message: "LEGACY_BOT_TOKEN не налаштовано",
+        sent: 0,
+        messagesSent: 0,
+        skipped: orders.length,
+      };
+    }
+    if (
+      channel !== "legacy_only" &&
+      !botToken &&
+      plan.emailGroups.length === 0 &&
+      !(channel !== "new_only" && legacyBotToken)
+    ) {
       return {
         ok: false,
         message: "TELEGRAM_BOT_TOKEN не налаштовано",
@@ -1378,6 +1517,8 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
     }
 
     let sent = 0;
+    let sentNewBot = 0;
+    let sentLegacyBot = 0;
     let messagesSent = 0;
     let skipped = plan.skipped.length;
     const skippedReasons = plan.skipped.map((s) => `${s.clientName}: ${s.reason}`);
@@ -1385,11 +1526,6 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
     const messageTemplate = await getDeliveryMessageTemplate();
 
     for (const group of plan.groups) {
-      if (!botToken) {
-        skipped += group.items.length;
-        skippedReasons.push(`${group.clientName}: TELEGRAM_BOT_TOKEN не налаштовано`);
-        continue;
-      }
       const message = renderGroupedDeliveryNotificationMessage({
         template: messageTemplate,
         clientName: group.clientName,
@@ -1399,58 +1535,36 @@ export async function notifyTodayOrders(dateStr: string, globalNote?: string | n
       });
 
       const chunks = splitTelegramMessageChunks(message);
-      let delivered = true;
-      let failureReason = "";
-      const sentMessageIds: number[] = [];
+      const deliveryRes = await sendDeliveryChunksViaChannel({
+        chatId: group.chatId,
+        clientName: group.clientName,
+        chunks,
+        channel,
+        botToken,
+        legacyBotToken,
+      });
 
-      try {
-        for (const chunk of chunks) {
-          const response = await telegramApiFetch(
-            `https://api.telegram.org/bot${botToken}/sendMessage`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                chat_id: group.chatId,
-                text: chunk,
-                parse_mode: "HTML",
-              }),
-            },
-          );
-          if (!response.ok) {
-            delivered = false;
-            failureReason = `помилка відправки (${response.status})`;
-            break;
-          }
-          const tgData = (await response.json().catch(() => null)) as {
-            result?: { message_id?: number };
-          } | null;
-          if (typeof tgData?.result?.message_id === "number") {
-            sentMessageIds.push(tgData.result.message_id);
-          }
-        }
-      } catch {
-        delivered = false;
-        failureReason = "помилка мережі";
-      }
-
-      if (delivered) {
+      if (deliveryRes.delivered) {
         sent += group.items.length;
+        if (deliveryRes.deliveredViaNew) sentNewBot += group.items.length;
+        if (deliveryRes.deliveredViaLegacy) sentLegacyBot += group.items.length;
         messagesSent++;
         await logDeliveryNotificationToHistory({
           clientName: group.clientName,
           chatId: group.chatId,
           dateLabel: dateStr,
           content: message,
-          telegramMessageIds: sentMessageIds,
+          recipients: deliveryRes.recipients,
         });
       } else {
         skipped += group.items.length;
-        skippedReasons.push(`${group.clientName}: ${failureReason}`);
+        skippedReasons.push(`${group.clientName}: ${deliveryRes.failureReason}`);
       }
     }
 
     // Pure Google-account fallback: send email ONLY to clients without chatId.
+    void sentNewBot;
+    void sentLegacyBot;
     for (const emailGroup of plan.emailGroups) {
       const distinctTimes = Array.from(
         new Set(emailGroup.items.map((o) => (o.deliveryTime || "").trim()).filter(Boolean)),
@@ -1511,6 +1625,7 @@ export async function syncDeliveryTimesFromSheetAction(
   dateStr: string,
   sendNotifications = false,
   globalNote?: string | null,
+  channel: BroadcastBotChannel = "smart",
 ): Promise<{
   ok: boolean;
   message: string;
@@ -1615,7 +1730,7 @@ export async function syncDeliveryTimesFromSheetAction(
     }
 
     if (sendNotifications && updatedCount > 0) {
-      const notifyRes = await notifyTodayOrders(dateStr, globalNote);
+      const notifyRes = await notifyTodayOrders(dateStr, globalNote, channel);
       if (notifyRes.ok) {
         const reasons = notifyRes.skippedReasons?.length
           ? ` Пропущено: ${notifyRes.skippedReasons.join("; ")}`
@@ -1748,14 +1863,19 @@ export async function notifySingleTodayOrder(
   deliveryTimeOverride?: string | null,
   deliveryNoteOverride?: string | null,
   globalNote?: string | null,
+  channel: BroadcastBotChannel = "smart",
 ): Promise<{ ok: boolean; message: string }> {
   const adminUser = await getAuthenticatedAdminUser();
   if (!adminUser) {
     return { ok: false, message: "Недостатньо прав для відправки сповіщень" };
   }
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  if (!botToken) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const legacyBotToken = process.env.LEGACY_BOT_TOKEN?.trim() || "";
+  if (channel === "legacy_only" && !legacyBotToken) {
+    return { ok: false, message: "LEGACY_BOT_TOKEN не налаштовано" };
+  }
+  if (channel !== "legacy_only" && !botToken && !(channel !== "new_only" && legacyBotToken)) {
     return { ok: false, message: "TELEGRAM_BOT_TOKEN не налаштовано" };
   }
 
@@ -1851,37 +1971,36 @@ export async function notifySingleTodayOrder(
       deliveryDateLabel,
     });
 
-    const response = await telegramApiFetch(
-      `https://api.telegram.org/bot${botToken}/sendMessage`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: order.user.chatId,
-          text: message,
-          parse_mode: "HTML",
-        }),
-      }
-    );
+    const chunks = splitTelegramMessageChunks(message);
+    const deliveryRes = await sendDeliveryChunksViaChannel({
+      chatId: order.user.chatId,
+      clientName: order.user.name,
+      chunks,
+      channel,
+      botToken,
+      legacyBotToken,
+    });
 
-    if (!response.ok) {
-      return { ok: false, message: `Помилка Telegram API (${response.status})` };
+    if (!deliveryRes.delivered) {
+      return { ok: false, message: `Помилка Telegram API (${deliveryRes.failureReason})` };
     }
 
-    const tgData = (await response.json().catch(() => null)) as {
-      result?: { message_id?: number };
-    } | null;
-    if (typeof tgData?.result?.message_id === "number") {
-      await logDeliveryNotificationToHistory({
-        clientName: order.user.name,
-        chatId: order.user.chatId,
-        dateLabel: deliveryDateLabel,
-        content: message,
-        telegramMessageIds: [tgData.result.message_id],
-      });
-    }
+    await logDeliveryNotificationToHistory({
+      clientName: order.user.name,
+      chatId: order.user.chatId,
+      dateLabel: deliveryDateLabel,
+      content: message,
+      recipients: deliveryRes.recipients,
+    });
 
-    return { ok: true, message: `Сповіщення успішно надіслано для ${order.user.name}!` };
+    const viaLabel =
+      deliveryRes.deliveredViaNew && deliveryRes.deliveredViaLegacy
+        ? " (новий + старий бот)"
+        : !deliveryRes.deliveredViaNew && deliveryRes.deliveredViaLegacy
+          ? " (через старий бот)"
+          : "";
+
+    return { ok: true, message: `Сповіщення успішно надіслано для ${order.user.name}${viaLabel}!` };
   } catch (error) {
     console.error("notifySingleTodayOrder error:", error);
     return { ok: false, message: "Помилка мережі при відправці сповіщення" };
