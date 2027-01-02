@@ -30,6 +30,17 @@ export type WeekDaySlotMeta = {
   ddmm: string;
 };
 
+export type WeekDayStats = WeekDaySlotMeta & {
+  deliveriesCount: number;
+  uniqueClientsCount: number;
+  siteDeliveriesCount: number;
+  legacyDeliveriesCount: number;
+  estimatedRevenue: number;
+  paidEstimatedRevenue: number;
+  unpaidEstimatedRevenue: number;
+  subscriptionDeliveriesCount: number;
+};
+
 export type WeekDayCell = WeekDaySlotMeta & {
   status: "active" | "cancelled" | "empty";
   activeCount: number;
@@ -87,11 +98,16 @@ export type AdminWeekSummary = {
   nextMondayYmd: string;
   weekRangeLabel: string;
   weekDays: WeekDaySlotMeta[];
+  dailyStats: WeekDayStats[];
   clients: WeekClientRow[];
   totals: {
     clientsCount: number;
     activeDaysTotal: number;
     ordersCount: number;
+    siteOrdersCount: number;
+    legacyOrdersCount: number;
+    siteDeliveriesTotal: number;
+    legacyDeliveriesTotal: number;
     totalRevenue: number;
     paidRevenue: number;
     unpaidRevenue: number;
@@ -180,6 +196,18 @@ export function buildAdminWeekSummary(params: {
     hasDnipro: boolean;
   };
 
+  const dayAccumulators = weekDays.map((meta) => ({
+    ...meta,
+    deliveriesCount: 0,
+    clientIds: new Set<string>(),
+    siteDeliveriesCount: 0,
+    legacyDeliveriesCount: 0,
+    revenueRaw: 0,
+    paidRevenueRaw: 0,
+    unpaidRevenueRaw: 0,
+    subscriptionDeliveriesCount: 0,
+  }));
+
   const clientMap = new Map<string, MutableClient>();
 
   for (const row of params.rows) {
@@ -241,6 +269,28 @@ export function buildAdminWeekSummary(params: {
     if (legacy) client.hasLegacyBot = true;
     if (dnipro) client.hasDnipro = true;
 
+    const totalOrderDays = Math.max(1, extractOrderDaysCountFromItems(row.items));
+    const dayAcc = dayAccumulators[dayIdx];
+    dayAcc.deliveriesCount += 1;
+    dayAcc.clientIds.add(row.userId);
+    if (legacy) {
+      dayAcc.legacyDeliveriesCount += 1;
+    } else {
+      dayAcc.siteDeliveriesCount += 1;
+    }
+    const orderPrice = row.price || 0;
+    const dayShare = orderPrice > 0 ? orderPrice / totalOrderDays : 0;
+    if (dayShare > 0) {
+      dayAcc.revenueRaw += dayShare;
+      if (row.isPaid) {
+        dayAcc.paidRevenueRaw += dayShare;
+      } else {
+        dayAcc.unpaidRevenueRaw += dayShare;
+      }
+    } else if ((row.balanceDaysUsed || 0) > 0) {
+      dayAcc.subscriptionDeliveriesCount += 1;
+    }
+
     const existingOrder = client.ordersMap.get(row.orderId);
     if (existingOrder) {
       existingOrder.daysInWeek += 1;
@@ -250,8 +300,8 @@ export function buildAdminWeekSummary(params: {
         shortId: row.orderId.slice(0, 7),
         packageType: row.packageType,
         daysInWeek: 1,
-        totalOrderDays: Math.max(1, extractOrderDaysCountFromItems(row.items)),
-        price: row.price || 0,
+        totalOrderDays,
+        price: orderPrice,
         isPaid: Boolean(row.isPaid),
         paymentMethod: row.paymentMethod || "cash",
         balanceDaysUsed: row.balanceDaysUsed || 0,
@@ -264,6 +314,8 @@ export function buildAdminWeekSummary(params: {
   const clients: WeekClientRow[] = [];
   let activeDaysTotal = 0;
   let ordersCount = 0;
+  let siteOrdersCount = 0;
+  let legacyOrdersCount = 0;
   let totalRevenue = 0;
   let paidRevenue = 0;
   let unpaidRevenue = 0;
@@ -304,6 +356,11 @@ export function buildAdminWeekSummary(params: {
     let hasUnpaid = false;
 
     for (const o of orders) {
+      if (o.isLegacyBot) {
+        legacyOrdersCount += 1;
+      } else {
+        siteOrdersCount += 1;
+      }
       clientTotal += o.price;
       if (o.isPaid || o.price <= 0) {
         clientPaid += o.price;
@@ -358,6 +415,24 @@ export function buildAdminWeekSummary(params: {
     return a.name.localeCompare(b.name, "uk");
   });
 
+  const dailyStats: WeekDayStats[] = dayAccumulators.map((d) => ({
+    index: d.index,
+    ymd: d.ymd,
+    shortWeekday: d.shortWeekday,
+    ddmm: d.ddmm,
+    deliveriesCount: d.deliveriesCount,
+    uniqueClientsCount: d.clientIds.size,
+    siteDeliveriesCount: d.siteDeliveriesCount,
+    legacyDeliveriesCount: d.legacyDeliveriesCount,
+    estimatedRevenue: Math.round(d.revenueRaw),
+    paidEstimatedRevenue: Math.round(d.paidRevenueRaw),
+    unpaidEstimatedRevenue: Math.round(d.unpaidRevenueRaw),
+    subscriptionDeliveriesCount: d.subscriptionDeliveriesCount,
+  }));
+
+  const siteDeliveriesTotal = dailyStats.reduce((sum, d) => sum + d.siteDeliveriesCount, 0);
+  const legacyDeliveriesTotal = dailyStats.reduce((sum, d) => sum + d.legacyDeliveriesCount, 0);
+
   return {
     mondayYmd,
     sundayYmd,
@@ -365,11 +440,16 @@ export function buildAdminWeekSummary(params: {
     nextMondayYmd,
     weekRangeLabel: `${formatDdMmFromYmd(mondayYmd)} – ${formatDdMmFromYmd(sundayYmd)}`,
     weekDays,
+    dailyStats,
     clients,
     totals: {
       clientsCount: clients.length,
       activeDaysTotal,
       ordersCount,
+      siteOrdersCount,
+      legacyOrdersCount,
+      siteDeliveriesTotal,
+      legacyDeliveriesTotal,
       totalRevenue,
       paidRevenue,
       unpaidRevenue,

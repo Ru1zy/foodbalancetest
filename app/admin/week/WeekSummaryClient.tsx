@@ -121,12 +121,18 @@ export default function WeekSummaryClient({
   closedDeliveryDates = [],
 }: Props) {
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [selectedDayYmd, setSelectedDayYmd] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const canGoNext = summary.nextMondayYmd <= maxAllowedMondayYmd;
   const closedDateSet = useMemo(() => new Set(closedDeliveryDates), [closedDeliveryDates]);
   const closedDaysInWeek = useMemo(
     () => summary.weekDays.filter((d) => closedDateSet.has(d.ymd)),
     [summary.weekDays, closedDateSet],
+  );
+
+  const selectedDayStat = useMemo(
+    () => (selectedDayYmd ? summary.dailyStats.find((d) => d.ymd === selectedDayYmd) ?? null : null),
+    [selectedDayYmd, summary.dailyStats],
   );
 
   const legacyClientsCount = useMemo(
@@ -137,6 +143,12 @@ export default function WeekSummaryClient({
   const filteredClients = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return summary.clients.filter((row) => {
+      if (
+        selectedDayYmd &&
+        !row.days.some((d) => d.ymd === selectedDayYmd && d.status === "active")
+      ) {
+        return false;
+      }
       if (
         activeTab === "renewal" &&
         row.renewalStatus !== "ending_today" &&
@@ -159,7 +171,7 @@ export default function WeekSummaryClient({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [activeTab, searchQuery, summary.clients]);
+  }, [activeTab, searchQuery, selectedDayYmd, summary.clients]);
 
   const isCurrentWeek = summary.mondayYmd === currentWeekMondayYmd;
   const isOpenWeek = Boolean(openWeekMondayYmd && summary.mondayYmd === openWeekMondayYmd);
@@ -249,6 +261,11 @@ export default function WeekSummaryClient({
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Замовлень: <b>{summary.totals.ordersCount}</b>
+            {summary.totals.legacyOrdersCount > 0 && (
+              <span className="ml-1.5 text-[11px] whitespace-nowrap">
+                (🌐 {summary.totals.siteOrdersCount} · 🤖 {summary.totals.legacyOrdersCount})
+              </span>
+            )}
           </div>
         </div>
 
@@ -261,7 +278,13 @@ export default function WeekSummaryClient({
             {summary.totals.activeDaysTotal}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
-            Доставок за {summary.weekRangeLabel}
+            {summary.totals.legacyDeliveriesTotal > 0 ? (
+              <span>
+                🌐 {summary.totals.siteDeliveriesTotal} · 🤖 {summary.totals.legacyDeliveriesTotal}
+              </span>
+            ) : (
+              `Доставок за ${summary.weekRangeLabel}`
+            )}
           </div>
         </div>
 
@@ -309,6 +332,126 @@ export default function WeekSummaryClient({
             Закінчуються й ще не продовжили
           </div>
         </button>
+      </div>
+
+      {/* Per-day Breakdown Strip (Checks, Sources & Estimated Revenue) */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            📊 Розбивка по днях тижня (чеки та суми)
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            Натисніть на день, щоб відфільтрувати клієнтів
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          {summary.dailyStats.map((stat) => {
+            const isSelected = selectedDayYmd === stat.ymd;
+            const isToday = stat.ymd === todayYmd;
+            const isClosed = closedDateSet.has(stat.ymd);
+            return (
+              <button
+                key={stat.ymd}
+                type="button"
+                onClick={() =>
+                  setSelectedDayYmd((prev) => (prev === stat.ymd ? null : stat.ymd))
+                }
+                className={`rounded-xl border p-2.5 text-left transition cursor-pointer min-w-0 ${
+                  isSelected
+                    ? "border-emerald-500 bg-emerald-50/90 dark:bg-emerald-950/50 ring-2 ring-emerald-500/40"
+                    : isClosed
+                      ? "border-dashed border-rose-400/80 dark:border-rose-700/80 bg-rose-50/50 dark:bg-rose-950/30 hover:border-rose-500"
+                      : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-400 dark:hover:border-emerald-700"
+                } ${isToday && !isSelected ? "ring-2 ring-blue-500/50" : ""}`}
+                title={
+                  isClosed
+                    ? `${stat.shortWeekday} ${stat.ddmm}: вихідний день`
+                    : `${stat.shortWeekday} ${stat.ddmm}: ${stat.deliveriesCount} чек. (сайт: ${stat.siteDeliveriesCount}, старий бот: ${stat.legacyDeliveriesCount})`
+                }
+              >
+                <div className="flex items-center justify-between gap-1 text-[11px] font-black text-slate-700 dark:text-slate-200">
+                  <span>{stat.shortWeekday}</span>
+                  <span className="font-mono text-[10px] opacity-75">
+                    {isClosed ? "🚫 " : ""}
+                    {stat.ddmm}
+                  </span>
+                </div>
+
+                <div
+                  className={`mt-1.5 text-sm font-black leading-none ${
+                    stat.deliveriesCount > 0
+                      ? "text-slate-900 dark:text-white"
+                      : "text-slate-400 dark:text-slate-600"
+                  }`}
+                >
+                  {stat.deliveriesCount > 0 ? `${stat.deliveriesCount} чек.` : "0"}
+                </div>
+
+                {stat.deliveriesCount > 0 && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-bold">
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      🌐 {stat.siteDeliveriesCount}
+                    </span>
+                    {stat.legacyDeliveriesCount > 0 && (
+                      <span className="text-fuchsia-700 dark:text-fuchsia-400">
+                        🤖 {stat.legacyDeliveriesCount}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-1 text-[11px] font-bold truncate">
+                  {stat.estimatedRevenue > 0 ? (
+                    <span className="text-slate-600 dark:text-slate-300">
+                      ~{stat.estimatedRevenue.toLocaleString("uk-UA")} ₴
+                    </span>
+                  ) : stat.subscriptionDeliveriesCount > 0 ? (
+                    <span className="text-blue-600 dark:text-blue-400">🎟️ абон.</span>
+                  ) : (
+                    <span className="text-slate-400 dark:text-slate-600">—</span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedDayStat && (
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/40 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+            <div className="text-emerald-950 dark:text-emerald-100 leading-relaxed">
+              <b>
+                📅 {selectedDayStat.shortWeekday} {selectedDayStat.ddmm}
+              </b>
+              {" · "}Чеків: <b>{selectedDayStat.deliveriesCount}</b> (🌐 сайт:{" "}
+              <b>{selectedDayStat.siteDeliveriesCount}</b> · 🤖 старий бот:{" "}
+              <b>{selectedDayStat.legacyDeliveriesCount}</b>)
+              {" · "}Клієнтів: <b>{selectedDayStat.uniqueClientsCount}</b>
+              {" · "}Денна сума:{" "}
+              <b>~{selectedDayStat.estimatedRevenue.toLocaleString("uk-UA")} ₴</b> (оплачено:{" "}
+              {selectedDayStat.paidEstimatedRevenue.toLocaleString("uk-UA")} ₴ · очікує:{" "}
+              {selectedDayStat.unpaidEstimatedRevenue.toLocaleString("uk-UA")} ₴)
+              {selectedDayStat.subscriptionDeliveriesCount > 0 && (
+                <> · 🎟️ {selectedDayStat.subscriptionDeliveriesCount} абон.</>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href={`/admin/today?date=${selectedDayStat.ddmm}`}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition whitespace-nowrap"
+              >
+                Відкрити в «Сьогодні» →
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSelectedDayYmd(null)}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition cursor-pointer whitespace-nowrap"
+              >
+                Скинути день ✕
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Filters & Search */}
@@ -454,7 +597,7 @@ export default function WeekSummaryClient({
                                 : isClosedDay
                                   ? "bg-rose-500/10 dark:bg-rose-950/50 border-dashed border-rose-400/70 dark:border-rose-700/80 text-rose-600 dark:text-rose-400"
                                   : "bg-slate-50 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800 text-slate-400"
-                          } ${isToday ? "ring-2 ring-blue-500/60" : ""}`}
+                          } ${isToday ? "ring-2 ring-blue-500/60" : ""} ${selectedDayYmd === day.ymd ? "ring-2 ring-emerald-500" : ""}`}
                         >
                           <div>{day.shortWeekday}</div>
                           <div className="text-[9px] opacity-80">{day.ddmm}</div>
@@ -620,7 +763,7 @@ export default function WeekSummaryClient({
                                       : isClosedDay
                                         ? "bg-rose-500/10 dark:bg-rose-950/50 border-dashed border-rose-400/70 dark:border-rose-700/80 text-rose-600 dark:text-rose-400"
                                         : "bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 text-slate-400 dark:text-slate-600"
-                                } ${isToday ? "ring-1 ring-blue-500" : ""}`}
+                                } ${isToday ? "ring-1 ring-blue-500" : ""} ${selectedDayYmd === day.ymd ? "ring-2 ring-emerald-500" : ""}`}
                               >
                                 <span className="text-[9px] font-bold opacity-80">
                                   {day.shortWeekday}

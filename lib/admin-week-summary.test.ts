@@ -136,5 +136,28 @@ describe("admin-week-summary", () => {
     const clientC = summary.clients.find((c) => c.userId === "u-c")!;
     assert.equal(clientC.renewalStatus, "ok");
     assert.equal(clientC.hasFutureOrders, true);
+
+    assert.equal(summary.totals.siteOrdersCount, 3);
+    assert.equal(summary.totals.legacyOrdersCount, 1);
+    assert.equal(summary.totals.siteDeliveriesTotal, 6);
+    assert.equal(summary.totals.legacyDeliveriesTotal, 2);
+
+    const monStat = summary.dailyStats.find((d) => d.ymd === "2026-12-28")!;
+    assert.equal(monStat.deliveriesCount, 2);
+    assert.equal(monStat.uniqueClientsCount, 2);
+    assert.equal(monStat.siteDeliveriesCount, 2);
+    assert.equal(monStat.legacyDeliveriesCount, 0);
+    assert.equal(monStat.estimatedRevenue, 610 + 700);
+    assert.equal(monStat.paidEstimatedRevenue, 610 + 700);
+    assert.equal(monStat.unpaidEstimatedRevenue, 0);
+
+    const thuStat = summary.dailyStats.find((d) => d.ymd === "2026-12-31")!;
+    assert.equal(thuStat.deliveriesCount, 1);
+    assert.equal(thuStat.uniqueClientsCount, 1);
+    assert.equal(thuStat.siteDeliveriesCount, 0);
+    assert.equal(thuStat.legacyDeliveriesCount, 1);
+    assert.equal(thuStat.estimatedRevenue, 610);
+    assert.equal(thuStat.paidEstimatedRevenue, 0);
+    assert.equal(thuStat.unpaidEstimatedRevenue, 610);
   });
 });

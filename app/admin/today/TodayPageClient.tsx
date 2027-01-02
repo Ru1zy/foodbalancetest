@@ -15,6 +15,8 @@ import AdminHelpBanner from "@/components/admin/AdminHelpBanner";
 import ExpandableComment from "@/components/admin/ExpandableComment";
 import TelegramHistoryModalButton from "@/components/admin/TelegramHistoryModalButton";
 import { ALL_DELIVERY_TIME_SLOTS, DELIVERY_TIME_GROUPS } from "@/lib/delivery-time-slots";
+import { isLegacyBotOrder } from "@/lib/legacy-bot-bridge";
+import { extractOrderDaysCountFromItems } from "@/lib/order-day-counts-format";
 
 type Order = {
   id: string;
@@ -24,6 +26,7 @@ type Order = {
   packageType: string;
   cutlery: number;
   notes: string | null;
+  items?: unknown;
   deliveryTime: string | null;
   deliveryNote: string | null;
   price: number | null;
@@ -48,15 +51,64 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [globalNote, setGlobalNote] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "site" | "legacy">("all");
   const [orders, setOrders] = useState(initialOrders);
+
+  const dayStats = useMemo(() => {
+    const clientIds = new Set<string>();
+    let legacyCount = 0;
+    let siteCount = 0;
+    let revenueRaw = 0;
+    let paidRevenueRaw = 0;
+    let unpaidRevenueRaw = 0;
+    let subscriptionCount = 0;
+
+    for (const o of orders) {
+      clientIds.add(o.user.id);
+      if (isLegacyBotOrder(o.notes, o.items)) {
+        legacyCount += 1;
+      } else {
+        siteCount += 1;
+      }
+      const totalOrderDays = Math.max(1, extractOrderDaysCountFromItems(o.items));
+      const price = o.price || 0;
+      const dayShare = price > 0 ? price / totalOrderDays : 0;
+      if (dayShare > 0) {
+        revenueRaw += dayShare;
+        if (o.isPaid) {
+          paidRevenueRaw += dayShare;
+        } else {
+          unpaidRevenueRaw += dayShare;
+        }
+      } else if ((o.balanceDaysUsed || 0) > 0) {
+        subscriptionCount += 1;
+      }
+    }
+
+    return {
+      totalCount: orders.length,
+      uniqueClientsCount: clientIds.size,
+      siteCount,
+      legacyCount,
+      estimatedDayRevenue: Math.round(revenueRaw),
+      paidDayRevenue: Math.round(paidRevenueRaw),
+      unpaidDayRevenue: Math.round(unpaidRevenueRaw),
+      subscriptionCount,
+    };
+  }, [orders]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return orders;
     const qDigits = q.replace(/\D/g, "");
     const hasDigitQuery = qDigits.length >= 3;
 
     return orders.filter((order) => {
+      const legacy = isLegacyBotOrder(order.notes, order.items);
+      if (sourceFilter === "site" && legacy) return false;
+      if (sourceFilter === "legacy" && !legacy) return false;
+
+      if (!q) return true;
+
       const haystacks = [
         order.id,
         order.orderDayId ?? "",
@@ -84,7 +136,7 @@ export default function TodayPageClient({ initialOrders, initialDate }: Props) {
 
       return false;
     });
-  }, [orders, searchQuery]);
+  }, [orders, searchQuery, sourceFilter]);
   const latestOrdersRef = useRef(initialOrders);
   useEffect(() => {
     latestOrdersRef.current = orders;
@@ -527,6 +579,98 @@ const handleExportToKitchen = () => {
           )}
         </div>
 
+        {/* Day Totals & Source Breakdown KPI Cards */}
+        {orders.length > 0 && (
+          <div className="mb-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => setSourceFilter("all")}
+              className={`rounded-2xl border p-4 text-left transition cursor-pointer shadow-2xs min-w-0 ${
+                sourceFilter === "all"
+                  ? "border-slate-900 dark:border-slate-200 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900"
+                  : "border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:border-slate-400"
+              }`}
+            >
+              <div className="text-xs font-bold opacity-80 truncate">
+                Всього чеків ({selectedDate})
+              </div>
+              <div className="mt-1.5 text-2xl sm:text-3xl font-black leading-none">
+                {dayStats.totalCount}
+              </div>
+              <div className="mt-1 text-xs opacity-75">
+                Клієнтів: <b>{dayStats.uniqueClientsCount}</b>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSourceFilter((prev) => (prev === "site" ? "all" : "site"))}
+              className={`rounded-2xl border p-4 text-left transition cursor-pointer shadow-2xs min-w-0 ${
+                sourceFilter === "site"
+                  ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 ring-2 ring-emerald-500/40"
+                  : "border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-400"
+              }`}
+            >
+              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate">
+                🌐 З сайту
+              </div>
+              <div className="mt-1.5 text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 leading-none">
+                {dayStats.siteCount}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {sourceFilter === "site" ? "Фільтр увімкнено" : "Натисніть для фільтру"}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSourceFilter((prev) => (prev === "legacy" ? "all" : "legacy"))}
+              className={`rounded-2xl border p-4 text-left transition cursor-pointer shadow-2xs min-w-0 ${
+                sourceFilter === "legacy"
+                  ? "border-fuchsia-500 bg-fuchsia-50 dark:bg-fuchsia-950/60 ring-2 ring-fuchsia-500/40"
+                  : "border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-fuchsia-400"
+              }`}
+            >
+              <div className="text-xs font-bold text-fuchsia-700 dark:text-fuchsia-400 truncate">
+                🤖 Зі старого бота
+              </div>
+              <div className="mt-1.5 text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 leading-none">
+                {dayStats.legacyCount}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {sourceFilter === "legacy" ? "Фільтр увімкнено" : "Натисніть для фільтру"}
+              </div>
+            </button>
+
+            <div className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs min-w-0">
+              <div className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
+                💰 Денна сума (орієнтовно)
+              </div>
+              <div className="mt-1.5 text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 leading-none truncate">
+                ~{dayStats.estimatedDayRevenue.toLocaleString("uk-UA")} ₴
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                Оплачено:{" "}
+                <b className="text-emerald-600 dark:text-emerald-400">
+                  {dayStats.paidDayRevenue.toLocaleString("uk-UA")} ₴
+                </b>
+                {" · "}Очікує:{" "}
+                <b className="text-amber-600 dark:text-amber-400">
+                  {dayStats.unpaidDayRevenue.toLocaleString("uk-UA")} ₴
+                </b>
+                {dayStats.subscriptionCount > 0 && (
+                  <>
+                    {" · "}
+                    <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                      🎟️ {dayStats.subscriptionCount} абон.
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Search Bar */}
         {orders.length > 0 && (
           <div className="mb-4 rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
@@ -552,7 +696,7 @@ const handleExportToKitchen = () => {
                 )}
               </div>
               <div className="shrink-0 rounded-xl bg-gray-900 dark:bg-slate-800 px-4 py-2.5 text-center text-sm font-bold text-white shadow-sm">
-                {searchQuery.trim()
+                {searchQuery.trim() || sourceFilter !== "all"
                   ? `${filteredOrders.length} із ${orders.length} доставок`
                   : `${orders.length} доставок`}
               </div>
@@ -590,8 +734,17 @@ const handleExportToKitchen = () => {
                     {/* Header: Customer info & clickable phone */}
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                          {order.user.name}
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+                          <span>{order.user.name}</span>
+                          {isLegacyBotOrder(order.notes, order.items) ? (
+                            <span className="rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/60 border border-fuchsia-200 dark:border-fuchsia-800/60 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-700 dark:text-fuchsia-300">
+                              🤖 Старий бот
+                            </span>
+                          ) : (
+                            <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                              🌐 Сайт
+                            </span>
+                          )}
                         </div>
                         <a
                           href={`tel:${order.user.phone}`}
@@ -767,7 +920,18 @@ const handleExportToKitchen = () => {
                     {filteredOrders.map((order) => (
                       <tr key={order.orderDayId ?? order.id} className="hover:bg-blue-50/50 dark:hover:bg-blue-900/20 transition">
                         <td className="px-4 py-3 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {order.user.name}
+                          <div>{order.user.name}</div>
+                          <div className="mt-1">
+                            {isLegacyBotOrder(order.notes, order.items) ? (
+                              <span className="inline-flex items-center rounded-md bg-fuchsia-50 dark:bg-fuchsia-950/60 border border-fuchsia-200 dark:border-fuchsia-800/60 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-700 dark:text-fuchsia-300 whitespace-nowrap">
+                                🤖 Старий бот
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                                🌐 Сайт
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">
                           {order.user.phone}
