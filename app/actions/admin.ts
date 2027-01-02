@@ -391,29 +391,39 @@ export async function broadcastMessage(
 
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
   const legacyBotToken = process.env.LEGACY_BOT_TOKEN?.trim() || "";
-  if (!botToken) {
+  const useNewBot = channel !== "legacy_only";
+  const useLegacyBot = channel !== "new_only" && Boolean(legacyBotToken);
+
+  if (useNewBot && !botToken) {
     return {
       ok: false,
       sent: 0,
       message: "TELEGRAM_BOT_TOKEN не налаштовано на сервері.",
     };
   }
-
-  const useLegacyBot = channel !== "new_only" && Boolean(legacyBotToken);
+  if (channel === "legacy_only" && !legacyBotToken) {
+    return {
+      ok: false,
+      sent: 0,
+      message: "LEGACY_BOT_TOKEN не налаштовано на сервері.",
+    };
+  }
 
   try {
     const [dbUsers, legacyClients] = await Promise.all([
-      prisma.user.findMany({
-        where: {
-          chatId: {
-            not: null,
-          },
-        },
-        select: {
-          chatId: true,
-          name: true,
-        },
-      }),
+      useNewBot
+        ? prisma.user.findMany({
+            where: {
+              chatId: {
+                not: null,
+              },
+            },
+            select: {
+              chatId: true,
+              name: true,
+            },
+          })
+        : Promise.resolve([]),
       useLegacyBot ? getLegacySheetTelegramClients() : Promise.resolve([]),
     ]);
 
@@ -462,23 +472,27 @@ export async function broadcastMessage(
       try {
         let deliveredViaNew = false;
 
-        // 1. Always try the new bot first
-        const newRes = await sendSingleBotMessage(botToken, chatId, trimmed);
-        if (newRes.ok && newRes.messageId) {
-          deliveredViaNew = true;
-          sentNewBot++;
-          recipientsData.push({
-            broadcastId: broadcast.id,
-            chatId,
-            userName,
-            telegramMessageId: newRes.messageId,
-          });
+        // 1. Try the new bot unless channel is strictly legacy_only
+        if (useNewBot) {
+          const newRes = await sendSingleBotMessage(botToken, chatId, trimmed);
+          if (newRes.ok && newRes.messageId) {
+            deliveredViaNew = true;
+            sentNewBot++;
+            recipientsData.push({
+              broadcastId: broadcast.id,
+              chatId,
+              userName,
+              telegramMessageId: newRes.messageId,
+            });
+          }
         }
 
         // 2. Legacy bot: in "smart" mode only fallback when new bot could not deliver;
-        //    in "both" mode also send via legacy bot even if new bot succeeded.
-        if (useLegacyBot && (channel === "both" || !deliveredViaNew)) {
-          await new Promise((resolve) => setTimeout(resolve, 35));
+        //    in "both" or "legacy_only" mode always send via legacy bot.
+        if (useLegacyBot && (channel === "both" || channel === "legacy_only" || !deliveredViaNew)) {
+          if (useNewBot) {
+            await new Promise((resolve) => setTimeout(resolve, 35));
+          }
           const legacyRes = await sendSingleBotMessage(legacyBotToken, chatId, trimmed);
           if (legacyRes.ok && legacyRes.messageId) {
             sentLegacyBot++;
@@ -511,9 +525,12 @@ export async function broadcastMessage(
       data: { sentCount: totalSent },
     });
 
-    const channelBreakdown = useLegacyBot
-      ? ` (новий бот: ${sentNewBot}, старий бот: ${sentLegacyBot})`
-      : "";
+    const channelBreakdown =
+      channel === "legacy_only"
+        ? " (тільки старий бот)"
+        : useLegacyBot
+          ? ` (новий бот: ${sentNewBot}, старий бот: ${sentLegacyBot})`
+          : "";
 
     return {
       ok: true,
@@ -567,14 +584,21 @@ export async function sendDirectTelegramMessage(
 
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
   const legacyBotToken = process.env.LEGACY_BOT_TOKEN?.trim() || "";
-  if (!botToken) {
+  const useNewBot = channel !== "legacy_only";
+  const useLegacyBot = channel !== "new_only" && Boolean(legacyBotToken);
+
+  if (useNewBot && !botToken) {
     return {
       ok: false,
       message: "TELEGRAM_BOT_TOKEN не налаштовано на сервері.",
     };
   }
-
-  const useLegacyBot = channel !== "new_only" && Boolean(legacyBotToken);
+  if (channel === "legacy_only" && !legacyBotToken) {
+    return {
+      ok: false,
+      message: "LEGACY_BOT_TOKEN не налаштовано на сервері.",
+    };
+  }
 
   try {
     const deliveredRecipients: {
@@ -583,17 +607,20 @@ export async function sendDirectTelegramMessage(
       telegramMessageId: number;
     }[] = [];
 
-    const newRes = await sendSingleBotMessage(botToken, cleanChatId, cleanContent);
-    if (newRes.ok && newRes.messageId) {
-      deliveredRecipients.push({
-        chatId: cleanChatId,
-        userName: targetName || "Клієнт",
-        telegramMessageId: newRes.messageId,
-      });
+    let newRes: { ok: boolean; messageId?: number; description?: string } | null = null;
+    if (useNewBot) {
+      newRes = await sendSingleBotMessage(botToken, cleanChatId, cleanContent);
+      if (newRes.ok && newRes.messageId) {
+        deliveredRecipients.push({
+          chatId: cleanChatId,
+          userName: targetName || "Клієнт",
+          telegramMessageId: newRes.messageId,
+        });
+      }
     }
 
     let legacyRes: { ok: boolean; messageId?: number; description?: string } | null = null;
-    if (useLegacyBot && (channel === "both" || !newRes.ok)) {
+    if (useLegacyBot && (channel === "both" || channel === "legacy_only" || !newRes?.ok)) {
       legacyRes = await sendSingleBotMessage(legacyBotToken, cleanChatId, cleanContent);
       if (legacyRes.ok && legacyRes.messageId) {
         deliveredRecipients.push({
@@ -605,7 +632,7 @@ export async function sendDirectTelegramMessage(
     }
 
     if (deliveredRecipients.length === 0) {
-      const desc = legacyRes?.description || newRes.description || "Невідома помилка";
+      const desc = legacyRes?.description || newRes?.description || "Невідома помилка";
       return {
         ok: false,
         message: `Telegram API: ${desc}`,
@@ -629,7 +656,7 @@ export async function sendDirectTelegramMessage(
     const deliveredViaLabel =
       deliveredRecipients.length === 2
         ? " (новий + старий бот)"
-        : !newRes.ok && legacyRes?.ok
+        : !newRes?.ok && legacyRes?.ok
           ? " (через старий бот)"
           : "";
 

@@ -482,9 +482,11 @@ export default function BroadcastClient({
     const channelLabel =
       botChannel === "smart"
         ? "Новий бот + автодосилка в старий бот (без дублів)"
-        : botChannel === "both"
-          ? "Обидва боти дублем (новий + старий)"
-          : "Тільки новий бот";
+        : botChannel === "legacy_only"
+          ? "Тільки старий бот (клієнти зі списку Info)"
+          : botChannel === "both"
+            ? "Обидва боти дублем (новий + старий)"
+            : "Тільки новий бот";
 
     const confirmMsg = `УВАГА! Ви збираєтесь надіслати масову розсилку клієнтам у Telegram.\nКанал: ${channelLabel}\n\nПочаток тексту:\n"${trimmed.slice(0, 120)}..."\n\nПродовжити?`;
     if (!confirm(confirmMsg)) {
@@ -557,12 +559,14 @@ export default function BroadcastClient({
                 <span className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
                   {botChannel === "smart"
                     ? "Новий бот + досилка клієнтам старого (без дублів)"
-                    : botChannel === "both"
-                      ? "Надішле в обидва боти одночасно"
-                      : "Тільки підписникам нового бота"}
+                    : botChannel === "legacy_only"
+                      ? "Тільки клієнтам зі списку старого бота"
+                      : botChannel === "both"
+                        ? "Надішле в обидва боти одночасно"
+                        : "Тільки підписникам нового бота"}
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setBotChannel("smart")}
@@ -584,6 +588,17 @@ export default function BroadcastClient({
                   }`}
                 >
                   🚀 Тільки новий бот
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBotChannel("legacy_only")}
+                  className={`rounded-lg px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                    botChannel === "legacy_only"
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                  }`}
+                >
+                  🕰️ Тільки старий бот
                 </button>
                 <button
                   type="button"

@@ -7,7 +7,7 @@ export const LEGACY_RECIPIENT_PREFIX = "legacy:";
 export const LEGACY_PHOTO_CACHE_SETTING_KEY = "legacy_bot_photo_file_ids";
 export const LEGACY_WEEK_STATUS_RANGE = "Menu!N1:N2";
 
-export type BroadcastBotChannel = "smart" | "new_only" | "both";
+export type BroadcastBotChannel = "smart" | "new_only" | "legacy_only" | "both";
 
 export function encodeLegacyRecipientChatId(chatId: string): string {
   const clean = chatId.trim();
