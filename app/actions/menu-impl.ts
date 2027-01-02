@@ -76,7 +76,7 @@ export async function getAllMenuItems(): Promise<MenuItem[]> {
 export async function updateMenuDishes(
   menuId: string,
   dishes: JsonValue,
-  options?: { copyToSunday?: boolean },
+  options?: { copyToSunday?: boolean; copyToSaturday?: boolean },
 ) {
   const adminUser = await getAuthenticatedAdminUser();
   if (!adminUser) {
@@ -104,10 +104,23 @@ export async function updateMenuDishes(
       copiedToSunday = sundayUpdate.count > 0;
     }
 
+    let copiedToSaturday = false;
+    if (options?.copyToSaturday && (updated.dayOfWeek === 7 || updated.dayOfWeek === 0)) {
+      const saturdayUpdate = await prisma.menu.updateMany({
+        where: {
+          packageType: updated.packageType,
+          dayOfWeek: 6,
+        },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        data: { dishes: dishes as any },
+      });
+      copiedToSaturday = saturdayUpdate.count > 0;
+    }
+
     updateTag("menus");
     revalidatePath("/admin/menu");
     revalidatePath("/");
-    return { ok: true, copiedToSunday };
+    return { ok: true, copiedToSunday, copiedToSaturday };
   } catch (error) {
     console.error("updateMenuDishes failed", error);
     return { ok: false, message: "Помилка при оновленні страв" };

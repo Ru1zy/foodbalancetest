@@ -74,13 +74,13 @@ export default async function AdminMenuPage() {
             },
             {
               icon: "📅",
-              title: "Кнопка «Зберегти і дублювати в Неділю»",
-              text: "Коли редагуєте Суботу, не треба двічі вбивати те саме меню для Неділі — просто натисніть цю зелену кнопку, і страви скопіюються на обидва вихідних.",
+              title: "Кнопка «Зберегти і дублювати в Неділю / Суботу»",
+              text: "Коли редагуєте Суботу або Неділю, не треба двічі вбивати те саме меню — натисніть зелену кнопку дублювання, і страви одразу скопіюються на обидва вихідних.",
             },
             {
               icon: "📋",
-              title: "Кнопка «Скопіювати з Суботи»",
-              text: "Якщо вже зайшли в редагування Неділі — натисніть цю кнопку вгорі вікна, і страви підтягнуться з Суботи в один клік.",
+              title: "Кнопка «Скопіювати з Суботи / Неділі»",
+              text: "Якщо вже зайшли в редагування Неділі чи Суботи — натисніть жовту кнопку вгорі вікна, і страви підтягнуться із сусіднього вихідного в один клік.",
             },
             {
               icon: "📸",
@@ -132,6 +132,7 @@ export default async function AdminMenuPage() {
               <tbody className="divide-y divide-gray-200 dark:divide-slate-800">
                 {menuItems.map((item: MenuItem) => {
                   const isSunday = item.dayOfWeek === 7 || item.dayOfWeek === 0;
+                  const isSaturday = item.dayOfWeek === 6;
                   const saturdayMenu = isSunday
                     ? menuItems.find(
                         (candidate: MenuItem) =>
@@ -139,13 +140,15 @@ export default async function AdminMenuPage() {
                           candidate.dayOfWeek === 6,
                       )
                     : undefined;
-                  const hasSundayPair =
-                    item.dayOfWeek === 6 &&
-                    menuItems.some(
-                      (candidate: MenuItem) =>
-                        candidate.packageType === item.packageType &&
-                        (candidate.dayOfWeek === 7 || candidate.dayOfWeek === 0),
-                    );
+                  const sundayMenu = isSaturday
+                    ? menuItems.find(
+                        (candidate: MenuItem) =>
+                          candidate.packageType === item.packageType &&
+                          (candidate.dayOfWeek === 7 || candidate.dayOfWeek === 0),
+                      )
+                    : undefined;
+                  const hasSundayPair = isSaturday && Boolean(sundayMenu);
+                  const hasSaturdayPair = isSunday && Boolean(saturdayMenu);
 
                   return (
                     <tr key={item.id} className="hover:bg-gray-50 dark:bg-slate-950">
@@ -168,7 +171,9 @@ export default async function AdminMenuPage() {
                           packageType={item.packageType}
                           dayOfWeek={item.dayOfWeek}
                           hasSundayPair={hasSundayPair}
+                          hasSaturdayPair={hasSaturdayPair}
                           saturdayDishes={saturdayMenu?.dishes}
+                          sundayDishes={sundayMenu?.dishes}
                         />
                       </td>
                     </tr>

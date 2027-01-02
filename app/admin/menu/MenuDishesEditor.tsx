@@ -22,7 +22,9 @@ type Props = {
   packageType: string;
   dayOfWeek: number;
   hasSundayPair?: boolean;
+  hasSaturdayPair?: boolean;
   saturdayDishes?: unknown;
+  sundayDishes?: unknown;
 };
 
 const CATEGORY_LABELS: Record<keyof DishesStructure, string> = {
@@ -68,7 +70,9 @@ export default function MenuDishesEditor({
   packageType,
   dayOfWeek,
   hasSundayPair = false,
+  hasSaturdayPair = false,
   saturdayDishes,
+  sundayDishes,
 }: Props) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -89,6 +93,15 @@ export default function MenuDishesEditor({
     setMessage({
       type: "success",
       text: "✓ Страви підтягнуто з Суботи! Перевірте та натисніть «Зберегти».",
+    });
+  };
+
+  const handleCopyFromSunday = () => {
+    if (!sundayDishes) return;
+    setDishes(normalizeDishesObject(sundayDishes));
+    setMessage({
+      type: "success",
+      text: "✓ Страви підтягнуто з Неділі! Перевірте та натисніть «Зберегти».",
     });
   };
 
@@ -124,7 +137,7 @@ export default function MenuDishesEditor({
     }));
   };
 
-  const handleSubmit = (copyToSunday = false) => {
+  const handleSubmit = (duplicateMode: "none" | "toSunday" | "toSaturday" = "none") => {
     setMessage(null);
 
     // Filter out empty variants
@@ -136,15 +149,19 @@ export default function MenuDishesEditor({
     };
 
     startTransition(async () => {
-      const result = await updateMenuDishes(menuId, cleanedDishes, { copyToSunday });
+      const result = await updateMenuDishes(menuId, cleanedDishes, {
+        copyToSunday: duplicateMode === "toSunday",
+        copyToSaturday: duplicateMode === "toSaturday",
+      });
 
       if (result.ok) {
         router.refresh();
         setMessage({
           type: "success",
-          text: result.copiedToSunday
-            ? "✓ Меню Суботи та Неділі успішно оновлено!"
-            : "✓ Меню успішно оновлено!",
+          text:
+            result.copiedToSunday || result.copiedToSaturday
+              ? "✓ Меню Суботи та Неділі успішно оновлено!"
+              : "✓ Меню успішно оновлено!",
         });
         setTimeout(() => {
           handleClose();
@@ -182,8 +199,8 @@ export default function MenuDishesEditor({
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 bg-gradient-to-r from-blue-50 to-indigo-50 px-6 py-4">
-            <div className="flex items-center justify-between">
+          <div className="sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-slate-800 dark:to-slate-900 px-6 py-4">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
                   Редагування страв
@@ -197,15 +214,25 @@ export default function MenuDishesEditor({
                   <button
                     type="button"
                     onClick={handleCopyFromSaturday}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600 cursor-pointer"
                   >
                     <span>📋</span>
                     <span>Скопіювати з Суботи</span>
                   </button>
                 )}
+                {dayOfWeek === 6 && sundayDishes !== undefined && (
+                  <button
+                    type="button"
+                    onClick={handleCopyFromSunday}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600 cursor-pointer"
+                  >
+                    <span>📋</span>
+                    <span>Скопіювати з Неділі</span>
+                  </button>
+                )}
                 <button
                   onClick={handleClose}
-                  className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 dark:bg-slate-800 hover:text-slate-600 dark:text-slate-400"
+                  className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <span className="text-2xl">×</span>
                 </button>
@@ -307,25 +334,43 @@ export default function MenuDishesEditor({
                 Скасувати
               </button>
               <button
-                onClick={() => handleSubmit(false)}
+                onClick={() => handleSubmit("none")}
                 disabled={isPending}
-                className={`inline-flex items-center gap-2 rounded-lg px-6 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
-                  hasSundayPair
+                className={`inline-flex items-center gap-2 rounded-lg px-6 py-2.5 text-sm font-semibold transition disabled:opacity-50 cursor-pointer ${
+                  hasSundayPair || hasSaturdayPair
                     ? "border border-blue-600 bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800"
                     : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg hover:shadow-xl"
                 }`}
               >
                 <span>{isPending ? "⏳" : "💾"}</span>
-                <span>{isPending ? "Збереження..." : hasSundayPair ? "Зберегти тільки Суботу" : "Зберегти"}</span>
+                <span>
+                  {isPending
+                    ? "Збереження..."
+                    : hasSundayPair
+                      ? "Зберегти тільки Суботу"
+                      : hasSaturdayPair
+                        ? "Зберегти тільки Неділю"
+                        : "Зберегти"}
+                </span>
               </button>
               {hasSundayPair && (
                 <button
-                  onClick={() => handleSubmit(true)}
+                  onClick={() => handleSubmit("toSunday")}
                   disabled={isPending}
-                  className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:shadow-xl disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:shadow-xl disabled:opacity-50 cursor-pointer"
                 >
                   <span>{isPending ? "⏳" : "📅"}</span>
                   <span>{isPending ? "Збереження..." : "Зберегти і дублювати в Неділю"}</span>
+                </button>
+              )}
+              {hasSaturdayPair && (
+                <button
+                  onClick={() => handleSubmit("toSaturday")}
+                  disabled={isPending}
+                  className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:shadow-xl disabled:opacity-50 cursor-pointer"
+                >
+                  <span>{isPending ? "⏳" : "📅"}</span>
+                  <span>{isPending ? "Збереження..." : "Зберегти і дублювати в Суботу"}</span>
                 </button>
               )}
             </div>
